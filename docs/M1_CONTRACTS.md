@@ -86,12 +86,19 @@ data/
 - **取得器** `Fetcher.fetch(url, job_id=, stage=, purpose=)` → `FetchResult`。robots.txt 準拠、1 req/s/host、HTML→本文テキスト、PDF→pypdf（暗号化は cryptography）。キャッシュ命中は取得件数に数えない。
 - **書誌照合** `Biblio.lookup_pmid/lookup_doi`（NCBI E-utilities `tool=sfmh`・email なし／Crossref）。
 - **予算** `harness.models.budget.Budget`: 型の予算と害の予約枠（REQ §6.5・D-42）を持ち、`consume("search"|"fetch", purpose)`。有効性側が害の予約分に食い込むと `BudgetExceeded`（R-6-16）。
+- **CKG**（WP-M1-01 実装で確定した追加事項）: `CKGView(store, diff_dir)`＝正本＋差分の合成ビュー、`DiffWriter(job_dir).add/update/supersede(old,new)/add_aliases(entity_id, aliases, alias_type=, source_id=)`。entity の update は別名の和集合で統合。draft の `id` は `article_id` と同じ。`entities_by_alias`・`find_entity` は実体 ID の一覧（ソート済み）を返す。統合は `data/ckg/ckg.lock`（OS ロック）と `data/ckg/staging/` を使う。非 JP 法域の recommendation・dosage・key_number は `japan_applicability` 必須（既定 unverified）。claim は `entities` 1 件以上・`population` 必須（該当しなければ「該当なし」と書く）。
 - **CKG** `harness.ckg.store.CKGStore(data_dir/"ckg")`: `get(record_type, id)`、`iter(record_type)`、`merge(diff_dir, text_lookup)`（全部成功か全部取消、統合時検査つき）、`rebuild_indexes()`、`claims_for_source_version(sv_id)`、`articles_for_claim(claim_id)`、`entities_by_alias(text)`。`text_lookup(sv_id) -> str | None` は出典キャッシュの `get_text`。
 - **段実行器**（WP-M1-02）: 段は `def run(ctx) -> dict`。`ctx` は `job_id`、`stage`、`workspace`（`data/jobs/<job_id>`）、`input`、`outputs`（完了済み段の出力を読む関数）、`services`（`Services`）、`memo(key, fn)`（段内の小分け結果をファイルに残し再開時に再利用）、`checkpoint(name)`（故障注入点）を持つ。
 - **故障注入**: 環境変数 `SFMH_FAULT=<段>:<点>`（例 `S4:mid`）で、`ctx.checkpoint("mid")` が `os._exit(97)` する。再開試験はこれで行う。
 - **記事レンダラー**（WP-M1-07）: `render_article(article, draft, ckg_view, config) -> RenderedArticle`。`RenderedArticle` = `{slug, title, article_type, pages: {相対パス: main 要素の中身 HTML}, index_entries: [{term, kind}], updated, input_hash}`。
 - **サイトビルダー**（WP-M1-09）: `build(out_dir, articles: Iterable[RenderedArticle], config, manifest_path, full=False) -> BuildReport`。レイアウトで包み、サイトホーム・固定ページ・分割索引を作り、外部リソース検査とサイズ検査をする。変わったファイルだけ書く。
-- **図**（WP-M1-08）: 数値要素に `data-claim-id` と `data-value`（＋必要なら `data-field`）を付けた SVG と代替表を返す。`check_figures(html, claims_by_id) -> [問題]`。
+- **図**（WP-M1-08）: `harness/figures/__init__.py` が次を公開する。`Figure` = dataclass `{kind, svg: str, table_html: str, claim_ids: list[str]}`。
+  - `effect_chart(claims: list[dict], *, title: str, entity_names: dict[str,str]) -> Figure`（key_number claim の `numeric` から効果量＋信頼区間。相対指標は対数軸、1 に基準線）
+  - `criteria_flowchart(claims: list[dict], *, title: str) -> Figure`（criteria_item claim の `criteria_item{group,order,logic}` からノードと辺）
+  - `guideline_compare(claims: list[dict], *, title: str, source_labels: dict[str,str], entity_names: dict[str,str]) -> Figure`（recommendation claim を国内／海外の列に並べる HTML 表。平均化しない）
+  - SVG の数値要素は `data-claim-id`・`data-field`（例 `numeric.value`）・`data-value` を持つ。項目ノードは `data-claim-id`。
+  - `check_figures(html: str, claims_by_id: dict[str, dict]) -> list[str]`（図中の data-value と claim の値の不一致を列挙。空なら合格。MC-11）
+  - レンダラー（WP-M1-07）は図ブロックをこの関数で描く。図は `<figure class="fig">` の中に SVG と `<details>` の代替表を置く。
 - **機械チェック**（WP-M1-06）: `run_checks(article, draft, rendered, ckg_view, cache, biblio, job_record) -> [CheckResult]`。`CheckResult = {id: "MC-n", passed, blocking: "gate"|"build"|"advice", gate: "G1".."G4"|None, details: [str]}`。
 
 ## 5. 段と担当

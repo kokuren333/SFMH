@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>記事を検索</h1>
+<p>タイトル、正規名、別名、略称、読みで検索できます。</p>
+<form id="search-filters" class="search-form" role="search" method="get" action="./">
+<label for="search-q">検索語</label><div class="search-controls"><input id="search-q" type="search" name="q"><button type="submit">検索</button></div>
+<label for="search-type">記事の型</label><select id="search-type" name="type"><option value="">すべて</option>{% for kind, label in type_labels.items() %}<option value="{{ kind }}">{{ label }}</option>{% endfor %}</select>
+</form>
+<noscript><p>検索には JavaScript が必要です。記事本文はそのまま読めます。<a href="{{ prefix }}list/1/">記事一覧から探す</a></p></noscript>
+<div id="search-results" aria-live="polite"><p>検索語を入力してください。</p></div>
+<template id="search-empty"><p>一致する記事はありません。別名や略称を試すか、<a href="{{ prefix }}list/1/">記事一覧から探してください</a>。</p></template>
+{% endblock %}

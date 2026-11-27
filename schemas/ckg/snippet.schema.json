@@ -1,0 +1,55 @@
+{
+  "$id": "sfmh/ckg/snippet.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "hash": {
+      "pattern": "^[0-9a-f]{64}$",
+      "type": "string"
+    },
+    "id": {
+      "pattern": "^snp_[0-9a-f]{16}$",
+      "type": "string"
+    },
+    "locator": {
+      "minLength": 1,
+      "pattern": "\\S",
+      "type": "string"
+    },
+    "record_type": {
+      "const": "snippet"
+    },
+    "schema_version": {
+      "const": 1
+    },
+    "snippet_type": {
+      "enum": [
+        "body",
+        "table_cell",
+        "figure_ref",
+        "abstract"
+      ]
+    },
+    "source_version_id": {
+      "pattern": "^sv_[0-9a-f]{16}$",
+      "type": "string"
+    },
+    "text": {
+      "minLength": 1,
+      "pattern": "\\S",
+      "type": "string"
+    }
+  },
+  "required": [
+    "id",
+    "record_type",
+    "schema_version",
+    "source_version_id",
+    "locator",
+    "text",
+    "snippet_type",
+    "hash"
+  ],
+  "title": "CKG snippet (REQ 5, docs/M1_CONTRACTS.md 3)",
+  "type": "object"
+}

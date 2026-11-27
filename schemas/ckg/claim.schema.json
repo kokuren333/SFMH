@@ -1,0 +1,700 @@
+{
+  "$defs": {
+    "criteria_item": {
+      "additionalProperties": false,
+      "properties": {
+        "group": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "type": "string"
+        },
+        "logic": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "type": "string"
+        },
+        "order": {
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "group",
+        "order",
+        "logic"
+      ],
+      "type": "object"
+    },
+    "double_extraction": {
+      "additionalProperties": false,
+      "properties": {
+        "model": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "note": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "second_value": {
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "status": {
+          "enum": [
+            "agree",
+            "disagree",
+            "machine_resolved",
+            "not_applicable"
+          ]
+        }
+      },
+      "required": [
+        "status"
+      ],
+      "type": "object"
+    },
+    "japan_applicability": {
+      "additionalProperties": false,
+      "else": {
+        "properties": {
+          "basis_claim_ids": {
+            "items": {
+              "pattern": "^clm_[0-9a-f]{16}$",
+              "type": "string"
+            },
+            "minItems": 1,
+            "type": "array"
+          }
+        }
+      },
+      "if": {
+        "properties": {
+          "value": {
+            "const": "unverified"
+          }
+        }
+      },
+      "properties": {
+        "basis_claim_ids": {
+          "items": {
+            "pattern": "^clm_[0-9a-f]{16}$",
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "value": {
+          "enum": [
+            "as_is",
+            "conditional",
+            "unapproved_offlabel",
+            "unverified"
+          ]
+        }
+      },
+      "required": [
+        "value",
+        "basis_claim_ids"
+      ],
+      "type": "object"
+    },
+    "misread": {
+      "additionalProperties": false,
+      "properties": {
+        "analysis_set": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "type": "string"
+        },
+        "endpoint_kind": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "type": "string"
+        },
+        "interim": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "type": "string"
+        },
+        "noninferiority_margin": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "type": "string"
+        },
+        "prespecified": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "type": "string"
+        },
+        "relative_or_absolute": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "type": "string"
+        },
+        "subgroup": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "type": "string"
+        },
+        "superiority": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "type": "string"
+        }
+      },
+      "required": [
+        "subgroup",
+        "analysis_set",
+        "superiority",
+        "noninferiority_margin",
+        "relative_or_absolute",
+        "endpoint_kind",
+        "prespecified",
+        "interim"
+      ],
+      "type": "object"
+    },
+    "numeric": {
+      "additionalProperties": false,
+      "properties": {
+        "arms": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "events": {
+                "minimum": 0,
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "label": {
+                "minLength": 1,
+                "pattern": "\\S",
+                "type": "string"
+              },
+              "rate": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "total": {
+                "minimum": 0,
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "label"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "ci_high": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "ci_level": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "ci_low": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "follow_up": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "measure": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "type": "string"
+        },
+        "population": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "unit": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "value": {
+          "type": [
+            "number",
+            "string"
+          ]
+        }
+      },
+      "required": [
+        "measure",
+        "value"
+      ],
+      "type": "object"
+    },
+    "recommendation": {
+      "additionalProperties": false,
+      "properties": {
+        "direction": {
+          "enum": [
+            "recommend",
+            "conditional",
+            "against",
+            "not_stated"
+          ]
+        },
+        "intervention_entity_id": {
+          "pattern": "^ent_[0-9a-f]{16}$",
+          "type": "string"
+        },
+        "issuer": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "strength": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "target_entity_id": {
+          "pattern": "^ent_[0-9a-f]{16}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "target_entity_id",
+        "intervention_entity_id",
+        "direction"
+      ],
+      "type": "object"
+    }
+  },
+  "$id": "sfmh/ckg/claim.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "else": {
+        "properties": {
+          "evidence": {
+            "items": {
+              "pattern": "^snp_[0-9a-f]{16}$",
+              "type": "string"
+            },
+            "minItems": 1,
+            "type": "array"
+          }
+        }
+      },
+      "if": {
+        "properties": {
+          "claim_type": {
+            "const": "background"
+          }
+        },
+        "required": [
+          "claim_type"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "claim_type": {
+            "const": "key_number"
+          }
+        },
+        "required": [
+          "claim_type"
+        ]
+      },
+      "then": {
+        "required": [
+          "numeric",
+          "misread"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "claim_type": {
+            "const": "recommendation"
+          }
+        },
+        "required": [
+          "claim_type"
+        ]
+      },
+      "then": {
+        "required": [
+          "recommendation"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "claim_type": {
+            "const": "criteria_item"
+          }
+        },
+        "required": [
+          "claim_type"
+        ]
+      },
+      "then": {
+        "required": [
+          "criteria_item"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "claim_type": {
+            "const": "key_number"
+          },
+          "decisive": {
+            "const": true
+          }
+        },
+        "required": [
+          "claim_type",
+          "decisive"
+        ]
+      },
+      "then": {
+        "required": [
+          "double_extraction"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "superseded"
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "then": {
+        "properties": {
+          "superseded_by": {
+            "pattern": "^clm_[0-9a-f]{16}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "superseded_by"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "claim_type": {
+            "enum": [
+              "recommendation",
+              "dosage",
+              "key_number"
+            ]
+          },
+          "jurisdiction": {
+            "enum": [
+              "INTL",
+              "US",
+              "EU",
+              "OTHER"
+            ]
+          }
+        },
+        "required": [
+          "claim_type",
+          "jurisdiction"
+        ]
+      },
+      "then": {
+        "required": [
+          "japan_applicability"
+        ]
+      }
+    }
+  ],
+  "properties": {
+    "certainty": {
+      "additionalProperties": false,
+      "properties": {
+        "level": {
+          "enum": [
+            "high",
+            "moderate",
+            "low",
+            "very_low",
+            "not_rated"
+          ]
+        },
+        "note": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "origin": {
+          "enum": [
+            "guideline",
+            "sr",
+            "harness"
+          ]
+        }
+      },
+      "required": [
+        "level",
+        "origin"
+      ],
+      "type": "object"
+    },
+    "claim_type": {
+      "enum": [
+        "conclusion",
+        "key_number",
+        "recommendation",
+        "definition",
+        "criteria_item",
+        "mechanism",
+        "epidemiology",
+        "harm",
+        "contraindication",
+        "regulatory_jp",
+        "dosage",
+        "insurance",
+        "uncertainty",
+        "background"
+      ]
+    },
+    "criteria_item": {
+      "$ref": "#/$defs/criteria_item"
+    },
+    "decisive": {
+      "type": "boolean"
+    },
+    "double_extraction": {
+      "$ref": "#/$defs/double_extraction"
+    },
+    "entities": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "entity_id": {
+            "pattern": "^ent_[0-9a-f]{16}$",
+            "type": "string"
+          },
+          "role": {
+            "enum": [
+              "population",
+              "intervention",
+              "comparator",
+              "outcome",
+              "subject",
+              "mention"
+            ]
+          }
+        },
+        "required": [
+          "entity_id",
+          "role"
+        ],
+        "type": "object"
+      },
+      "minItems": 1,
+      "type": "array"
+    },
+    "evidence": {
+      "items": {
+        "pattern": "^snp_[0-9a-f]{16}$",
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "id": {
+      "pattern": "^clm_[0-9a-f]{16}$",
+      "type": "string"
+    },
+    "japan_applicability": {
+      "$ref": "#/$defs/japan_applicability"
+    },
+    "jurisdiction": {
+      "enum": [
+        "JP",
+        "INTL",
+        "US",
+        "EU",
+        "OTHER"
+      ]
+    },
+    "misread": {
+      "$ref": "#/$defs/misread"
+    },
+    "numeric": {
+      "$ref": "#/$defs/numeric"
+    },
+    "population": {
+      "minLength": 1,
+      "pattern": "\\S",
+      "type": "string"
+    },
+    "provenance": {
+      "additionalProperties": false,
+      "properties": {
+        "at": {
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}(T\\d{2}:\\d{2}(:\\d{2}(\\.\\d+)?)?(Z|[+-]\\d{2}:\\d{2})?)?$",
+          "type": "string"
+        },
+        "job_id": {
+          "anyOf": [
+            {
+              "pattern": "^job_[0-9a-f]{16}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "model": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "type": "string"
+        },
+        "prompt_version": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "stage": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "type": "string"
+        }
+      },
+      "required": [
+        "model",
+        "job_id",
+        "stage",
+        "at"
+      ],
+      "type": "object"
+    },
+    "recommendation": {
+      "$ref": "#/$defs/recommendation"
+    },
+    "record_type": {
+      "const": "claim"
+    },
+    "relations": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "claim_id": {
+            "pattern": "^clm_[0-9a-f]{16}$",
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "supports",
+              "contradicts",
+              "qualifies",
+              "derived_from"
+            ]
+          }
+        },
+        "required": [
+          "type",
+          "claim_id"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "review_state": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "schema_version": {
+      "const": 1
+    },
+    "severe": {
+      "type": "boolean"
+    },
+    "status": {
+      "enum": [
+        "active",
+        "superseded",
+        "retracted"
+      ]
+    },
+    "superseded_by": {
+      "anyOf": [
+        {
+          "pattern": "^clm_[0-9a-f]{16}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "text": {
+      "minLength": 1,
+      "pattern": "\\S",
+      "type": "string"
+    }
+  },
+  "required": [
+    "id",
+    "record_type",
+    "schema_version",
+    "text",
+    "claim_type",
+    "entities",
+    "evidence",
+    "certainty",
+    "jurisdiction",
+    "population",
+    "provenance",
+    "status"
+  ],
+  "title": "CKG claim (REQ 5, docs/M1_CONTRACTS.md 3)",
+  "type": "object"
+}

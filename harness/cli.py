@@ -1,0 +1,148 @@
+"""UTF-8 operation CLI. Extensions register parsers without modifying main()."""
+
+from __future__ import annotations
+
+import argparse
+import importlib
+import json
+import sys
+
+from harness.config import load_config
+from harness.services import Services
+from harness.util import ROOT, canonical_json, utf8_stdio
+from harness.jobs import JobDB, Worker, data_directory, submit
+from harness.jobs import intake, report
+
+_COMMANDS = {}
+
+
+def register_command(name, configure_parser, handler):
+    """Register build/publish/etc.; handler(args, services, db) returns JSON data.
+
+    configure_parser(parser) adds command-specific arguments. Registered commands
+    receive --json and the shared --data-dir/--config options automatically.
+    """
+    if name in {"submit", "status", "list", "worker", "resume", "redo", "cancel"} or name in _COMMANDS:
+        raise ValueError(f"Command already registered: {name}")
+    _COMMANDS[name] = (configure_parser, handler)
+
+
+def _fake_stage(ctx):
+    return {"test_pipeline": True, "stage": ctx.stage, **({"_built": True} if ctx.stage == "S10" else {})}
+
+
+def load_pipeline(services):
+    try:
+        module = importlib.import_module("harness.pipeline")
+    except ModuleNotFoundError as exc:
+        if exc.name != "harness.pipeline":
+            raise
+        print("harness.pipeline is absent: using local TEST pipeline (no publication)", file=sys.stderr)
+        return [(f"S{index}", intake.run if index == 0 else report.run if index == 12 else _fake_stage)
+                for index in range(13)]
+    return module.build_pipeline(services)
+
+
+def _options(parser, *, suppress=False):
+    default = argparse.SUPPRESS if suppress else None
+    parser.add_argument("--data-dir", default=default)
+    parser.add_argument("--config", default=default)
+    parser.add_argument("--json", action="store_true", default=argparse.SUPPRESS if suppress else False)
+
+
+def build_parser():
+    parser = argparse.ArgumentParser(prog="python -I -m harness")
+    _options(parser)
+    commands = parser.add_subparsers(dest="command", required=True)
+    for name in ("submit", "status", "list", "worker", "resume", "redo", "cancel", *_COMMANDS):
+        child = commands.add_parser(name)
+        _options(child, suppress=True)
+        if name == "submit":
+            child.add_argument("text")
+            child.add_argument("--type", choices=("cq", "criteria"))
+            child.add_argument("--slug")
+        elif name == "status":
+            child.add_argument("job_id", nargs="?")
+        elif name in {"resume", "redo", "cancel"}:
+            child.add_argument("job_id")
+            if name == "redo":
+                child.add_argument("--from", dest="from_stage", required=True, choices=[f"S{i}" for i in range(13)])
+        elif name == "worker":
+            mode = child.add_mutually_exclusive_group()
+            mode.add_argument("--once", action="store_true")
+            mode.add_argument("--until-idle", action="store_true")
+            child.add_argument("--poll", type=float, default=1)
+        else:
+            if name in _COMMANDS:
+                _COMMANDS[name][0](child)
+    return parser
+
+
+def _job_json(job):
+    return {**job, "input": json.loads(job["input"]),
+            "error": json.loads(job["error"]) if job["error"] else None}
+
+
+def main(argv=None, *, services=None, pipeline=None):
+    utf8_stdio()
+    args = build_parser().parse_args(argv)
+    try:
+        if services is None:
+            services = Services(load_config(args.config or ROOT / "config" / "sfmh.toml"), data_directory(args.data_dir))
+        db = JobDB(args.data_dir or services.data_dir)
+        if db.data_dir != services.data_dir.resolve():
+            services.data_dir = db.data_dir
+        if args.command == "submit":
+            result = _job_json(submit(db, args.text, type=args.type, slug=args.slug))
+        elif args.command in {"status", "list"}:
+            if getattr(args, "job_id", None):
+                job = db.get(args.job_id)
+                if job is None:
+                    raise ValueError("Unknown job ID")
+                result = {**_job_json(job), "stages": db.stages(args.job_id)}
+            else:
+                result = [_job_json(job) for job in db.list()]
+        elif args.command == "worker":
+            worker = Worker(db, pipeline if pipeline is not None else load_pipeline(services), services)
+            if args.once:
+                result = {"processed": int(worker.run_once())}
+            elif args.until_idle:
+                result = {"processed": worker.run_until_idle()}
+            else:
+                worker.run_forever(args.poll)
+                result = {"stopped": True}
+        elif args.command in {"resume", "redo", "cancel"}:
+            if args.command == "resume":
+                changed = db.resume(args.job_id)
+            elif args.command == "redo":
+                definition = pipeline if pipeline is not None else load_pipeline(services)
+                names = [name for name, _ in (definition.items() if isinstance(definition, dict) else definition)]
+                if args.from_stage not in names:
+                    raise ValueError("Stage absent from pipeline")
+                changed = db.redo(args.job_id, names[names.index(args.from_stage):])
+            else:
+                job = db.get(args.job_id)
+                changed = job is not None and db.transition(args.job_id, job["state"], "CANCELLED")
+            if not changed:
+                raise ValueError("Operation is not allowed for the current job state")
+            result = _job_json(db.get(args.job_id))
+        else:
+            result = _COMMANDS[args.command][1](args, services, db)
+        if args.json:
+            sys.stdout.write(canonical_json(result))
+        elif isinstance(result, dict) and "id" in result:
+            print(f"{result['id']} {result['state']}")
+        elif isinstance(result, list):
+            for item in result:
+                print(f"{item['id']} {item['state']}")
+        else:
+            sys.stdout.write(canonical_json(result))
+        return 0
+    except (ValueError, OSError, RuntimeError) as exc:
+        if args.json:
+            sys.stdout.write(canonical_json({"error": {"type": type(exc).__name__, "message": str(exc)}}))
+        else:
+            print(str(exc), file=sys.stderr)
+        return 1
+    except KeyboardInterrupt:
+        return 130

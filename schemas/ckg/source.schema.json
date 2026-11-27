@@ -1,0 +1,222 @@
+{
+  "$id": "sfmh/ckg/source.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "id": {
+      "pattern": "^src_[0-9a-f]{16}$",
+      "type": "string"
+    },
+    "identifiers": {
+      "additionalProperties": false,
+      "anyOf": [
+        {
+          "properties": {
+            "pmid": {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            }
+          },
+          "required": [
+            "pmid"
+          ]
+        },
+        {
+          "properties": {
+            "doi": {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            }
+          },
+          "required": [
+            "doi"
+          ]
+        },
+        {
+          "properties": {
+            "url": {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            }
+          },
+          "required": [
+            "url"
+          ]
+        },
+        {
+          "properties": {
+            "isbn": {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            }
+          },
+          "required": [
+            "isbn"
+          ]
+        },
+        {
+          "properties": {
+            "approval_no": {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            }
+          },
+          "required": [
+            "approval_no"
+          ]
+        },
+        {
+          "properties": {
+            "yj_code": {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            }
+          },
+          "required": [
+            "yj_code"
+          ]
+        },
+        {
+          "properties": {
+            "trial_registration": {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            }
+          },
+          "required": [
+            "trial_registration"
+          ]
+        }
+      ],
+      "properties": {
+        "approval_no": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "doi": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "isbn": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "pmid": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "trial_registration": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "url": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "yj_code": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [],
+      "type": "object"
+    },
+    "jurisdiction": {
+      "enum": [
+        "JP",
+        "INTL",
+        "US",
+        "EU",
+        "OTHER"
+      ]
+    },
+    "language": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "publisher": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "reachability": {
+      "enum": [
+        "open",
+        "paywalled",
+        "member_only",
+        "unreachable"
+      ]
+    },
+    "record_type": {
+      "const": "source"
+    },
+    "schema_version": {
+      "const": 1
+    },
+    "source_type": {
+      "enum": [
+        "guideline",
+        "sr_ma",
+        "rct",
+        "observational",
+        "label",
+        "pmda_safety",
+        "pmda_review",
+        "insurance",
+        "society_commentary",
+        "review",
+        "textbook",
+        "other"
+      ]
+    },
+    "tier": {
+      "enum": [
+        "A",
+        "B",
+        "X"
+      ]
+    },
+    "title": {
+      "minLength": 1,
+      "pattern": "\\S",
+      "type": "string"
+    }
+  },
+  "required": [
+    "id",
+    "record_type",
+    "schema_version",
+    "source_type",
+    "title",
+    "tier",
+    "jurisdiction",
+    "identifiers",
+    "reachability"
+  ],
+  "title": "CKG source (REQ 5, docs/M1_CONTRACTS.md 3)",
+  "type": "object"
+}

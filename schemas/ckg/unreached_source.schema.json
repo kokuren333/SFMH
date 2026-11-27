@@ -1,0 +1,59 @@
+{
+  "$id": "sfmh/ckg/unreached_source.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "article_ids": {
+      "items": {
+        "pattern": "^art_[0-9a-f]{16}$",
+        "type": "string"
+      },
+      "minItems": 1,
+      "type": "array"
+    },
+    "id": {
+      "pattern": "^unr_[0-9a-f]{16}$",
+      "type": "string"
+    },
+    "link": {
+      "minLength": 1,
+      "pattern": "\\S",
+      "type": "string"
+    },
+    "reason": {
+      "enum": [
+        "paywalled",
+        "member_only",
+        "broken_link",
+        "unsupported_format"
+      ]
+    },
+    "record_type": {
+      "const": "unreached_source"
+    },
+    "schema_version": {
+      "const": 1
+    },
+    "source_id": {
+      "pattern": "^src_[0-9a-f]{16}$",
+      "type": "string"
+    },
+    "why_promising": {
+      "minLength": 1,
+      "pattern": "\\S",
+      "type": "string"
+    }
+  },
+  "required": [
+    "id",
+    "record_type",
+    "schema_version",
+    "source_id",
+    "reason",
+    "why_promising",
+    "link",
+    "article_ids"
+  ],
+  "title": "CKG unreached_source (REQ 5, docs/M1_CONTRACTS.md 3)",
+  "type": "object"
+}

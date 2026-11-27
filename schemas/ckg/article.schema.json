@@ -1,0 +1,187 @@
+{
+  "$id": "sfmh/ckg/article.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "article_type": {
+      "minLength": 1,
+      "pattern": "\\S",
+      "type": "string"
+    },
+    "citations": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "n": {
+            "minimum": 1,
+            "type": "integer"
+          },
+          "source_version_id": {
+            "pattern": "^sv_[0-9a-f]{16}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "n",
+          "source_version_id"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "claim_usage": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "claim_id": {
+            "pattern": "^clm_[0-9a-f]{16}$",
+            "type": "string"
+          },
+          "page": {
+            "minLength": 1,
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "slot": {
+            "minLength": 1,
+            "pattern": "\\S",
+            "type": "string"
+          }
+        },
+        "required": [
+          "claim_id",
+          "page",
+          "slot"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "dedupe_key": {
+      "minLength": 1,
+      "pattern": "\\S",
+      "type": "string"
+    },
+    "disclosure": {
+      "required": [
+        "a",
+        "b",
+        "c",
+        "d",
+        "e"
+      ],
+      "type": "object"
+    },
+    "entities": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "entity_id": {
+            "pattern": "^ent_[0-9a-f]{16}$",
+            "type": "string"
+          },
+          "role": {
+            "enum": [
+              "subject",
+              "primary",
+              "mention"
+            ]
+          }
+        },
+        "required": [
+          "entity_id",
+          "role"
+        ],
+        "type": "object"
+      },
+      "minItems": 1,
+      "type": "array"
+    },
+    "id": {
+      "pattern": "^art_[0-9a-f]{16}$",
+      "type": "string"
+    },
+    "latest_revision": {
+      "anyOf": [
+        {
+          "pattern": "^rev_[0-9a-f]{16}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "pages": {
+      "items": {
+        "minLength": 1,
+        "pattern": "\\S",
+        "type": "string"
+      },
+      "minItems": 1,
+      "type": "array"
+    },
+    "pinned_source_versions": {
+      "items": {
+        "pattern": "^sv_[0-9a-f]{16}$",
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "provisional_type": {
+      "type": "boolean"
+    },
+    "record_type": {
+      "const": "article"
+    },
+    "schema_version": {
+      "const": 1
+    },
+    "slug": {
+      "maxLength": 120,
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+      "type": "string"
+    },
+    "status": {
+      "enum": [
+        "published",
+        "updating",
+        "withdrawn"
+      ]
+    },
+    "title": {
+      "minLength": 1,
+      "pattern": "\\S",
+      "type": "string"
+    },
+    "updated_at": {
+      "anyOf": [
+        {
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}(T\\d{2}:\\d{2}(:\\d{2}(\\.\\d+)?)?(Z|[+-]\\d{2}:\\d{2})?)?$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "required": [
+    "id",
+    "record_type",
+    "schema_version",
+    "slug",
+    "article_type",
+    "dedupe_key",
+    "title",
+    "entities",
+    "pages",
+    "claim_usage",
+    "citations",
+    "pinned_source_versions",
+    "disclosure",
+    "status"
+  ],
+  "title": "CKG article (REQ 5, docs/M1_CONTRACTS.md 3)",
+  "type": "object"
+}

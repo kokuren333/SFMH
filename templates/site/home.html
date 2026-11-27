@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% macro rows(articles) -%}
+<ol class="work-list">{% for article in articles %}<li class="work-row"><a href="{{ prefix }}a/{{ article.slug }}/">{{ article.title }}</a><p>{{ type_labels.get(article.article_type, article.article_type) }} · <time>{{ article.updated }}</time></p></li>{% else %}<li>まだ記事はありません。</li>{% endfor %}</ol>
+{%- endmacro %}
+{% block content %}
+<h1>{{ title }}</h1>
+{% if listing %}
+{% if branches %}<ul class="nav-list">{% for branch in branches %}<li><a class="nav-row" href="{{ prefix }}list/{{ branch.number }}/">記事一覧 {{ loop.index }}（{{ branch.count }}件）</a></li>{% endfor %}</ul>{% else %}{{ rows(articles) }}{% endif %}
+{% if parent %}<a href="{{ prefix }}list/{{ parent }}/">一覧の上の階層へ</a>{% endif %}
+<nav aria-label="記事一覧のページ">{% if previous %}<a href="{{ prefix }}list/{{ previous }}/">前のページ</a>{% endif %}{% if next_page %}<a href="{{ prefix }}list/{{ next_page }}/">次のページ</a>{% endif %}</nav>
+{% else %}
+<p>疾患・薬剤・根拠となる情報を、出典と留保を確かめながら読むための入口です。</p>
+<section><h2>型から探す</h2><ul class="entrances">{% for kind, label in type_labels.items() %}<li><a href="{{ prefix }}search/?type={{ kind }}">{{ label }}</a></li>{% endfor %}</ul></section>
+<section><h2>ハブから探す</h2>{{ rows(hubs) }}</section>
+<section><h2>新着・最近の改訂</h2>{{ rows(articles) }}</section>
+<a href="{{ prefix }}list/1/">すべての記事を見る</a>
+{% endif %}
+{% endblock %}

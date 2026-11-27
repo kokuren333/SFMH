@@ -1,0 +1,33 @@
+{
+  "$id": "sfmh/ckg/draft.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "article_id": {
+      "pattern": "^art_[0-9a-f]{16}$",
+      "type": "string"
+    },
+    "body": {
+      "type": "object"
+    },
+    "id": {
+      "pattern": "^art_[0-9a-f]{16}$",
+      "type": "string"
+    },
+    "record_type": {
+      "const": "draft"
+    },
+    "schema_version": {
+      "const": 1
+    }
+  },
+  "required": [
+    "id",
+    "record_type",
+    "schema_version",
+    "article_id",
+    "body"
+  ],
+  "title": "CKG draft (REQ 5, docs/M1_CONTRACTS.md 3)",
+  "type": "object"
+}

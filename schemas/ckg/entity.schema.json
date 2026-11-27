@@ -1,0 +1,133 @@
+{
+  "$defs": {
+    "alias": {
+      "additionalProperties": false,
+      "properties": {
+        "added_at": {
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}(T\\d{2}:\\d{2}(:\\d{2}(\\.\\d+)?)?(Z|[+-]\\d{2}:\\d{2})?)?$",
+          "type": "string"
+        },
+        "alias_type": {
+          "enum": [
+            "ja",
+            "en",
+            "abbr",
+            "former",
+            "brand",
+            "generic",
+            "reading"
+          ]
+        },
+        "origin": {
+          "additionalProperties": false,
+          "properties": {
+            "job_id": {
+              "anyOf": [
+                {
+                  "pattern": "^job_[0-9a-f]{16}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "source_id": {
+              "anyOf": [
+                {
+                  "pattern": "^src_[0-9a-f]{16}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "job_id",
+            "source_id"
+          ],
+          "type": "object"
+        },
+        "text": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "type": "string"
+        }
+      },
+      "required": [
+        "text",
+        "alias_type",
+        "origin",
+        "added_at"
+      ],
+      "type": "object"
+    }
+  },
+  "$id": "sfmh/ckg/entity.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "aliases": {
+      "items": {
+        "$ref": "#/$defs/alias"
+      },
+      "type": "array"
+    },
+    "codes": {
+      "type": "object"
+    },
+    "entity_type": {
+      "enum": [
+        "disease",
+        "drug",
+        "concept",
+        "guideline",
+        "trial",
+        "test",
+        "criteria",
+        "procedure",
+        "organization"
+      ]
+    },
+    "id": {
+      "pattern": "^ent_[0-9a-f]{16}$",
+      "type": "string"
+    },
+    "name_en": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "name_ja": {
+      "minLength": 1,
+      "pattern": "\\S",
+      "type": "string"
+    },
+    "record_type": {
+      "const": "entity"
+    },
+    "same_as_candidates": {
+      "items": {
+        "pattern": "^ent_[0-9a-f]{16}$",
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "schema_version": {
+      "const": 1
+    }
+  },
+  "required": [
+    "id",
+    "record_type",
+    "schema_version",
+    "entity_type",
+    "name_ja",
+    "aliases"
+  ],
+  "title": "CKG entity (REQ 5, docs/M1_CONTRACTS.md 3)",
+  "type": "object"
+}
