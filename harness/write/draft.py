@@ -242,6 +242,8 @@ def resolve_path(claim: dict, path: str) -> tuple[Any, str]:
     """Value at `path` of a claim and its display text.
 
     Supported: ``numeric.<field>``, ``numeric.ci`` (``low–high``),
+    ``numeric.value_part.<i>`` (i-th number of a composite text value, D-67),
+    ``numeric.quantities.<i>.value`` (labelled quantity, D-67),
     ``numeric.arms.<i>.<field>``, ``numeric.arms.<i>.rate_pct`` is not
     supported on purpose (no hidden arithmetic).
     """
@@ -251,6 +253,15 @@ def resolve_path(claim: dict, path: str) -> tuple[Any, str]:
     numeric = claim.get("numeric")
     if not isinstance(numeric, dict):
         raise NumRefError(f"claim {claim.get('id')} has no numeric payload")
+    if len(parts) == 3 and parts[1] == "value_part":
+        # D-67: the i-th number of a composite text value ("154研究、7837人" → 154, 7837),
+        # so that each quantity can be written with its own label. No arithmetic.
+        value = numeric.get("value")
+        tokens = util.numbers_in(value) if isinstance(value, str) else []
+        if not parts[2].isdigit() or int(parts[2]) >= len(tokens):
+            raise NumRefError(f"bad value_part in {path!r} (claim {claim.get('id')})")
+        token = tokens[int(parts[2])]
+        return token, token
     if parts == ["numeric", "ci"]:
         lo, hi = numeric.get("ci_low"), numeric.get("ci_high")
         if lo is None or hi is None:

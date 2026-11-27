@@ -57,6 +57,18 @@ INSTRUCTIONS = {
     "R-7-7": "相対指標には絶対指標を併記するか、「絶対値は原典に記載なし」を示すこと（absolute_claim_ids / absolute_unavailable）。",
     "R-14-6": "内部情報（ジョブ ID・内部パス）を書かないこと。",
     "S8": "査読の指摘どおり、主張を claim と根拠スニペットの原文に合わせて直すこと。",
+    # D-67: strict presentation of numbers (source fidelity over readability).
+    "NP-1": "数字の提示形式を直すこと: 1 文に複数の量（件数・人数・割合・効果量など）を書くときは量ごとにラベルを付ける"
+            "（例「154研究、7837人のRCT」→「RCT {{num:<id>:numeric.value_part.0}}件、参加者合計 "
+            "{{num:<id>:numeric.value_part.1}}人」）。複数の量が 1 つの値に入った claim は numeric.value_part.<i> "
+            "（値の中の i 番目の数）か numeric.quantities.<i>.value で量ごとに参照する。換算した値は原文の表記 "
+            "numeric.source_expression を併記する。数値そのものは変えない。",
+    "NP-2": "出典にある途中経過の数字（割付・解析対象・完了・脱落・治療中止・解析除外の人数と理由）を省かないこと。"
+            "指示の claim を引くブロックを足し、段階のラベル（例「割付 500人、解析対象 450人、脱落 30人〔理由: 有害事象〕」）"
+            "つきで書く。総数だけに潰さない。",
+    "S8-presentation": "査読が数字の表現の曖昧さを指摘した。数値は変えず、提示形式を直すこと: 量ごとにラベルを付け、"
+                       "どの数字が何の量か（件数・人数・割合・効果量、登録・割付・解析対象・完了・脱落のどの段階か、"
+                       "ITT／PP など解析集団）を一意に読める形に書き換える。",
 }
 
 DEFAULT_TARGET = {
@@ -151,7 +163,33 @@ def repairs_for_defect(defect: dict, body: dict) -> list[dict]:
         slot = t.get("slot") or ("blocks" if t["page"] != "top" else "summary")
         targets = [(t["page"], slot, t.get("block_index"))]
     detail = f"{defect.get('kind', '')}: {defect.get('description', '')}"
-    return [_repair("S8", defect_gate(defect), _target(*tg), detail, []) for tg in targets]
+    out = [_repair("S8", defect_gate(defect), _target(*tg), detail, []) for tg in targets]
+    if is_presentation_defect(defect):
+        # D-67: an ambiguity of how a number is presented is repaired by rewriting the
+        # presentation (labelled quantities) before it could ever become a residual.
+        for r in out:
+            r["instruction"] = INSTRUCTIONS["S8-presentation"] + f"（S8: {detail}）"
+    elif is_flow_defect(defect):
+        for r in out:
+            r["instruction"] = INSTRUCTIONS["NP-2"] + f"（S8: {detail}）"
+    return out
+
+
+def is_flow_defect(defect: dict) -> bool:
+    """A number defect about dropped participant-flow numbers (D-67, wording only)."""
+    return defect.get("kind") == "number" and         str(defect.get("description") or "").lstrip().startswith("途中経過の省略")
+
+
+def is_presentation_defect(defect: dict) -> bool:
+    """A number defect about the presentation, not the value (D-65 wording, D-67 repair).
+
+    Only chooses the wording of the repair instruction; whether the defect may
+    become a residual is decided by the per-claim MC-2 (D-65), never by this.
+    """
+    if defect.get("kind") != "number":
+        return False
+    desc = str(defect.get("description") or "").lstrip()
+    return desc.startswith("表現の曖昧さ") or desc.startswith("提示の曖昧さ")
 
 
 def defect_gate(defect: dict) -> str | None:

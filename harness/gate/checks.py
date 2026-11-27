@@ -33,6 +33,7 @@ from harness import util
 from harness.sources.biblio import titles_match
 from harness.write import draft as DR
 from harness.write import disclosure as D
+from harness.write import numbers as NP
 from harness.write import run_structure_checks
 
 MISREAD_CHECKLIST = util.ROOT / "prompts" / "misread_checklist.toml"
@@ -44,10 +45,14 @@ MISREAD_FIELDS_DEFAULT = ("subgroup", "analysis_set", "superiority", "noninferio
 GATE_OF = {"MC-1": "G1", "MC-3": "G1", "MC-2": "G2", "MC-11": "G2", "D-10": "G2",
            "MC-16": "G3", "MC-6": "G3", "MC-8": "G4"}
 BUILD = {"MC-4", "MC-5", "MC-7", "MC-9", "MC-10", "MC-12", "MC-13", "MC-14", "MC-15",
-         "draft_schema", "slots_required", "R-7-7", "R-14-6"}
+         "draft_schema", "slots_required", "R-7-7", "R-14-6", "NP-1"}
+# D-67: repaired while the repair budget lasts, kept as a residual afterwards (never
+# blocks): participant-flow numbers of the evidence that the article does not show.
+REPAIR_ONLY = {"NP-2"}
 GATE_NAMES = {"G1": "G1 捏造引用", "G2": "G2 数字の誤り", "G3": "G3 禁忌・重大な害の欠落",
               "G4": "G4 害の十分性未達"}
-CHECK_ORDER = [f"MC-{i}" for i in range(1, 17)] + ["D-10", "draft_schema", "slots_required", "R-7-7", "R-14-6"]
+CHECK_ORDER = [f"MC-{i}" for i in range(1, 17)] + ["D-10", "draft_schema", "slots_required", "R-7-7", "R-14-6",
+                                                  "NP-1", "NP-2", "NP-3"]
 # Structure-check results folded into an MC (same requirement, one report line).
 FOLD_INTO = {"R-7-11": "MC-2", "num_refs": "MC-2", "R-6-13": "MC-8", "D-37": "MC-14"}
 
@@ -58,12 +63,17 @@ _WHERE_RE = re.compile(r"^([a-z0-9_]+)/([a-z_]+)\[(\d+)\]")
 def result(cid: str, details: Iterable[str]) -> dict:
     details = list(dict.fromkeys(details))
     gate = GATE_OF.get(cid)
-    blocking = "gate" if gate else ("build" if cid in BUILD else "advice")
+    blocking = "gate" if gate else ("build" if cid in BUILD else ("repair" if cid in REPAIR_ONLY else "advice"))
     return {"id": cid, "passed": not details, "blocking": blocking, "gate": gate, "details": details}
 
 
 def blocking_failures(results: Iterable[dict]) -> list[dict]:
     return [r for r in results if not r["passed"] and r["blocking"] in ("gate", "build")]
+
+
+def repair_only_failures(results: Iterable[dict]) -> list[dict]:
+    """Failures repaired while the budget lasts but never blocking (D-67 NP-2)."""
+    return [r for r in results if not r["passed"] and r.get("blocking") == "repair"]
 
 
 # ---------------------------------------------------------------------------
@@ -179,7 +189,37 @@ def value_in_snippets(value: Any, field: str, texts: list[str]) -> bool:
         nums = util.numbers_in(value)
         if nums:
             return any(all(util.number_in_text(n, t) for n in nums) for t in texts)
+        # A wording without digits ("Twenty-nine"): verbatim in a snippet (D-67).
+        return NP.expression_in(value, texts)
     return _value_in_snippets(value, field, texts)
+
+
+def claim_value_ok(claim: dict, field: str, value: Any, texts: list[str]) -> bool:
+    """MC-2 for one value of a claim (D-67: an explicit conversion is checked, never silent).
+
+    ``numeric.value`` may differ from the source wording only when the claim
+    records that wording (``numeric.source_expression``), the wording occurs in
+    a snippet and converts exactly to the value (「８割」→80, "Twenty-nine"→29).
+    The page then shows the wording next to the value.
+    """
+    if value_in_snippets(value, field, texts):
+        return True
+    num = claim.get("numeric") or {}
+    expr = num.get("source_expression")
+    if field == "numeric.value" and expr and NP.expression_in(expr, texts):
+        conv = NP.convert(str(expr))
+        f = _as_float(value)
+        return conv is not None and f is not None and conv == f
+    return False
+
+
+def conversion_note(value: Any, texts: list[str]) -> str:
+    """Why a value is missing from the source: a converted wording (MC-2 detail, D-67)."""
+    found = NP.find_conversion(value, texts)
+    if not found:
+        return ""
+    return (f"（原文の表記「{found[0]}」を換算した値＝{found[1]}。換算は禁止: 原文の表記で書くか、"
+            f"原文の表記を source_expression に併記する）")
 
 
 def _value_in_snippets(value: Any, field: str, texts: list[str]) -> bool:
@@ -301,19 +341,26 @@ def check_numbers(article: dict, body: dict, rendered: Any, ckg: Any, folded: li
                 continue
             checked.add(key)
             for v in values:
-                if not value_in_snippets(v, field, texts_of(claim)):
-                    details.append(f"{where}: claim の値 {DR.format_number(v)} が根拠スニペットの原文にない")
+                if not claim_value_ok(claim, field, v, texts_of(claim)):
+                    details.append(f"{where}: claim の値 {DR.format_number(v)} が根拠スニペットの原文にない"
+                                   + conversion_note(v, texts_of(claim)))
     # Claim payloads of every used claim (also numbers not shown on a page).
     for claim in _claims(ckg, used_claim_ids(article, body)):
         num = claim.get("numeric")
         if not isinstance(num, dict):
             continue
-        for field in ("value", "ci_low", "ci_high"):
-            v = num.get(field)
-            if v is None or isinstance(v, (bool, str)) or (claim["id"], f"numeric.{field}") in checked:
+        fields = [(f"numeric.{f}", num.get(f)) for f in ("value", "ci_low", "ci_high")]
+        fields += [(f"numeric.quantities.{i}.value", (q or {}).get("value"))
+                   for i, q in enumerate(num.get("quantities") or [])]
+        for path, v in fields:
+            if v is None or isinstance(v, bool) or (claim["id"], path) in checked:
                 continue
-            if not value_in_snippets(v, f"numeric.{field}", texts_of(claim)):
-                details.append(f"claim {claim['id']} numeric.{field}: claim の値 {DR.format_number(v)} が根拠スニペットの原文にない")
+            if isinstance(v, str) and not path.startswith("numeric.quantities."):
+                continue
+            if not claim_value_ok(claim, path, v, texts_of(claim)):
+                shown = DR.format_number(v) if not isinstance(v, str) else v
+                details.append(f"claim {claim['id']} {path}: claim の値 {shown} が根拠スニペットの原文にない"
+                               + conversion_note(v, texts_of(claim)))
     return result("MC-2", details)
 
 
@@ -337,6 +384,8 @@ def claim_number_check(claim: dict, body: dict, ckg: Any) -> tuple[int, list[str
     num = claim.get("numeric") if isinstance(claim.get("numeric"), dict) else {}
     paths += [f"numeric.{f}" for f in ("value", "ci_low", "ci_high")
               if num.get(f) is not None and not isinstance(num.get(f), (bool, str))]
+    paths += [f"numeric.quantities.{i}.value" for i, q in enumerate(num.get("quantities") or [])
+              if (q or {}).get("value") is not None]
     checked, failures = 0, []
     for path in dict.fromkeys(paths):
         try:
@@ -346,8 +395,9 @@ def claim_number_check(claim: dict, body: dict, ckg: Any) -> tuple[int, list[str
             continue
         for v in (value if isinstance(value, list) else [value]):
             checked += 1
-            if not value_in_snippets(v, path, texts):
-                failures.append(f"claim {claim['id']} {path}: claim の値 {DR.format_number(v)} が根拠スニペットの原文にない")
+            if not claim_value_ok(claim, path, v, texts):
+                failures.append(f"claim {claim['id']} {path}: claim の値 {DR.format_number(v)} が根拠スニペットの原文にない"
+                                + conversion_note(v, texts))
     return checked, failures
 
 

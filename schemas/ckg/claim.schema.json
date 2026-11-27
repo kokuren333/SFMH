@@ -218,6 +218,13 @@
             "null"
           ]
         },
+        "conversion": {
+          "description": "D-67: what conversion produced the value from source_expression.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "follow_up": {
           "type": [
             "string",
@@ -230,6 +237,97 @@
           "type": "string"
         },
         "population": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "quantities": {
+          "description": "D-67: every quantity of the statement with its own label (counts, participant flow stages, dropouts with reasons).",
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "analysis_set": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "label": {
+                "minLength": 1,
+                "pattern": "\\S",
+                "type": "string"
+              },
+              "reason": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "stage": {
+                "enum": [
+                  "enrolled",
+                  "randomized",
+                  "treated",
+                  "analyzed",
+                  "completed",
+                  "discontinued",
+                  "excluded",
+                  "lost_to_follow_up",
+                  "other",
+                  "not_reported",
+                  "not_applicable",
+                  null
+                ],
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "unit": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "value": {
+                "type": [
+                  "number",
+                  "string"
+                ]
+              }
+            },
+            "required": [
+              "label",
+              "value"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "source_expression": {
+          "description": "D-67: the number as worded in the source when the value is a conversion (「８割」, \"Twenty-nine\").",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "stage": {
+          "description": "D-67: denominator stage of the value (participant flow).",
+          "enum": [
+            "enrolled",
+            "randomized",
+            "treated",
+            "analyzed",
+            "completed",
+            "discontinued",
+            "excluded",
+            "lost_to_follow_up",
+            "other",
+            "not_reported",
+            "not_applicable",
+            null
+          ],
           "type": [
             "string",
             "null"

@@ -18,6 +18,7 @@ from . import disclosure as D
 from . import draft as DR
 from . import glossary as G
 from . import modules as M
+from . import numbers as NP
 from .render import omitted_slots
 
 RECOMMENDATION_WORDS = ("推奨", "勧め", "すすめ", "薦め", "すべき", "するべき", "べきである", "第一選択",
@@ -356,6 +357,215 @@ def check_omitted_slots(article: dict, body: dict, rendered: Any, type_def: dict
     return _result("D-37", details)
 
 
+# ---------------------------------------------------------------------------
+# D-67: strict presentation of numbers (NP-1), participant flow (NP-2 / NP-3)
+# ---------------------------------------------------------------------------
+
+_IDENT_BEFORE = re.compile(r"[A-Za-z\u30a0-\u30ff\u3400-\u9fff第]")
+_SENTENCE_BREAK = re.compile(r"[。！？!?\n]")
+_SAME_QUANTITY = ({"numeric.value", "numeric.ci"}, {"numeric.value", "numeric.ci_low"},
+                  {"numeric.value", "numeric.ci_high"}, {"numeric.ci_low", "numeric.ci_high"})
+
+
+def _same_quantity(a: dict, b: dict) -> bool:
+    """Value and its CI, or the events/total of one arm, of one claim."""
+    if not a["cid"] or a["cid"] != b["cid"]:
+        return False
+    fa, fb = a["path"], b["path"]
+    if {fa, fb} in _SAME_QUANTITY:
+        return True
+    m1, m2 = re.match(r"numeric\.arms\.(\d+)\.", fa), re.match(r"numeric\.arms\.(\d+)\.", fb)
+    return bool(m1 and m2 and m1.group(1) == m2.group(1))
+
+
+def _units(text: str, ckg: Any) -> list[list]:
+    """Sentences of a text as token lists: ``("t", text)`` and ``("n", occurrence)``.
+
+    Occurrences are the number references (a composite text value gives one
+    occurrence per number, joined by its own text) and the numbers written
+    directly, except numbers qualifying time ("追跡3年で") and edition years.
+    """
+    tokens: list[tuple[str, Any]] = []
+
+    def plain(piece: str) -> None:
+        t = NP._mask(NP._nfkc(strip_edition_years(piece)))
+        pos = 0
+        for m in NP._NUM_RE.finditer(t):
+            if NP._TIME_AFTER.match(t[m.end():]):
+                continue
+            # An identifier written directly ("加算1・2", "第2", "Stage3"): attached to a word, no unit after.
+            ident = m.start() > 0 and bool(_IDENT_BEFORE.match(t[m.start() - 1])) \
+                and not NP._UNIT_RE.match(t[m.end():])
+            tokens.append(("t", t[pos:m.start()]))
+            tokens.append(("n", {"cid": None, "path": "", "num": m.group(0), "composite": None, "ident": ident}))
+            pos = m.end()
+        tokens.append(("t", t[pos:]))
+
+    pos = 0
+    for m in DR.NUM_REF_RE.finditer(text or ""):
+        plain(text[pos:m.start()])
+        cid, path = m.group(1), m.group(2)
+        claim = ckg.get("claim", cid) if ckg is not None else None
+        try:
+            value, shown = DR.resolve_path(claim, path) if claim else (None, "")
+        except DR.NumRefError:
+            value, shown = None, ""
+        composite = shown if isinstance(value, str) and NP.is_composite_unlabeled(value) else None
+        nums, joins = NP.numbers_with_joiners(shown) if isinstance(value, str) else ([shown], [])
+        nums = nums or [shown]
+        for k, num in enumerate(nums):
+            if k:
+                tokens.append(("t", joins[k - 1]))
+            tokens.append(("n", {"cid": cid, "path": path, "num": num, "composite": composite,
+                                 "internal": k > 0}))
+        pos = m.end()
+    plain(text[pos:])
+    sentences: list[list] = [[]]
+    for kind, item in tokens:
+        if kind == "t":
+            pieces = _SENTENCE_BREAK.split(item)
+            for k, piece in enumerate(pieces):
+                if k:
+                    sentences.append([])
+                sentences[-1].append(("t", piece))
+        else:
+            sentences[-1].append(("n", item))
+    return sentences
+
+
+def presentation_problems(text: str, ckg: Any) -> list[str]:
+    """NP-1 problems of one text unit (sentence-level, deterministic)."""
+    problems: list[str] = []
+    for sentence in _units(text, ckg):
+        prev, joiner = None, ""
+        for k, (kind, item) in enumerate(sentence):
+            if kind == "t":
+                joiner += item
+                continue
+            enumeration = (prev is not None and prev.get("ident") and not item["cid"]
+                           and joiner.strip() in ("・", "、", "，", ",") and not NP._UNIT_RE.match(joiner))
+            if enumeration:
+                item = dict(item, ident=True)
+            # "54人（45%）": a count and its percentage are one quantity (the n (%) form).
+            after = "".join(p for kd, p in sentence[k + 1:k + 2] if kd == "t")
+            n_pct = prev is not None and NP.count_with_percent(joiner, after)
+            if prev is not None and not enumeration and not n_pct and not _same_quantity(prev, item) \
+                    and not NP.pair_exempt(joiner) and not NP.has_label(joiner):
+                if item.get("internal") and item.get("composite"):
+                    problems.append(f"claim {item['cid']} の値「{item['composite']}」は複数の量を 1 つの値に"
+                                    f"ラベルなしで混在（numeric.value_part.<i> か quantities で量ごとにラベルを付ける）")
+                else:
+                    problems.append(f"1 文に複数の量がラベルなしで並ぶ（「{prev['num']}{joiner.strip()}{item['num']}」。"
+                                    f"量ごとにラベルを付ける: 例「RCT 154件、参加者合計 7837人」）")
+            prev, joiner = item, ""
+    return list(dict.fromkeys(problems))
+
+
+def _converted_refs(text: str, ckg: Any) -> list[str]:
+    """References to a converted value without the source wording in the same text."""
+    out = []
+    refs = DR.num_refs(text)
+    for cid, path in refs:
+        if path != "numeric.value":
+            continue
+        claim = ckg.get("claim", cid) if ckg is not None else None
+        expr = ((claim or {}).get("numeric") or {}).get("source_expression")
+        if expr and (cid, "numeric.source_expression") not in refs:
+            out.append(f"claim {cid} の値は原文の表記「{expr}」からの換算。原文の表記 "
+                       f"{{{{num:{cid}:numeric.source_expression}}}} を併記する（換算だけを書かない）")
+    return out
+
+
+def check_number_presentation(body: dict, ckg: Any) -> dict:
+    """NP-1 (D-67): each number of a sentence is labelled with its own quantity.
+
+    Fails on (a) two numbers of different quantities in one sentence joined only
+    by a unit, punctuation or particles ("154研究、7837人のRCT"), (b) a reference
+    to a composite text value mixing quantities without labels, (c) a converted
+    value written without the source wording, (d) a key number whose value mixes
+    quantities that neither ``quantities`` nor ``measure`` can label. Table cells
+    are separate units (the column names label them).
+    """
+    details = []
+    for page, slot, i, block in DR.iter_blocks(body):
+        where = _where(page, slot, i)
+        texts = [block.get("text") or "", block.get("caption") or ""]
+        texts += [str(c) for row in block.get("rows", []) or [] for c in row]
+        for text in [t for t in texts if t]:
+            for p in presentation_problems(text, ckg) + _converted_refs(text, ckg):
+                details.append(f"{where}: {p}")
+        if page == "top" and slot == "key_numbers" and block.get("type") == "claim":
+            for cid in block.get("claim_ids") or []:
+                c = ckg.get("claim", cid) if ckg is not None else None
+                if c and c.get("claim_type") == "key_number" and NP.value_unlabelable(c):
+                    details.append(f"{where}: claim {cid} の値「{(c.get('numeric') or {}).get('value')}」は"
+                                   f"複数の量の混在で、量ごとのラベルを付けられない（キーナンバーに使わず、"
+                                   f"主張ブロックで numeric.value_part.<i> にラベルを付けて書く）")
+    for k, item in enumerate((body.get("top") or {}).get("glossary") or []):
+        for p in presentation_problems(item.get("definition") or "", ckg):
+            details.append(f"top/glossary[{k}]: {p}")
+    return _result("NP-1", list(dict.fromkeys(details)))
+
+
+def flow_report(article: dict, body: dict, rendered: Any, ckg: Any) -> list[dict]:
+    """Participant-flow numbers in the evidence of the article's claims (D-67).
+
+    ``status``: ``shown`` (on a page of the article), ``available`` (not shown,
+    but a claim with the same evidence snippet carries it — the writer can add
+    it) or ``not_extracted`` (no claim carries it; S4 left it out).
+    """
+    if ckg is None:
+        return []
+    used = list(dict.fromkeys([u.get("claim_id") for u in article.get("claim_usage") or []]
+                              + DR.claim_ids_in(body)))
+    shown = NP.page_number_values(_pages(rendered))
+    by_snippet: dict[str, list[dict]] = {}
+    claims = [c for c in (ckg.get("claim", cid) for cid in used if cid) if c]
+    for c in claims:
+        for sid in c.get("evidence") or []:
+            by_snippet.setdefault(sid, []).append(c)
+    # Other active claims on the same snippets (extracted but not used): through the
+    # source-version index when the view has one (no full scan of the CKG).
+    for sid in list(by_snippet):
+        snp = ckg.get("snippet", sid) or {}
+        if hasattr(ckg, "claims_for_source_version") and snp.get("source_version_id"):
+            others = (ckg.get("claim", i) for i in ckg.claims_for_source_version(snp["source_version_id"]))
+        elif hasattr(ckg, "iter"):
+            others = ckg.iter("claim")
+        else:
+            others = ()
+        for c in others:
+            if c and c.get("status", "active") == "active" and sid in (c.get("evidence") or [])                     and all(c["id"] != x["id"] for x in by_snippet[sid]):
+                by_snippet[sid].append(c)
+    out = []
+    for sid in sorted(by_snippet):
+        snp = ckg.get("snippet", sid) or {}
+        for f in NP.flow_numbers(snp.get("text") or ""):
+            v = float(f["number"])
+            carriers = [c["id"] for c in by_snippet[sid] if v in NP.claim_numbers(c)]
+            status = "shown" if v in shown else ("available" if carriers else "not_extracted")
+            out.append(dict(f, snippet_id=sid, status=status, claim_ids=carriers))
+    return out
+
+
+def check_flow_numbers(article: dict, body: dict, rendered: Any, ckg: Any) -> tuple[dict, dict]:
+    """NP-2 / NP-3 (D-67): participant-flow numbers of the evidence are not dropped.
+
+    NP-2 (repairable): a flow number (randomised, analysed, withdrew, 脱落 ...)
+    of a used claim's snippet is carried by a claim but shown nowhere in the
+    article. NP-3 (record only): no claim carries it (left out at extraction).
+    """
+    np2, np3 = [], []
+    for f in flow_report(article, body, rendered, ckg):
+        if f["status"] == "available":
+            np2.append(f"出典の途中経過の数値 {f['number']}（{f['word']}: 「{f['context']}」{f['snippet_id']}）が記事にない。"
+                       f"claim {', '.join(f['claim_ids'])} を引いて段階のラベルつきで書く")
+        elif f["status"] == "not_extracted":
+            np3.append(f"出典の途中経過の数値 {f['number']}（{f['word']}: 「{f['context']}」{f['snippet_id']}）が"
+                       f"どの claim にもない（抽出の漏れ）")
+    return _result("NP-2", list(dict.fromkeys(np2))), _result("NP-3", list(dict.fromkeys(np3)))
+
+
 def check_public(rendered: Any) -> dict:
     """R-14-6: no job IDs, internal paths or Discord identifiers in pages."""
     details = []
@@ -390,6 +600,8 @@ def run_structure_checks(article: dict, draft: dict, rendered: Any, ckg_view: An
         check_disagree(body, rendered, ckg_view),
         check_omitted_slots(article, body, rendered, type_def),
         check_public(rendered),
+        check_number_presentation(body, ckg_view),
+        *check_flow_numbers(article, body, rendered, ckg_view),
     ]
 
 

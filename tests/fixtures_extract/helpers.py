@@ -122,11 +122,14 @@ def misread(**kw):
 
 
 def numeric(measure, value, lo, hi, *, analysis_set="ITT", unit=None, population="慢性心疾患の成人",
-            arms=()):
+            arms=(), stage=None, source_expression=None, conversion=None, quantities=()):
     return {"measure": measure, "value": value, "ci_low": lo, "ci_high": hi, "ci_level": 95,
             "unit": unit, "follow_up": None, "arms": list(arms), "population": population,
             "outcome": "主要複合エンドポイント", "intervention": "ドラッグA", "comparison": "プラセボ",
-            "analysis_set": analysis_set}
+            "analysis_set": analysis_set,
+            # D-67 (extract_claims.v2): stage, source wording of a conversion, labelled quantities
+            "stage": stage, "source_expression": source_expression, "conversion": conversion,
+            "quantities": list(quantities)}
 
 
 def claim(text, claim_type="key_number", *, snippets=(), entities=(DRUG_A, PLACEBO, OUTCOME), num=None,

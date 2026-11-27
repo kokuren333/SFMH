@@ -44,6 +44,14 @@ def run(ctx: Any) -> dict:
     limit = int(((ctx.services.config or {}).get("quality") or {}).get("gate_repair_limit", 2))
 
     failures = C.blocking_failures(s8["checks"])
+    # D-67: NP-2 (participant-flow numbers of the evidence missing from the article)
+    # goes back to S7 while the repair budget lasts, and is kept as a residual after.
+    soft = C.repair_only_failures(s8["checks"])
+    residual_checks = []
+    if returns < limit:
+        failures = failures + soft
+    else:
+        residual_checks = soft
     defects = list(s8.get("defects") or [])
     gates = sorted({f["gate"] for f in failures if f.get("gate")}
                    | {R.defect_gate(d) for d in defects if R.defect_gate(d)})
@@ -54,6 +62,8 @@ def run(ctx: Any) -> dict:
         "defects": len(defects), "advice_kept": s8.get("advice") or [],
         "repair_limit": limit,
     }
+    if residual_checks:
+        base["residual_checks"] = [{"id": r["id"], "details": r["details"]} for r in residual_checks]
     # D-50 / D-65 (REQ 9.5 / R-9-10): gates are the machine checks. LLM review defects
     # are sent back for repair while returns remain; once the repair budget is spent
     # they no longer block, except number defects that the machine cannot clear:

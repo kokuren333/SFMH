@@ -24,6 +24,7 @@ from harness import util
 from harness.errors import PermanentError
 from harness.write import draft as DR
 from harness.write import render_article
+from harness.write import structure_checks as SC
 
 from . import checks as C
 
@@ -189,11 +190,16 @@ def _shown(text: str, ckg: Any) -> str:
     return "".join(p for _m, p in DR.substitute(text or "", repl))
 
 
-def review_input(article: dict, body: dict, ckg: Any) -> tuple[str, dict[str, dict]]:
+def review_input(article: dict, body: dict, ckg: Any, rendered: Any = None) -> tuple[str, dict[str, dict]]:
     items, refs = review_items(body, ckg)
     payload = {"article": {"title": article.get("title"), "type": article.get("article_type")},
                "conclusion_caveats": body.get("conclusion_caveats") or {},
                "misread_checklist": C.misread_fields(), "blocks": items}
+    if rendered is not None:
+        # D-67: participant-flow numbers of the evidence that no page shows (review target).
+        payload["flow_numbers_not_shown"] = [
+            {k: f[k] for k in ("number", "word", "context", "snippet_id", "claim_ids", "status")}
+            for f in SC.flow_report(article, body, rendered, ckg) if f["status"] != "shown"]
     return json.dumps(payload, ensure_ascii=False, sort_keys=True, indent=1), refs
 
 
@@ -217,7 +223,7 @@ def run(ctx: Any) -> dict:
     type_def = load_type_def(type_id, services)
     rendered = render_article(article, body, ckg, config, type_def=type_def)
 
-    text, refs = review_input(article, body, ckg)
+    text, refs = review_input(article, body, ckg, rendered)
     key = "review_" + util.sha256_text(text)[:16]
 
     def call():

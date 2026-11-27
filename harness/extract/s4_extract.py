@@ -36,6 +36,7 @@ from harness.extract import double as dbl
 from harness.extract.chunking import DEFAULT_MAX_CHARS, split_text
 from harness.extract.entities import EntityResolver
 from harness.extract.locate import locate
+from harness.write import numbers as NP
 
 STAGE = "S4"
 SCHEMA_DIR = Path(__file__).resolve().parent / "schemas"
@@ -328,10 +329,54 @@ def _numeric(raw: dict) -> dict:
                      "events": ev if isinstance(ev, int) and ev >= 0 else None,
                      "total": tot if isinstance(tot, int) and tot >= 0 else None,
                      "rate": a.get("rate")})
-    return {"measure": raw["measure"].strip(), "value": raw["value"],
-            "ci_low": raw.get("ci_low"), "ci_high": raw.get("ci_high"), "ci_level": raw.get("ci_level"),
-            "unit": raw.get("unit"), "follow_up": raw.get("follow_up"), "arms": arms,
-            "population": raw.get("population")}
+    out = {"measure": raw["measure"].strip(), "value": raw["value"],
+           "ci_low": raw.get("ci_low"), "ci_high": raw.get("ci_high"), "ci_level": raw.get("ci_level"),
+           "unit": raw.get("unit"), "follow_up": raw.get("follow_up"), "arms": arms,
+           "population": raw.get("population")}
+    # D-67: labelled quantities (participant flow, dropouts with reasons), the
+    # denominator stage of the value, and the source wording of a converted value.
+    quantities = []
+    for q in raw.get("quantities") or []:
+        if not isinstance(q, dict) or _blank(q.get("label")) or _blank(q.get("value")):
+            continue
+        quantities.append({"label": str(q["label"]).strip(), "value": q["value"],
+                           "unit": (str(q["unit"]).strip() or None) if q.get("unit") is not None else None,
+                           "stage": NP.normalize_stage(q.get("stage")),
+                           "analysis_set": (str(q["analysis_set"]).strip() or None) if q.get("analysis_set") else None,
+                           "reason": (str(q["reason"]).strip() or None) if q.get("reason") else None})
+    if quantities:
+        out["quantities"] = quantities
+    if NP.normalize_stage(raw.get("stage")):
+        out["stage"] = NP.normalize_stage(raw.get("stage"))
+    for key in ("source_expression", "conversion"):
+        if not _blank(raw.get(key)):
+            out[key] = str(raw[key]).strip()
+    return out
+
+
+def annotate_conversion(numeric: dict, texts: list[str]) -> None:
+    """D-67: a value converted from the source wording is never silent.
+
+    When the numeric value does not occur in the evidence snippets but a wording
+    there converts to it (「８割」→80, "Twenty-nine"→29), record that wording as
+    ``source_expression`` (the renderer shows it, MC-2 checks it). A source
+    expression the extractor gave that is not in the snippets is dropped, so
+    MC-2 judges the bare value.
+    """
+    expr = numeric.get("source_expression")
+    if expr and not NP.expression_in(expr, texts):
+        numeric.pop("source_expression", None)
+        numeric.pop("conversion", None)
+        expr = None
+    v = numeric.get("value")
+    if expr or isinstance(v, bool) or not isinstance(v, (int, float)):
+        return
+    if any(util.number_in_text(v, t) for t in texts):
+        return
+    found = NP.find_conversion(v, texts)
+    if found:
+        numeric["source_expression"] = found[0]
+        numeric["conversion"] = found[1] + "（抽出時の換算を機械で検出し原文の表記を併記）"
 
 
 class RecordBuilder:
@@ -432,6 +477,7 @@ class RecordBuilder:
         if raw.get("numeric") and not _blank(raw["numeric"].get("measure")) \
                 and not _blank(raw["numeric"].get("value")):
             record["numeric"] = _numeric(raw["numeric"])
+            annotate_conversion(record["numeric"], [s.get("text") or "" for s in snippets])
         if ct == "key_number":
             if "numeric" not in record or "misread" not in record:
                 return None

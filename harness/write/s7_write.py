@@ -30,6 +30,7 @@ from harness.errors import PermanentError, SchemaError
 from . import disclosure as D
 from . import draft as DR
 from . import modules as M
+from . import numbers as NP
 
 STAGE = "S7"
 TYPES_DIR = util.ROOT / "templates" / "types"
@@ -196,6 +197,19 @@ def _ref_hints(c: dict) -> list[str]:
         for key in ("events", "total", "rate"):
             if arm.get(key) is not None:
                 hints.append(f"{{{{num:{c['id']}:numeric.arms.{i}.{key}}}}}")
+    # D-67: labelled references for composite values, quantities and source wordings.
+    value = num.get("value")
+    if isinstance(value, str) and NP.is_composite_unlabeled(value):
+        hints[0] += f"  ← 値「{value}」は複数の量の混在。丸ごと書かず value_part で量ごとにラベルを付ける"
+        for k, tok in enumerate(util.numbers_in(value)):
+            hints.append(f"{{{{num:{c['id']}:numeric.value_part.{k}}}}}  （値「{value}」の {k + 1} 番目の数 {tok}）")
+    for q in NP.quantities(num):
+        stage = NP.stage_label(q.get("stage"))
+        hints.append(f"{{{{num:{c['id']}:numeric.quantities.{q['index']}.value}}}}  （{q['label']}"
+                     + (f"、段階: {stage}" if stage else "") + (f"、{q['analysis_set']}" if q.get("analysis_set") else "")
+                     + (f"、理由: {q['reason']}" if q.get("reason") else "") + "）")
+    if num.get("source_expression"):
+        hints.append(f"{{{{num:{c['id']}:numeric.source_expression}}}}  （原文の表記。value は換算値なので必ず併記する）")
     return hints
 
 

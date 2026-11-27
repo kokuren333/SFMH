@@ -1,6 +1,6 @@
 {
-  "description": "WP-M1-05 first extraction (role extract). OpenAI strict: all properties required, optional = nullable.",
   "additionalProperties": false,
+  "description": "WP-M1-05 first extraction (role extract). OpenAI strict: all properties required, optional = nullable.",
   "properties": {
     "claims": {
       "items": {
@@ -328,6 +328,12 @@
                   "null"
                 ]
               },
+              "conversion": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
               "follow_up": {
                 "type": [
                   "string",
@@ -350,6 +356,96 @@
                 ]
               },
               "population": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "quantities": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "analysis_set": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "label": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "stage": {
+                      "enum": [
+                        "enrolled",
+                        "randomized",
+                        "treated",
+                        "analyzed",
+                        "completed",
+                        "discontinued",
+                        "excluded",
+                        "lost_to_follow_up",
+                        "other",
+                        "not_reported",
+                        "not_applicable",
+                        null
+                      ],
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "unit": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "value": {
+                      "type": [
+                        "number",
+                        "string"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "label",
+                    "value",
+                    "unit",
+                    "stage",
+                    "analysis_set",
+                    "reason"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "source_expression": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "stage": {
+                "enum": [
+                  "enrolled",
+                  "randomized",
+                  "treated",
+                  "analyzed",
+                  "completed",
+                  "discontinued",
+                  "excluded",
+                  "lost_to_follow_up",
+                  "other",
+                  "not_reported",
+                  "not_applicable",
+                  null
+                ],
                 "type": [
                   "string",
                   "null"
@@ -381,7 +477,11 @@
               "outcome",
               "intervention",
               "comparison",
-              "analysis_set"
+              "analysis_set",
+              "stage",
+              "source_expression",
+              "conversion",
+              "quantities"
             ],
             "type": [
               "object",

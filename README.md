@@ -27,6 +27,7 @@ python -I -m harness status <job_id> --json             # 状態
 python -I tools/verify_published.py                     # 公開記事の根拠照合
 python -I tools/rerender_published.py --dry-run         # テンプレート・CSS 変更後の公開記事の再描画（--dry-run なしで再公開）
 python -I tools/apply_glossary_rule.py --dry-run        # 用語集の選定規則（記事特有の専門語・上限 15 語）を公開済み記事へ機械適用
+python -I tools/apply_number_presentation.py --scan     # 数字の提示（量ごとのラベル・途中経過）を公開済み記事で走査。--spec で書き換えを検証・適用
 python -I tools/bench.py --counts 100                   # 規模ベンチ（出力は一時ディレクトリ）
 python -I tools/check_public_files.py                   # 公開前検査
 ```

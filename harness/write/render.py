@@ -193,7 +193,8 @@ class RenderContext:
             fn = None
         if fn is not None and claims:
             if kind == "effect_chart":
-                fig = fn(claims, title=title, entity_names=self.entity_names(claims))
+                fig = fn(claims, title=title, entity_names=self.entity_names(claims),
+                         text_verified=self.text_value_in_evidence)
             elif kind == "criteria_flowchart":
                 fig = fn(claims, title=title)
             else:
@@ -206,6 +207,13 @@ class RenderContext:
         table = M.fallback_table(kind, claims, self)
         return self.render("figure.html", title=title, svg=Markup(""), table=table, fallback=True,
                            claim_ids=",".join(c["id"] for c in claims))
+
+    def text_value_in_evidence(self, claim: dict) -> bool:
+        """Every number of a text value occurs in one evidence snippet (D-67: a text value is
+        shown in the figure table only then; a converted or unverifiable one stays hidden)."""
+        nums = util.numbers_in(str((claim.get("numeric") or {}).get("value") or ""))
+        texts = [(self.ckg.get("snippet", sid) or {}).get("text") or "" for sid in claim.get("evidence") or []]
+        return bool(nums) and any(all(util.number_in_text(n, t) for n in nums) for t in texts)
 
     def source_labels(self, claims: list[dict]) -> dict[str, str]:
         out = {}

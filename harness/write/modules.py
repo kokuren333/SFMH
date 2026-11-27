@@ -13,6 +13,7 @@ from typing import Any, Iterable
 from markupsafe import Markup, escape
 
 from . import disclosure as D
+from . import numbers as NP
 
 # ---------------------------------------------------------------------------
 # Catalog
@@ -309,10 +310,33 @@ def number_row(claim: dict, rc: Any) -> dict:
     cid = claim["id"]
     row = {"claim_id": cid, "measure": num.get("measure") or "", "withheld": D.is_disagree(claim),
            "value": Markup(""), "ci": Markup(""), "unit": num.get("unit") or "",
-           "follow_up": num.get("follow_up") or "", "arms": [], "flags": misread_flags(claim)}
+           "follow_up": num.get("follow_up") or "", "arms": [], "flags": misread_flags(claim),
+           "stage": "", "quantities": []}
     if row["withheld"]:
         return row
     row["value"] = rc.number(cid, "numeric.value")
+    # D-67: every quantity carries its own label; a converted value shows the source wording.
+    parts = NP.composite_parts(num)
+    if parts:
+        row["value"] = Markup("、").join(
+            escape(p["label"] + " ") + _part_html(cid, p, rc) for p in parts)
+        if NP.unit_is_composite(num, len(parts)):
+            row["unit"] = ""
+        row["arms_in_value"] = NP.labels_from_arms(num)
+    elif num.get("source_expression") and NP.convert(str(num["source_expression"])) is not None:
+        row["value"] = (Markup("{0}（原文の表記。{1}: ").format(num["source_expression"], num.get("conversion") or "換算")
+                        + rc.number(cid, "numeric.value") + escape((" " + row["unit"]) if row["unit"] else "")
+                        + Markup("）"))
+        row["unit"] = ""
+    row["stage"] = NP.stage_label(num.get("stage"))
+    row["quantities"] = []
+    for q in NP.quantities(num):
+        notes = [x for x in (NP.stage_label(q.get("stage")), str(q.get("analysis_set") or "").strip()) if x]
+        if str(q.get("reason") or "").strip():
+            notes.append("理由: " + str(q["reason"]).strip())
+        row["quantities"].append({"label": str(q["label"]).strip(), "unit": str(q.get("unit") or "").strip(),
+                                  "html": rc.number(cid, f"numeric.quantities.{q['index']}.value"),
+                                  "note": "、".join(notes)})
     if num.get("ci_low") is not None and num.get("ci_high") is not None:
         level = num.get("ci_level")
         from .draft import format_number
@@ -325,9 +349,34 @@ def number_row(claim: dict, rc: Any) -> dict:
                          rc.number(cid, f"numeric.arms.{i}.total"))
         if arm.get("rate") is not None:
             parts.append(Markup("率 ") + rc.number(cid, f"numeric.arms.{i}.rate"))
-        if parts:
+        if parts and not row.get("arms_in_value"):
             row["arms"].append({"label": arm.get("label", ""), "html": Markup("、").join(parts)})
     return row
+
+
+def _part_html(cid: str, part: dict, rc: Any) -> Markup:
+    """A composite-value part with each number as a ``numeric.value_part.<i>`` reference."""
+    out, pos, k = Markup(""), 0, part["first"]
+    text = part["text"]
+    for m in NP._NUM_RE.finditer(text):
+        out += escape(text[pos:m.start()]) + rc.number(cid, f"numeric.value_part.{k}")
+        pos, k = m.end(), k + 1
+    return out + escape(text[pos:])
+
+
+def value_html(claim: dict, rc: Any, *, unit: bool = False) -> Markup:
+    """Value (labelled parts / source wording / quantities) of a numeric claim, for machine tables."""
+    row = number_row(claim, rc)
+    if row["withheld"]:
+        return escape("（数値は二重抽出で不一致のため非表示）")
+    out = row["value"] + (escape(" " + row["unit"]) if unit and row["unit"] else Markup(""))
+    if row["stage"]:
+        out += escape(f"（段階: {row['stage']}）")
+    if row["quantities"]:
+        out += Markup("<br>内訳: ") + Markup("／").join(
+            escape(q["label"] + " ") + q["html"] + escape((" " + q["unit"]) if q["unit"] else "")
+            + escape(f"（{q['note']}）" if q["note"] else "") for q in row["quantities"])
+    return out
 
 
 def has_arm_absolute(claim: dict) -> bool:
@@ -487,7 +536,7 @@ def _m_harm(rc):
     for c in claims:
         kind = "禁忌" if c.get("claim_type") == "contraindication" else ("重大な害" if c.get("severe") else "害")
         num = c.get("numeric") or {}
-        freq = rc.number(c["id"], "numeric.value") if num.get("value") is not None else escape("—")
+        freq = value_html(c, rc) if num.get("value") is not None else escape("—")
         rows.append([escape(kind), _claim_cell(c, rc), freq])
     return Markup('<div class="harm">') + _table(rc, ["種類", "内容", "頻度など"], rows) + Markup("</div>")
 

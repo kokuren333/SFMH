@@ -82,7 +82,7 @@ class DefectInjection(unittest.TestCase):
             self.assertIn(f"MC-{i}", res)
         for r in res.values():
             self.assertEqual(set(r), {"id", "passed", "blocking", "gate", "details"})
-            self.assertIn(r["blocking"], ("gate", "build", "advice"))
+            self.assertIn(r["blocking"], ("gate", "build", "advice", "repair"))
         self.assertEqual(res["MC-1"]["gate"], "G1")
         self.assertEqual(res["MC-3"]["gate"], "G1")
         self.assertEqual(res["MC-2"]["gate"], "G2")

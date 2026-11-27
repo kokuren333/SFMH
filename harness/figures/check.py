@@ -34,8 +34,12 @@ class _Checker(HTMLParser):
                     self.issues.append(f"Disagree claim rendered numerically: {cid}")
                 expected = claim
                 try:
-                    for part in field.split("."):
-                        expected = expected[int(part)] if isinstance(expected, list) and part.isdecimal() else expected[part]
+                    if ".value_part." in field:
+                        # D-67: i-th number of a composite text value (no arithmetic).
+                        expected = util.numbers_in(str(claim["numeric"]["value"]))[int(field.rsplit(".", 1)[1])]
+                    else:
+                        for part in field.split("."):
+                            expected = expected[int(part)] if isinstance(expected, list) and part.isdecimal() else expected[part]
                     if number(expected) != number(value):
                         self.issues.append(f"Claim value mismatch: {cid} {field}")
                 except (IndexError, KeyError, TypeError, ValueError):

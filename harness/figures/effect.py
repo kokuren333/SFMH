@@ -7,7 +7,8 @@ from decimal import Decimal
 import math
 
 from harness.util import normalize_for_match
-from .svg import (Figure, LINE, alternative, attrs, coord, esc, number,
+from harness.write import numbers as NP
+from .svg import (Figure, LINE, alternative, attrs, coord, esc, number, number_text,
                   numeric_attrs, numeric_label, numeric_text, selected,
                   svg_document, table, text, text_lines, wrap)
 
@@ -123,7 +124,76 @@ def _panel(claims: list[dict], label: str, scale: str, reference: int | None,
     return svg_document(f"{title} — {label}", y + 32, "".join(pieces), data_scale=scale, data_measure=label)
 
 
-def effect_chart(claims: list[dict], *, title: str, entity_names: dict[str, str]) -> Figure:
+TEXT_VALUE = "数値として描画できないため非表示"
+TEXT_VALUE_SHOWN = "文字列の値のため図には描画しない（値は表に記載）"
+
+
+def _text_value(c: dict) -> str | None:
+    """A text value with each number as a ``numeric.value_part.<i>`` reference (None if ambiguous)."""
+    value = c["numeric"].get("value")
+    if NP.is_composite_unlabeled(value) and NP.composite_parts(c["numeric"]) is None:
+        return None
+    text = NP._nfkc(value)
+    out, pos = [], 0
+    for k, m in enumerate(NP._NUM_RE.finditer(text)):
+        tok = m.group(0).replace(",", "")
+        out.append(esc(text[pos:m.start()]))
+        out.append(f'<span{attrs(data_claim_id=c["id"], data_field=f"numeric.value_part.{k}", data_value=tok)}>'
+                   f'{esc(tok)}</span>')
+        pos = m.end()
+    out.append(esc(text[pos:]))
+    return "".join(out)
+
+
+def _strict_value(c: dict, value_cell: str, unit_cell: str) -> tuple[str, str]:
+    """D-67: labelled parts of a composite value, the source wording of a conversion, quantities."""
+    n = c["numeric"]
+    parts = NP.composite_parts(n)
+    if parts:
+        cells = []
+        for p in parts:
+            out, pos, k = [esc(p["label"] + " ")], 0, p["first"]
+            for m in NP._NUM_RE.finditer(p["text"]):
+                tok = m.group(0).replace(",", "")
+                out.append(esc(p["text"][pos:m.start()]))
+                out.append(f'<span{attrs(data_claim_id=c["id"], data_field=f"numeric.value_part.{k}", data_value=tok)}>'
+                           f'{esc(tok)}</span>')
+                pos, k = m.end(), k + 1
+            out.append(esc(p["text"][pos:]))
+            cells.append("".join(out))
+        value_cell = "、".join(cells)
+        if NP.unit_is_composite(n, len(parts)):
+            unit_cell = esc("（値に含む）")
+    elif n.get("source_expression") and NP.convert(str(n["source_expression"])) is not None:
+        value_cell = (esc(f"{n['source_expression']}（原文の表記。{n.get('conversion') or '換算'}: ") + value_cell
+                      + esc("）"))
+    qs = NP.quantities(n)
+    if qs:
+        items = []
+        for q in qs:
+            notes = [x for x in (NP.stage_label(q.get("stage")), str(q.get("analysis_set") or "").strip()) if x]
+            if str(q.get("reason") or "").strip():
+                notes.append("理由: " + str(q["reason"]).strip())
+            items.append(esc(str(q["label"]).strip() + " ") + numeric_label_path(c, f"quantities.{q['index']}.value")
+                         + esc((" " + str(q["unit"]).strip()) if q.get("unit") else "")
+                         + esc(f"（{'、'.join(notes)}）" if notes else ""))
+        value_cell += "<br>" + esc("内訳: ") + "／".join(items)
+    stage = NP.stage_label(n.get("stage"))
+    if stage:
+        value_cell += esc(f"（段階: {stage}）")
+    return value_cell, unit_cell
+
+
+def numeric_label_path(claim: dict, path: str) -> str:
+    node = claim["numeric"]
+    for part in path.split("."):
+        node = node[int(part)] if isinstance(node, list) else node[part]
+    return (f'<span{attrs(data_claim_id=claim["id"], data_field="numeric." + path, data_value=number_text(node))}>'
+            f'{esc(number_text(node))}</span>')
+
+
+def effect_chart(claims: list[dict], *, title: str, entity_names: dict[str, str],
+                 text_verified=None) -> Figure:
     """Render key_number claims; unsupported measures use a neutral linear axis.
 
     Text-valued/invalid observations remain disclosed in the alternative table.
@@ -145,8 +215,16 @@ def effect_chart(claims: list[dict], *, title: str, entity_names: dict[str, str]
         ci = "信頼区間の記載なし" if status == "信頼区間の記載なし" else (
             cell("ci_low") + " 〜 " + cell("ci_high"))
         level = (numeric_label(c, "ci_level") + "%" if n.get("ci_level") is not None and "非表示" not in status else "記載なし")
+        value_cell, unit_cell = cell("value"), esc(unit or "記載なし")
+        if status == TEXT_VALUE and isinstance(n.get("value"), str) and _text_value(c) is not None \
+                and text_verified is not None and text_verified(c):
+            # D-67: a text value is not drawn, but its numbers stay in the table (not "—").
+            value_cell, status = _text_value(c), TEXT_VALUE_SHOWN
+            value_cell, unit_cell = _strict_value(c, value_cell, unit_cell)
+        elif "非表示" not in status:
+            value_cell, unit_cell = _strict_value(c, value_cell, unit_cell)
         rows.append([f'<span{attrs(data_claim_id=c["id"])}>{esc(_label(c, entity_names))}</span>',
-                     esc(measure), cell("value"), ci, level, esc(unit or "記載なし"),
+                     esc(measure), value_cell, ci, level, unit_cell,
                      esc(n.get("follow_up") or "記載なし"), esc(status or "区間あり")])
     svg = "".join(_panel(group, measure + (f" [{unit}]" if unit else ""), scale, reference, entity_names, title)
                   for (measure, scale, reference, unit), group in sorted(panels.items(), key=lambda item: (item[0][0], item[0][3])))
