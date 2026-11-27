@@ -17,30 +17,37 @@ from harness import util
 from harness.errors import PermanentError
 
 
-def _diff_record(workspace: Path, record_type: str, record_id: str) -> dict | None:
-    path = workspace / "ckg_diff" / record_type / f"{record_id}.json"
+def _diff_record(diff_dir: Path, record_type: str, record_id: str) -> dict | None:
+    path = diff_dir / record_type / f"{record_id}.json"
     return util.read_json(path) if path.exists() else None
 
 
-def run(ctx) -> dict:
+def render_job_article(services, diff_dir: Path, article_id: str):
+    """Render one article from CKG + `diff_dir` (no model calls; S10 and S11's source remap)."""
     from harness.ckg.store import CKGView
-    from harness.site.builder import build
     from harness.types import load_type
     from harness.write.render import render_article
+
+    diff_dir = Path(diff_dir)
+    view = CKGView(services.ckg, diff_dir)
+    article = _diff_record(diff_dir, "article", article_id) or view.get("article", article_id)
+    draft = _diff_record(diff_dir, "draft", article_id) or view.get("draft", article_id)
+    if not article or not draft:
+        raise PermanentError("S10: article or draft record missing in job diff")
+    type_def = load_type(article["article_type"], config=services.config)
+    return render_article(article, draft, view, services.config, type_def=type_def)
+
+
+def run(ctx) -> dict:
+    from harness.site.builder import build
 
     services = ctx.services
     workspace = Path(ctx.workspace)
     s7 = ctx.outputs("S7")
     article_id = s7["article_id"]
-    view = CKGView(services.ckg, workspace / "ckg_diff")
-    article = _diff_record(workspace, "article", article_id) or view.get("article", article_id)
-    draft = _diff_record(workspace, "draft", article_id) or view.get("draft", article_id)
-    if not article or not draft:
-        raise PermanentError("S10: article or draft record missing in job diff")
-    type_def = load_type(article["article_type"], config=services.config)
 
     started = time.perf_counter()
-    rendered = render_article(article, draft, view, services.config, type_def=type_def)
+    rendered = render_job_article(services, workspace / "ckg_diff", article_id)
     render_seconds = time.perf_counter() - started
     ctx.checkpoint("mid")
 

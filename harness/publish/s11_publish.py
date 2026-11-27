@@ -21,6 +21,7 @@ from harness.site import RenderedArticle
 from harness.site.builder import build
 from harness.sources.cache import SourceCache
 
+from . import source_identity
 from .gitops import GitOps
 from .lock import publish_lock
 
@@ -135,6 +136,84 @@ def _message(workspace, articles):
     return "Publish " + ", ".join(sorted(labels or [a.slug for a in articles]))
 
 
+def _articles_hash(articles):
+    return util.sha256_json([asdict(a) for a in articles])
+
+
+def _source_remap(progress, workspace, articles, services):
+    """D-66: re-point the diff's duplicate sources to canonical ones before the merge.
+
+    Returns (diff_dir, articles) to merge and publish. Without a remap these are
+    the job's own diff and its S10 output (unchanged behaviour). With one, the
+    remapped diff is a private copy and the published articles are re-rendered
+    from it; this is the only S10-output change S11 accepts, and only before the
+    CKG merge: the S10 output must still be reproduced exactly from the job's
+    own diff (so nothing but the ID mapping differs between the two renders).
+    The plan and the remapped renders are saved first, so a resumed S11 reuses
+    them instead of re-planning against a CKG that already holds this merge.
+    """
+    from harness.ckg.merge import diff_hash
+    from harness.site.s10_build import render_job_article
+
+    diff_dir = workspace / "ckg_diff"
+    stage_dir = workspace / "stages" / "S11"
+    mapped_dir = stage_dir / "ckg_diff_mapped"
+    render_dir = stage_dir / "render_mapped"
+    saved = progress.get("source_remap")
+    if saved is None:
+        if progress["steps"].get("merge"):
+            return diff_dir, articles  # merged before D-66; never re-plan after a merge
+        remap = source_identity.plan(diff_dir, services.ckg)
+        record = {"version": 1, **remap.to_dict()}
+        if not remap.mapping and not remap.drop:
+            progress["source_remap"] = record
+            _save(services.data_dir, progress)
+            return diff_dir, articles
+        slugs = {}
+        for path in sorted((diff_dir / "article").glob("*.json")):
+            rec = util.read_json(path)
+            slugs[rec.get("slug")] = rec["id"]
+        missing = [a.slug for a in articles if a.slug not in slugs]
+        if missing:
+            raise PermanentError("Source remap needs the job diff's article records: " + ", ".join(missing))
+        base = [render_job_article(services, diff_dir, slugs[a.slug]) for a in articles]
+        if _articles_hash(base) != _articles_hash(articles):
+            raise PermanentError("S10 output no longer reproduces from the job diff and the current CKG; "
+                                 "source remap refused (redo from S10)")
+        source_identity.write_mapped_diff(diff_dir, mapped_dir, remap)
+        mapped = [render_job_article(services, mapped_dir, slugs[a.slug]) for a in articles]
+        for old, new in zip(articles, mapped):
+            if (old.slug, old.title, old.article_type, old.updated, sorted(old.pages)) != (
+                    new.slug, new.title, new.article_type, new.updated, sorted(new.pages)):
+                raise PermanentError(f"Source remap changed more than source references in {old.slug}")
+        if render_dir.exists():
+            for path in render_dir.glob("*.json"):
+                path.unlink()
+        for article in mapped:
+            util.atomic_write_json(render_dir / f"{article.slug}.json", asdict(article))
+        record.update(diff_hash=diff_hash(mapped_dir), base_render_hash=_articles_hash(articles),
+                      mapped_render_hash=_articles_hash(mapped))
+        progress["source_remap"] = record
+        _save(services.data_dir, progress)
+        return mapped_dir, mapped
+    if not saved.get("mapping") and not saved.get("drop"):
+        return diff_dir, articles
+    if saved.get("base_render_hash") != _articles_hash(articles):
+        raise PermanentError("S10 output changed after the source remap was planned; use a new job")
+    remap = source_identity.RemapPlan.from_dict(saved)
+    if not mapped_dir.exists() or diff_hash(mapped_dir) != saved["diff_hash"]:
+        source_identity.write_mapped_diff(diff_dir, mapped_dir, remap)
+    if diff_hash(mapped_dir) != saved["diff_hash"]:
+        raise PermanentError("Remapped CKG diff does not match the recorded source remap")
+    try:
+        mapped = [RenderedArticle(**util.read_json(render_dir / f"{a.slug}.json")) for a in articles]
+    except (OSError, TypeError, ValueError) as exc:
+        raise PermanentError("Remapped renders are missing or invalid") from exc
+    if _articles_hash(mapped) != saved["mapped_render_hash"]:
+        raise PermanentError("Remapped renders do not match the recorded source remap")
+    return mapped_dir, mapped
+
+
 def _prepare(job_id, batch, services, git, private_dir, clock, checkpoint):
     data_dir = services.data_dir
     workspace = _workspace(data_dir, job_id)
@@ -143,7 +222,7 @@ def _prepare(job_id, batch, services, git, private_dir, clock, checkpoint):
     _step(data_dir, progress, "lock", clock, owner=batch["owner"])
     progress["steps"].pop("release", None)
     articles = _rendered(workspace)
-    fingerprint = util.sha256_json([asdict(a) for a in articles])
+    fingerprint = _articles_hash(articles)
     if progress.get("render_hash", fingerprint) != fingerprint:
         raise PermanentError("S10 output changed after publication began; use a new job")
     progress["render_hash"] = fingerprint
@@ -151,7 +230,8 @@ def _prepare(job_id, batch, services, git, private_dir, clock, checkpoint):
     # Do not trust the progress flag alone. recover() rolls forward interrupted
     # CKG intent journals; merge verifies the diff hash and its committed ID.
     services.ckg.recover()
-    merged = services.ckg.merge(workspace / "ckg_diff", services.cache.get_text,
+    diff_dir, articles = _source_remap(progress, workspace, articles, services)
+    merged = services.ckg.merge(diff_dir, services.cache.get_text,
                                 merge_id=progress["merge_id"], now=clock)
     _step(data_dir, progress, "merge", clock, merge_id=merged.merge_id)
     checkpoint(job_id, "after_merge")
@@ -198,7 +278,10 @@ def _output(progress):
             "remote_head": steps["verify"]["remote_head"],
             "local_head": steps["verify"]["local_head"],
             "written_count": report["written_count"], "build_seconds": report["seconds"],
-            "batch": progress["batch"]}
+            "batch": progress["batch"],
+            "source_remap": [{k: r[k] for k in ("from_source_id", "to_source_id", "from_title", "to_title",
+                                                "source_versions")}
+                             for r in (progress.get("source_remap") or {}).get("records", [])]}
 
 
 def publish_batch(job_ids, *, services=None, repo_dir=None, clock=util.now_iso,

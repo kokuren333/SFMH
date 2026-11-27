@@ -116,5 +116,5 @@ data/
 | S8 執筆の検め＋機械チェック | `harness/gate/s8_review.py` | 指摘・修正済み下書き |
 | S9 ゲート | `harness/gate/s9_gate.py` | 合否、修復回数、GATE_BLOCKED 理由 |
 | S10 差分ビルド | `harness/site/s10_build.py` | `render/` と検査結果 |
-| S11 公開 | `harness/publish/s11_publish.py` | 統合記録 ID、サイト commit、リモート一致 |
+| S11 公開 | `harness/publish/s11_publish.py`（出典の同一性による付け替え `harness/publish/source_identity.py`、D-66） | 統合記録 ID、サイト commit、リモート一致、出典の付け替え記録（`source_remap`） |
 | S12 完了報告 | `harness/jobs/report.py` | M1 は CLI 出力とファイル（`data/jobs/<id>/report.json`）。Discord は M2 |
