@@ -1,27 +1,34 @@
 # SFMH
 
-医学に関する問いを調査し、出典と根拠を整理して静的サイトへ公開するための Python ハーネスです。現在は設定と検証の骨組みを提供しています。
+医学に関する問いを調査し、出典と根拠（原文スニペット）つきの claim 単位の知識グラフに整理して、静的サイトへ公開するための Python ハーネスです。調査・抽出・執筆・査読をモデルに分担させ、数値・引用・害の留保などを機械チェックで検査してから公開します。
 
-- `harness/`: Python パッケージと設定検証
-- `config/sfmh.toml`: モデル割当・調査予算・各種上限の設定
-- `templates/`・`prompts/`・`schemas/`: テンプレート・プロンプト・スキーマ用の領域
-- `tests/`: 標準ライブラリによる単体試験
-- `tools/check_public_files.py`: 公開対象ファイルの検査
+## 構成
 
-Python 3.11 以上が必要です。ルートで次を実行すると、追加依存なしで試験できます。
+- `harness/`: ハーネス本体
+  - `jobs/`（状態 DB・段実行器・ワーカー・運用 CLI）、`research/`（分類・計画・収集・十分性）、`extract/`（claim・スニペット抽出と二重抽出）、`write/`（構造化下書き・記事レンダラー）、`figures/`（SVG 図）、`gate/`（査読・機械チェック・ゲート）、`site/`（静的サイトの差分ビルド）、`publish/`（サイトリポジトリへの公開）、`ckg/`（正本データのスキーマ・統合・派生索引）、`models/`・`sources/`（モデル呼び出し・検索・取得・出典キャッシュ）
+  - `pipeline.py`（段 S0〜S12 の登録）、`wiring.py`（実サービスの組み立て）
+- `config/sfmh.toml`: モデル割当・調査予算・サイズ予算・サイト URL などの設定（運用固有値はここに集約）
+- `templates/`・`prompts/`・`schemas/`: 型定義・ページテンプレート・役割別プロンプト・JSON スキーマ
+- `tests/`: 単体・結合試験（モデルとネットワークを呼ばない）
+- `tools/`: 公開前検査、規模ベンチ、公開記事の根拠照合、出典キャッシュの再抽出など
+- `docs/M1_CONTRACTS.md`: 部品間の取り決め
+
+生成されるサイトは別リポジトリ（`config/sfmh.toml` の `site.build.repo_dir`）に出力され、このリポジトリには含めません。実行時データ（正本データ・出典キャッシュ・ジョブ・ログ・鍵）は `data/` に置き、公開対象外です。
+
+## 使い方
+
+Python 3.11 以上。依存は `pyproject.toml`（jinja2・pypdf・cryptography・pdfminer.six）。モデル呼び出しには Claude Code CLI と Codex CLI を使います。
 
 ```console
-python -I -m unittest discover -s tests -t .
+python -I -m unittest discover -s tests -t .          # 試験
+python -I -m harness submit "<問い>" --type criteria    # ジョブ投入（cq / criteria）
+python -I -m harness worker --until-idle --json         # ワーカー（調査→公開まで）
+python -I -m harness status <job_id> --json             # 状態
+python -I tools/verify_published.py                     # 公開記事の根拠照合
+python -I tools/bench.py --counts 100                   # 規模ベンチ（出力は一時ディレクトリ）
+python -I tools/check_public_files.py                   # 公開前検査
 ```
 
-公開前検査はルートで実行します。
+公開前検査は git の追跡・未追跡ファイルを一覧表示し、除外対象・生成物（サイト出力）・ローカルの非公開語リスト（任意の `data/secrets/public_denylist.txt`）の混入を検査します。
 
-```console
-python -I tools/check_public_files.py
-```
-
-git の追跡ファイルと未追跡・非除外ファイルを一覧表示し、除外対象の混入とローカルの非公開語リストを検査します。git リポジトリでない場合は全ファイルを列挙し、検査未完了として非0終了します。非公開語リストは任意の `data/secrets/public_denylist.txt`（UTF-8、1行1語）です。検出時に語そのものは表示しません。
-
-秘密情報と実行時データは公開リポジトリの対象外です。サイズの KB・MB 換算、関連度の閾値、利用枠の絶対上限、警告用の淡色面は今後の仕様確定が必要です。
-
-ライセンスは [Apache-2.0](LICENSE) です。依存として宣言している Jinja2 は BSD-3-Clause です。
+ライセンスは [Apache-2.0](LICENSE) です。

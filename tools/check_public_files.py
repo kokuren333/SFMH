@@ -8,7 +8,7 @@ import sys
 
 
 PRIVATE_DIRS = {"data", "site_repo", "logs", "__pycache__", ".venv", "build_out"}
-PRIVATE_FILES = {"brief.md", "ledger.md", "answers.md", "requirements.md", "plan.md", "pl0_candidates.md", "future_notes.md"}
+PRIVATE_FILES = {"brief.md", "ledger.md", "answers.md", "requirements.md", "plan.md", "pl0_candidates.md", "future_notes.md", "bench1000_stopped.md", "scale_measurement_policy.md"}
 PRIVATE_PATTERNS = (
     "JOB_*.md", "launch_*.ps1", "run_*.ps1", "*.pyc", "*.bak",
     "*.tmp", ".env*", "*.pem", "*.key", "supplement_*.md",
