@@ -411,8 +411,8 @@ def apply_journal(store: "CKGStore", journal: dict) -> None:
             dst = store._record_path(op["record_type"], op["id"])
             dst.parent.mkdir(parents=True, exist_ok=True)
             os.replace(src, dst)
-    store.index.update([(op["record_type"], op["id"], store.get(op["record_type"], op["id"]))
-                        for op in journal["ops"]], store.get)
+    store.index.update([(op["record_type"], op["id"], store.get_file(op["record_type"], op["id"]))
+                        for op in journal["ops"]], store.get_file)
     journal["state"] = "committed"
     store._write_journal(journal)
     if staging.exists():
@@ -444,7 +444,7 @@ def apply_rollback(store: "CKGStore", journal: dict) -> None:
                 dst.unlink()
         else:
             util.atomic_write_bytes(dst, (gen / op["record_type"] / f"{op['id']}.json").read_bytes())
-    store.index.update([(op["record_type"], op["id"], store.get(op["record_type"], op["id"]))
-                        for op in journal["ops"]], store.get)
+    store.index.update([(op["record_type"], op["id"], store.get_file(op["record_type"], op["id"]))
+                        for op in journal["ops"]], store.get_file)
     journal["state"] = "rolled_back"
     store._write_journal(journal)

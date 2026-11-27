@@ -158,7 +158,26 @@ def _as_float(value: Any) -> float | None:
         return None
 
 
+_RANGE_SPLIT = re.compile(r"\s*(?:〜|～|~|–|—|−|-|から|to)\s*")
+
+
+def _same_value(page: Any, claim: Any) -> bool:
+    """Numbers equal as floats; non-numeric values (ranges like 80〜90) equal as normalised text."""
+    a, b = _as_float(page), _as_float(claim)
+    if a is not None and b is not None:
+        return a == b
+    return util.normalize_for_match(str(page)) == util.normalize_for_match(str(claim))
+
+
 def value_in_snippets(value: Any, field: str, texts: list[str]) -> bool:
+    if isinstance(value, str) and _as_float(value) is None:
+        parts = [p for p in _RANGE_SPLIT.split(value.strip().rstrip("%％")) if p]
+        if len(parts) >= 2 and all(_as_float(p) is not None for p in parts):
+            return any(all(util.number_in_text(p, t) for p in parts) for t in texts)
+    return _value_in_snippets(value, field, texts)
+
+
+def _value_in_snippets(value: Any, field: str, texts: list[str]) -> bool:
     """MC-2: the claim value occurs as a number string in a snippet's original text.
 
     Rates stored as proportions (``arms.<i>.rate`` 0.05) may be written as a
@@ -267,7 +286,7 @@ def check_numbers(article: dict, body: dict, rendered: Any, ckg: Any, folded: li
             values = value if isinstance(value, list) else [value]
             page_vals = [v for v in item["value"].split(",")] if isinstance(value, list) else [item["value"]]
             if len(page_vals) != len(values) or any(
-                    _as_float(p) is None or _as_float(p) != _as_float(v) for p, v in zip(page_vals, values)):
+                    not _same_value(p, v) for p, v in zip(page_vals, values)):
                 details.append(f"{where}: ページの値 {item['value']} が claim の値 {shown} と一致しない")
             if "num" in item["cls"].split() and item["text"]:
                 if util.normalize_for_match(item["text"]) != util.normalize_for_match(shown):

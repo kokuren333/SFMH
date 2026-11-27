@@ -10,6 +10,8 @@ The OS drops that lock when the holder dies, so it can never go stale.
 
 from __future__ import annotations
 
+import contextlib
+
 import os
 import shutil
 import time
@@ -125,6 +127,31 @@ class CKGStore:
 
     # -- reads --------------------------------------------------------------
     def get(self, record_type: str, rid: str) -> dict | None:
+        """Read through the SQLite read replica (D-51); fall back to the canonical file."""
+        try:
+            cached = self.index.cached_record(rid)
+        except Exception:
+            cached = None
+        if cached is not None and cached.get("record_type") == record_type:
+            return cached
+        return self.get_file(record_type, rid)
+
+    @contextlib.contextmanager
+    def reading(self):
+        """Bulk-read scope: serve `get` from the SQLite read replica (D-51).
+
+        Used by full rebuilds and benchmarks; outside this scope `get` reads the
+        canonical JSON files, so no SQLite handle stays open (Windows file locks).
+        """
+        opened = self.index._ro is None and self.index.open_reader()
+        try:
+            yield self
+        finally:
+            if opened:
+                self.index.close_reader()
+
+    def get_file(self, record_type: str, rid: str) -> dict | None:
+        """Canonical read from the JSON record file (used by index maintenance)."""
         path = self._record_path(record_type, rid)
         return util.read_json(path) if path.exists() else None
 
@@ -228,7 +255,7 @@ class CKGStore:
         def records():
             for rt in APPLY_ORDER:
                 yield from self.iter(rt)
-        self.index.rebuild(records(), self.get)
+        self.index.rebuild(records(), self.get_file)
 
     def check(self, text_lookup: _merge.TextLookup) -> list[str]:
         """Run every merge-time check over the whole canonical CKG (including all snippets)."""

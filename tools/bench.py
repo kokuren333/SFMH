@@ -113,7 +113,14 @@ def run_count(count, out_root, config, *, seed=DEFAULT_SEED):
     work = Path(tempfile.mkdtemp(prefix=f"bench-{count}-", dir=out_root))
     site, manifest = work / "public", work / "private" / "manifest.json"
     total_started = time.perf_counter()
-    corpus, synthesis_seconds = _timed(lambda: generate(count, work / "input", seed=seed))
+    def synthesize():
+        corpus = generate(count, work / "input", seed=seed)
+        # synth writes record files directly; production keeps index.sqlite (and its
+        # record read replica, D-51) current at every merge, so build it here as setup.
+        corpus.store.rebuild_indexes()
+        return corpus
+
+    corpus, synthesis_seconds = _timed(synthesize)
     fixture = corpus.describe()
 
     def render(a):
@@ -121,7 +128,12 @@ def run_count(count, out_root, config, *, seed=DEFAULT_SEED):
         return render_article(a, corpus.store.get("draft", a["id"]), corpus.store, config,
                               type_def=corpus.type_defs[a["article_type"]])
 
-    rendered, render_seconds = _timed(lambda: [render(a) for a in corpus.articles])
+    def render_all():
+        # Full no-model regeneration reads through the SQLite read replica (D-51).
+        with corpus.store.reading():
+            return [render(a) for a in corpus.articles]
+
+    rendered, render_seconds = _timed(render_all)
     phases = {"full": _phase(site, manifest, rendered, config, full=True,
                               render_seconds=render_seconds, synthesis_seconds=synthesis_seconds)}
     changed, change_seconds = _timed(corpus.change_one)

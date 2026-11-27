@@ -258,6 +258,51 @@ def _slot_rules_text(type_def: dict) -> str:
     return "\n".join(f"- {slot}（{DR.SLOT_TITLES[slot]}）: {rules[slot]}" for slot in DR.TOP_SLOTS)
 
 
+
+_GLOSSARY_SCHEMA = {
+    "type": "object", "additionalProperties": False, "required": ["entries"],
+    "properties": {"entries": {"type": "array", "items": {
+        "type": "object", "additionalProperties": False, "required": ["term", "reading", "definition"],
+        "properties": {"term": {"type": "string"}, "reading": {"type": "string"},
+                       "definition": {"type": "string"}}}}},
+}
+
+
+def _complete_glossary(ctx, models, title: str, body: dict, entity_refs: list, ckg: Any) -> dict:
+    """Mechanically add glossary entries for every term MC-13 will require (orchestrator fix).
+
+    The writer is asked only for definitions of the missing terms; existing
+    entries are kept. Without this the repair loop could not converge on MC-13.
+    """
+    import hashlib
+    import re as _re
+    from .structure_checks import check_glossary
+    result = check_glossary({"entities": entity_refs}, body, ckg)
+    missing = []
+    for detail in result.get("details") or []:
+        m = _re.search(r"「(.+?)」", detail)
+        if m and m.group(1) not in missing:
+            missing.append(m.group(1))
+    if not missing:
+        return body
+    key = hashlib.sha256("".join(sorted(missing)).encode("utf-8")).hexdigest()[:12]
+    out = ctx.memo(f"glossary_{key}", lambda: models.call(
+        "write", "write_glossary", input_text=_dump({"article_title": title, "terms": missing}),
+        schema=_GLOSSARY_SCHEMA, job_id=ctx.job_id, stage=STAGE,
+        variables={"title": title}).output)
+    have = {util.normalize_for_search(g.get("term", "")) for g in body["top"].get("glossary") or []}
+    for entry in (out or {}).get("entries") or []:
+        term, definition = (entry.get("term") or "").strip(), (entry.get("definition") or "").strip()
+        if not term or not definition or util.normalize_for_search(term) in have:
+            continue
+        item = {"term": term, "definition": definition}
+        if (entry.get("reading") or "").strip():
+            item["reading"] = entry["reading"].strip()
+        body["top"].setdefault("glossary", []).append(item)
+        have.add(util.normalize_for_search(term))
+    return body
+
+
 def _write_top(ctx, models, title, type_id, type_def, payload) -> dict:
     result = models.call("write", "write_article", input_text=_dump(payload),
                          schema=DR.model_schema_top(), job_id=ctx.job_id, stage=STAGE,
@@ -491,6 +536,9 @@ def run(ctx: Any) -> dict:
         versions.update({mid: written[mid].get("prompt_version", "") for mid in sorted(written)})
         body["meta"] = {"prompt_versions": versions, "advice_applied": False, "repairs_applied": []}
         mode = "write"
+
+    if mode != "reuse":
+        body = _complete_glossary(ctx, models, title, body, entity_refs, ckg)
 
     now = util.now_iso()
     article_base = {

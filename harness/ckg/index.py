@@ -9,6 +9,7 @@ claim evidence), which is why incremental updates and a full rebuild agree.
 
 from __future__ import annotations
 
+import json
 import os
 import sqlite3
 from pathlib import Path
@@ -88,6 +89,7 @@ class CKGIndex:
 
     def __init__(self, path: Path | str):
         self.path = Path(path)
+        self._ro = None  # long-lived reader for the record cache
 
     # -- schema -------------------------------------------------------------
     @staticmethod
@@ -106,8 +108,12 @@ class CKGIndex:
         path.parent.mkdir(parents=True, exist_ok=True)
         conn = sqlite3.connect(str(path))
         # Create the schema once per file (one transaction; cheap check afterwards).
-        if conn.execute("SELECT count(*) FROM sqlite_master WHERE type = 'table'").fetchone()[0] < len(TABLES):
+        if conn.execute("SELECT count(*) FROM sqlite_master WHERE type = 'table'").fetchone()[0] < len(TABLES) + 1:
             conn.executescript(self._schema_sql())
+            # Read replica of the canonical JSON records (D-51). Derived, rebuilt with the index.
+            conn.execute("CREATE TABLE IF NOT EXISTS record_cache (id TEXT PRIMARY KEY, "
+                         "record_type TEXT NOT NULL, json TEXT NOT NULL)")
+            conn.commit()
         return conn
 
     def exists(self) -> bool:
@@ -117,6 +123,8 @@ class CKGIndex:
     @staticmethod
     def _apply(conn: sqlite3.Connection, record: dict, resolve: Resolver) -> None:
         rid = record["id"]
+        conn.execute("INSERT OR REPLACE INTO record_cache VALUES (?, ?, ?)",
+                     (rid, record.get("record_type", ""), json.dumps(record, ensure_ascii=False)))
         for table in TABLES:
             conn.execute(f"DELETE FROM {table} WHERE owner = ?", (rid,))
         for table, rows in rows_for(record, resolve).items():
@@ -134,6 +142,7 @@ class CKGIndex:
             with conn:
                 for _rt, rid, record in changes:
                     if record is None:
+                        conn.execute("DELETE FROM record_cache WHERE id = ?", (rid,))
                         for table in TABLES:
                             conn.execute(f"DELETE FROM {table} WHERE owner = ?", (rid,))
                     else:
@@ -153,9 +162,27 @@ class CKGIndex:
                     self._apply(conn, record, resolve)
         finally:
             conn.close()
+        self.close_reader()
         os.replace(tmp, self.path)
 
     # -- reads --------------------------------------------------------------
+    def cached_record(self, rid: str) -> "dict | None":
+        """Record from the read replica, or None when absent (caller falls back to the file)."""
+        if self._ro is None:  # only inside CKGStore.reading() (bulk reads, D-51)
+            return None
+        rows = self._ro.execute("SELECT json FROM record_cache WHERE id = ?", (rid,)).fetchall()
+        return json.loads(rows[0][0]) if rows else None  # fetchall: no statement left holding a lock
+
+    def open_reader(self) -> bool:
+        if self._ro is None and self.path.exists():
+            self._ro = self._connect()
+        return self._ro is not None
+
+    def close_reader(self) -> None:
+        if self._ro is not None:
+            self._ro.close()
+            self._ro = None
+
     def _col(self, sql: str, args: tuple) -> list[str]:
         if not self.path.exists():
             return []

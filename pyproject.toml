@@ -7,7 +7,7 @@ name = "sfmh"
 version = "0.0.0"
 description = "Medical knowledge research and static publication harness"
 requires-python = ">=3.11"
-dependencies = ["jinja2>=3.1"]
+dependencies = ["jinja2>=3.1", "pypdf>=6", "cryptography>=43", "pdfminer.six>=20240706"]
 license = {file = "LICENSE"}
 readme = "README.md"
 

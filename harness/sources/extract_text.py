@@ -62,15 +62,49 @@ def pdf_to_text(raw):
     return extract_pdf(raw)[0]
 
 
-def extract_pdf(raw):
+_JA_RE = re.compile(r"[぀-ヿ一-鿿]")
+_GARBLE_RE = re.compile(r"[ɐ-ϿЀ-ӿ]")
+
+
+def _pages_pdfminer(raw):
+    """pdfminer.six (MIT): correct CID->Unicode for Japanese fonts (D-48)."""
+    import logging
+    from pdfminer.high_level import extract_text
+    from pdfminer.pdfpage import PDFPage
+    logging.getLogger("pdfminer").setLevel(logging.ERROR)
+    count = sum(1 for _ in PDFPage.get_pages(io.BytesIO(raw), check_extractable=False))
+    return [extract_text(io.BytesIO(raw), page_numbers=[i]) or "" for i in range(count)]
+
+
+def _pages_pypdf(raw):
     from pypdf import PdfReader
     reader = PdfReader(io.BytesIO(raw))
     if reader.is_encrypted and not reader.decrypt(""):
         raise ValueError("PDF requires a password")
-    pages = [page.extract_text() or "" for page in reader.pages]
+    return [page.extract_text() or "" for page in reader.pages]
+
+
+def _garbled(text):
+    """Heuristic for a wrong CID mapping: IPA/Greek/Cyrillic noise instead of kana/kanji."""
+    noise = len(_GARBLE_RE.findall(text))
+    visible = len(re.sub(r"\s", "", text)) or 1
+    return noise > 200 and noise / visible > 0.3
+
+
+def extract_pdf(raw):
+    pages, engine = None, ""
+    try:
+        pages, engine = _pages_pdfminer(raw), "pdfminer"
+    except Exception:  # fall back to pypdf (e.g. pdfminer cannot decrypt)
+        pages = None
+    if pages is None or not any(p.strip() for p in pages):
+        pages, engine = _pages_pypdf(raw), "pypdf"
     if not any(page.strip() for page in pages):
         raise ValueError("PDF has no extractable text")
-    return "\n\n".join(f"[[page {i}]]\n{text}" for i, text in enumerate(pages, 1)), {"page_count": len(pages)}
+    text = "\n\n".join(f"[[page {i}]]\n{t}" for i, t in enumerate(pages, 1))
+    if _garbled(text):
+        raise ValueError("PDF text mapping is garbled (unsupported_format)")
+    return text, {"page_count": len(pages), "pdf_engine": engine}
 
 
 def extract(raw, content_type):

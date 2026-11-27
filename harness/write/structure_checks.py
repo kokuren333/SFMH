@@ -105,7 +105,7 @@ def check_unsourced_claims(body: dict, ckg: Any) -> dict:
     return _result("MC-4", details)
 
 
-def _claim_values(claims: Iterable[dict]) -> list[float]:
+def _claim_values(claims: Iterable[dict], snippet_lookup=None) -> list[float]:
     vals: list[float] = []
 
     def add(v):
@@ -125,6 +125,11 @@ def _claim_values(claims: Iterable[dict]) -> list[float]:
                 add(arm.get(key))
         for token in util.numbers_in(c.get("text") or ""):
             add(token)
+        # R-7-11 (D-49): a number may also be checked against the claim's evidence snippets.
+        for sid in c.get("evidence") or []:
+            snp = snippet_lookup(sid) if snippet_lookup else None
+            for token in util.numbers_in((snp or {}).get("text") or ""):
+                add(token)
         for token in util.numbers_in(num.get("follow_up") or ""):
             add(token)
     return vals
@@ -137,7 +142,7 @@ def check_direct_numbers(body: dict, ckg: Any) -> dict:
         if block.get("type") not in ("claim", "table"):
             continue
         claims = [c for c in (ckg.get("claim", cid) for cid in block.get("claim_ids") or []) if c]
-        allowed = _claim_values(claims)
+        allowed = _claim_values(claims, lambda sid: ckg.get("snippet", sid))
         for text in DR.block_texts(block):
             for token in util.numbers_in(DR.strip_refs(text)):
                 try:

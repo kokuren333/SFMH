@@ -432,3 +432,24 @@ class ViewAndWriterTests(CKGTestBase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+
+class ReadReplicaTests(NormalMergeTests):
+    """D-51: CKGStore.reading() serves get() from index.sqlite and matches the JSON files."""
+
+    def test_replica_matches_files_and_follows_rebuild(self):
+        self.test_merge_and_lookups()
+        store = self.store
+        ids = [(rt, r["id"]) for rt in ("claim", "snippet", "entity", "article") for r in store.iter(rt)]
+        self.assertTrue(ids)
+        with store.reading():
+            self.assertIsNotNone(store.index._ro)
+            for rt, rid in ids:
+                self.assertEqual(store.get(rt, rid), store.get_file(rt, rid))
+        self.assertIsNone(store.index._ro)
+        (store.root / "index.sqlite").unlink()
+        store.rebuild_indexes()
+        with store.reading():
+            for rt, rid in ids:
+                self.assertEqual(store.index.cached_record(rid), store.get_file(rt, rid))
