@@ -38,6 +38,14 @@ def titles_match(a, b):
         return False
     if min(len(la), len(rb)) >= 5 and len(la & rb) / len(la | rb) >= 0.9:
         return True
+    # A search hit often shows the verified title without its subtitle or a
+    # trailing group author ("...: a randomised trial", ". Parkinson Study
+    # Group."). Accept a whole-word prefix of a long title when the missing
+    # tail carries no numbers (checked above) and no polarity words (PL-0).
+    short, long_ = sorted((left.split(), right.split()), key=len)
+    if len(short) >= 8 and long_[:len(short)] == short:
+        if not set(long_[len(short):]) & {"not", "no", "without", "versus", "vs"}:
+            return True
     return min(len(left), len(right)) >= 30 and SequenceMatcher(None, left, right).ratio() >= 0.97
 
 

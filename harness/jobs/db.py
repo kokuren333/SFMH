@@ -212,6 +212,15 @@ class JobDB:
             row = conn.execute("SELECT * FROM jobs WHERE id=?", (job_id,)).fetchone()
             if not stages or row is None or row["owner"] or row["state"] in {"RUNNING", "PUBLISHING", "RECEIVED", "DUPLICATE"}:
                 return False
+            # A redo starts the stages afresh: S7/S8/S9 read their predecessors'
+            # output files after a repair goto, so files left from before the redo
+            # must not be taken as repairs or return counts (PL-0 B, D-61). Done
+            # inside the transaction so no worker can claim the job in between.
+            workspace = self.workspace(job_id)
+            for stage in stages:
+                path = workspace / "stages" / stage / "output.json"
+                if path.exists():
+                    path.replace(path.with_name("output.before_redo.json"))
             self._invalidate(conn, job_id, stages)
             target = "BUILT" if stages[0] in {"S11", "S12"} else "QUEUED"
             conn.execute("UPDATE jobs SET state=?,current_stage=?,attempts=0,error=NULL,next_attempt_at=NULL,"

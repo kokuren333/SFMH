@@ -12,6 +12,8 @@ from __future__ import annotations
 
 import datetime as _dt
 import json
+import re
+import unicodedata
 
 from harness import types as type_defs
 
@@ -73,6 +75,40 @@ class Evidence:
         return out
 
 
+def _norm_name(text: str) -> str:
+    return unicodedata.normalize("NFKC", text or "").casefold().replace(" ", "")
+
+
+def _components(name: str) -> set[str]:
+    parts = re.split(r"[、，,・/／]|および|及び|ならびに|並びに|または|又は|and|or", name or "")
+    return {p for p in (_norm_name(x) for x in parts) if p}
+
+
+def pico_related(view, element: dict, claim: dict) -> bool:
+    """E1: a claim backs a PICO element via the element entity itself, or by name.
+
+    S1 may resolve a PICO element to an entity S4 never tags: a narrower
+    population ("早期パーキンソン病" while claims carry "パーキンソン病") or a
+    composite outcome ("運動症状、運動合併症…"). Accept a claim entity whose
+    name (ja/en/alias, >= 2 chars) is contained in the element name, or equals
+    one component of a composite element name (PL-0 A, harness defect).
+    """
+    ids = {e["entity_id"] for e in claim.get("entities", [])}
+    if element.get("entity_id") in ids:
+        return True
+    target = _norm_name(element.get("name_ja"))
+    parts = _components(element.get("name_ja"))
+    if not target:
+        return False
+    for eid in ids:
+        ent = view.get("entity", eid) or {}
+        names = [ent.get("name_ja"), ent.get("name_en"), *(ent.get("aliases") or [])]
+        for n in filter(None, (_norm_name(x if isinstance(x, str) else (x or {}).get("text", "")) for x in names)):
+            if len(n) >= 2 and (n in target or n in parts):
+                return True
+    return False
+
+
 def _row(item_id, axis, label, status, decided_by="rule", claims=(), sources=(), shortfall=None, note=""):
     return {"id": item_id, "axis": axis, "label": label, "status": status, "decided_by": decided_by,
             "evidence_claim_ids": sorted({i["claim"]["id"] for i in claims}),
@@ -117,7 +153,7 @@ def evaluate(s1: dict, s3: dict, defn: dict, ev: Evidence, values: dict[str, str
             if not element:
                 notes.append(f"{role}: 指定なし")
                 continue
-            found = ev.where(entity=element["entity_id"], tier="A")
+            found = [i for i in ev.where(tier="A") if pico_related(ev.view, element, i["claim"])]
             if found:
                 support += found
             else:

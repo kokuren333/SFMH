@@ -182,3 +182,11 @@ class CheckTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class EditionYearTests(unittest.TestCase):
+    def test_edition_year_labels_are_not_numbers(self):
+        from harness.write.structure_checks import strip_edition_years
+        self.assertEqual(strip_edition_years("2011年版のガイドライン"), "のガイドライン")
+        self.assertEqual(strip_edition_years("2018年度改訂版"), "")
+        self.assertEqual(strip_edition_years("2011年に発表"), "2011年に発表")

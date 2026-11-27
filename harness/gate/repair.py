@@ -24,6 +24,7 @@ from harness.write import draft as DR
 from .checks import GATE_NAMES, evidence_chain, where_of
 
 DROP_CHECKS = {"MC-1", "MC-3", "MC-9", "MC-10", "MC-15"}
+MC2_PAYLOAD = "が根拠スニペットの原文にない"
 _CLM_RE = re.compile(r"clm_[0-9a-f]{16}")
 _SNP_RE = re.compile(r"snp_[0-9a-f]{16}")
 _SRC_RE = re.compile(r"src_[0-9a-f]{16}")
@@ -117,9 +118,15 @@ def repairs_for_check(failure: dict, body: dict, ckg: Any) -> list[dict]:
     for detail in failure.get("details") or []:
         where = where_of(detail)
         claims = _claims_of_detail(detail, ckg, body)
-        drop = claims if cid in DROP_CHECKS else []
+        # MC-2 "claim value not in the snippet": the claim payload itself is
+        # unverifiable and S7 cannot edit claims, so stop using the claim in
+        # every block citing it (PL-0 A, D-59).
+        payload = cid == "MC-2" and MC2_PAYLOAD in detail
+        drop = claims if (cid in DROP_CHECKS or payload) else []
         targets: list[tuple[str, str, int | None]] = []
-        if where:
+        if payload and claims:
+            targets = blocks_using(body, claims) or ([where] if where else [])
+        elif where:
             targets = [where]
         elif cid in ("MC-6", "MC-16") and claims:
             for c in claims:

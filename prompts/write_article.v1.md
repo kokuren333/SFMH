@@ -9,6 +9,7 @@
 - `unreached`: 届かなかった一次情報。
 - `research_review`: 調査の検めの指摘（欠落 `missing`、未解説用語 `undefined_terms`）。未解説用語は用語集に載せてください。
 - `slot_rules` と `modules`: スロットの必須／任意、詳細ページの一覧。
+- `required_top_claim_ids`: 記事トップのいずれかのスロット（conclusion・summary・key_numbers・japan_box・caveats）で **必ず** 使う claim（結論・禁忌・重大な害・結論を左右する数値。機械検査 MC-6）。数が多いときは key_numbers や summary で短く並べてよい。`double_extraction` が disagree の claim も、数値を書かずに主張として使う。
 
 ## スロット（順序・名称は固定。8 つすべてのキーを出力する）
 {{slot_rules}}

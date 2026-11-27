@@ -166,25 +166,50 @@ def normalize_for_search(text: str) -> str:
     return text
 
 
-_NUM_RE = re.compile(r"(?<![\w.])[-+]?\d+(?:[.,]\d+)*(?:\.\d+)?")
+# Thousands groups only as 1-3 digits followed by exact ",ddd" groups; a comma
+# after a decimal part is a separator ("RR 1.33，95% CI" after NFKC). The
+# lookbehind is ASCII-only: CJK text directly before a number ("1日1500mg",
+# "合計で18人") must not hide it (PL-0 A, D-57).
+_NUM_RE = re.compile(r"(?<![0-9A-Za-z_.])[-+]?(?:\d{1,3}(?:,\d{3})+(?![0-9])(?:\.\d+)?|\d+(?:\.\d+)?)")
 
 
 def numbers_in(text: str) -> list[str]:
     """Numeric strings in a text after NFKC (used by MC-2 / D-10 machine matching)."""
-    text = unicodedata.normalize("NFKC", text)
+    text = unicodedata.normalize("NFKC", text).replace("−", "-")
     return [m.group(0).replace(",", "") for m in _NUM_RE.finditer(text)]
 
 
+_DASHES = "-‐‑‒–—−－"
+
+
 def number_in_text(value: float | int | str, text: str) -> bool:
-    """True if `value` appears as a numeric string in `text` (tolerates trailing zeros)."""
+    """True if `value` appears as a numeric string in `text` (tolerates trailing zeros).
+
+    A negative value also matches an unsigned number directly preceded (spaces
+    allowed) by a dash-like character that the tokenizer leaves unsigned:
+    "WMD-2.52", "CI-1.18", "MD = – 110.74" (PL-0 B, D-57).
+    """
     try:
         target = float(str(value).replace(",", ""))
     except ValueError:
         return False
-    for token in numbers_in(text):
+    norm = unicodedata.normalize("NFKC", text).replace("−", "-")
+    for m in _NUM_RE.finditer(norm):
+        token = m.group(0).replace(",", "")
         try:
-            if float(token) == target:
-                return True
+            number = float(token)
         except ValueError:
             continue
+        if number == target:
+            return True
+        if target < 0 and number == -target and token[0] not in "+-":
+            k = m.start() - 1
+            while k >= 0 and norm[k] in " 　\t":
+                k -= 1
+            if k >= 0 and norm[k] in _DASHES:
+                k -= 1
+                while k >= 0 and norm[k] in " 　\t":
+                    k -= 1
+                if k < 0 or not norm[k].isdigit():  # "5-10" is a range, not -10
+                    return True
     return False

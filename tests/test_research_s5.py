@@ -166,3 +166,36 @@ class CriteriaSufficiencyTests(S5Base):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class PicoRelatedTests(unittest.TestCase):
+    """E1 matches PICO elements S4 never tags verbatim (PL-0 A)."""
+
+    def setUp(self):
+        from harness.research.s5_sufficiency import pico_related
+        self.related = pico_related
+        ents = {"ent_pd": {"name_ja": "パーキンソン病", "name_en": "Parkinson disease", "aliases": [{"text": "PD"}]},
+                "ent_mc": {"name_ja": "運動合併症", "aliases": []},
+                "ent_ld": {"name_ja": "レボドパ・カルビドパ水和物"},
+                "ent_x": {"name_ja": "幻覚"}}
+        self.view = type("V", (), {"get": lambda _s, t, i: ents.get(i)})()
+
+    def claim(self, *ids):
+        return {"entities": [{"entity_id": i} for i in ids]}
+
+    def test_entity_id_match(self):
+        self.assertTrue(self.related(self.view, {"entity_id": "ent_x", "name_ja": "幻覚"}, self.claim("ent_x")))
+
+    def test_broader_population_by_name(self):
+        el = {"entity_id": "ent_new", "name_ja": "早期パーキンソン病"}
+        self.assertTrue(self.related(self.view, el, self.claim("ent_pd")))
+        self.assertFalse(self.related(self.view, el, self.claim("ent_x")))
+
+    def test_composite_outcome_component(self):
+        el = {"entity_id": "ent_o", "name_ja": "運動症状、運動合併症、有害事象および生活の質"}
+        self.assertTrue(self.related(self.view, el, self.claim("ent_mc")))
+        self.assertFalse(self.related(self.view, el, self.claim("ent_x")))
+
+    def test_narrower_claim_entity_does_not_match_by_reverse_containment(self):
+        el = {"entity_id": "ent_l", "name_ja": "レボドパ"}
+        self.assertFalse(self.related(self.view, el, self.claim("ent_ld")))

@@ -25,6 +25,7 @@ python -I -m harness submit "<問い>" --type criteria    # ジョブ投入（cq
 python -I -m harness worker --until-idle --json         # ワーカー（調査→公開まで）
 python -I -m harness status <job_id> --json             # 状態
 python -I tools/verify_published.py                     # 公開記事の根拠照合
+python -I tools/rerender_published.py --dry-run         # テンプレート・CSS 変更後の公開記事の再描画（--dry-run なしで再公開）
 python -I tools/bench.py --counts 100                   # 規模ベンチ（出力は一時ディレクトリ）
 python -I tools/check_public_files.py                   # 公開前検査
 ```

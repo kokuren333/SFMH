@@ -91,8 +91,31 @@ def _ckg_view(ctx: Any) -> CKGView:
     return CKGView(store, Path(ctx.workspace) / "ckg_diff")
 
 
-def candidate_claims(ctx: Any, ckg: CKGView, entity_ids: list[str]) -> list[dict]:
-    """Claims this article may use: the job's diff plus canonical claims on its entities."""
+def reuse_entities(entity_refs: list[dict], pico: dict | None = None, type_id: str | None = None) -> set[str]:
+    """Entities through which canonical (other jobs') claims may enter this article.
+
+    The article's specific primary entities (an intervention, a drug, a
+    procedure); the broad subject only when there is no other primary entity;
+    never mention-only entities. Matching every claim on a broad subject such as
+    a disease pulled other articles' claims (other questions' key numbers,
+    criteria) into the machine pages and MC-6's required set (PL-0 A/B, D-60).
+    """
+    subject = {r["entity_id"] for r in entity_refs if r.get("role") == "subject"}
+    primary = {r["entity_id"] for r in entity_refs if r.get("role") == "primary"} - subject
+    # A CQ is about its intervention / comparator: claims on the broad subject
+    # alone belong to other questions (PL-0 C, D-62).
+    for role in ("intervention", "comparator"):
+        el = (pico or {}).get(role)
+        if isinstance(el, dict) and el.get("entity_id"):
+            primary.add(el["entity_id"])
+    primary -= subject
+    if primary or type_id == "cq":
+        return primary
+    return subject
+
+
+def candidate_claims(ctx: Any, ckg: CKGView, entity_ids) -> list[dict]:
+    """Claims this article may use: the job's diff plus canonical claims on its reuse entities."""
     writer = DiffWriter(ctx.workspace)
     ids: dict[str, None] = {}
     for c in writer.iter("claim"):
@@ -344,6 +367,25 @@ def _memo_get(ctx: Any, key: str):
         return None
 
 
+def _cites(block: dict, claim_ids: set) -> bool:
+    ids = set(block.get("claim_ids") or []) | set(block.get("absolute_claim_ids") or [])
+    for text in DR.block_texts(block):
+        ids |= {cid for cid, _p in DR.num_refs(text)}
+    return bool(ids & claim_ids)
+
+
+def _drop_blocks_citing(body: dict, claim_ids: set) -> None:
+    """Gate repairs whose claims cannot be fixed by rewriting (drop_claim_ids) are
+    enforced here, not only requested from the model (PL-0 A, D-59)."""
+    top = body.get("top") or {}
+    for slot, blocks in list(top.items()):
+        if isinstance(blocks, list) and slot != "glossary":
+            top[slot] = [b for b in blocks if not (isinstance(b, dict) and _cites(b, claim_ids))]
+    for module in (body.get("modules") or {}).values():
+        if isinstance(module, dict) and isinstance(module.get("blocks"), list):
+            module["blocks"] = [b for b in module["blocks"] if not (isinstance(b, dict) and _cites(b, claim_ids))]
+
+
 def _repairs_key(repairs: list, advice: list) -> str:
     return util.sha256_json({"repairs": repairs, "advice": advice})[:16]
 
@@ -435,17 +477,23 @@ def run(ctx: Any) -> dict:
         ctx.memo("article_id", lambda: util.new_id("article"))
     revision_id = (existing_article or {}).get("latest_revision") or         ctx.memo("revision_id", lambda: util.new_id("revision"))
 
-    claims = candidate_claims(ctx, ckg, [r["entity_id"] for r in entity_refs])
-    unreached = _unreached(ckg, ctx, article_id)
-    pages_modules, rejected = M.plan_modules(type_def, claims, ckg, len(unreached))
-    pages = ["top"] + pages_modules
-    module_claims = {mid: [c["id"] for c in M.select_claims(mid, claims, ckg)] for mid in pages_modules}
-
     s9 = _output(ctx, "S9") or {}
     s8 = _output(ctx, "S8") or {}
     repairs = [r for r in (s9.get("repairs") or []) if isinstance(r, dict)]
     advice = [a for a in (s8.get("advice") or []) if a]
     meta = (previous or {}).get("meta") or {}
+    # Claims a gate repair told us to stop using (D-59) are excluded from the
+    # candidate pool for good, so machine-built pages (PICO, effect, japan...)
+    # cannot keep selecting them either (PL-0 C, D-62).
+    excluded = set(meta.get("excluded_claim_ids") or []) if previous is not None else set()
+    excluded |= {c for r in repairs for c in (r.get("drop_claim_ids") or [])} if previous is not None else set()
+
+    claims = candidate_claims(ctx, ckg, sorted(reuse_entities(entity_refs, s1.get("pico"), type_id)))
+    claims = [c for c in claims if c["id"] not in excluded]
+    unreached = _unreached(ckg, ctx, article_id)
+    pages_modules, rejected = M.plan_modules(type_def, claims, ckg, len(unreached))
+    pages = ["top"] + pages_modules
+    module_claims = {mid: [c["id"] for c in M.select_claims(mid, claims, ckg)] for mid in pages_modules}
     applied_keys = list(meta.get("repairs_applied") or [])
     advice_pending = bool(advice) and not meta.get("advice_applied")
     key = _repairs_key(repairs, advice if advice_pending else [])
@@ -455,7 +503,16 @@ def run(ctx: Any) -> dict:
     reuse = returned and not repair_mode
 
     digests = [claim_digest(c, ckg) for c in claims]
+    # R-7-2 / MC-6: the job's own claims that must appear on the article top,
+    # told to the writer up front rather than discovered by the gate (PL-0 B, D-61).
+    own_ids = {c["id"] for c in DiffWriter(ctx.workspace).iter("claim")}
+    required_top = sorted(
+        c["id"] for c in claims if c["id"] in own_ids and (
+            c.get("claim_type") in ("conclusion", "contraindication")
+            or (c.get("claim_type") == "key_number" and c.get("decisive"))
+            or (c.get("claim_type") == "harm" and c.get("severe"))))
     common = {
+        "required_top_claim_ids": required_top,
         "article": {"title": title, "type": type_id, "type_name": M.type_name(type_def, type_id)},
         "claims": digests,
         "sufficiency": s5 or {},
@@ -494,7 +551,10 @@ def run(ctx: Any) -> dict:
             "write", "write_repair", input_text=_dump(payload), schema=DR.model_schema_blocks(),
             job_id=ctx.job_id, stage=STAGE, variables={"title": title, "article_type": type_id}).output)
         applied = _apply_replacements(body, result.get("replacements") or [], allowed)
-        meta = dict(meta, repairs_applied=applied_keys + [key])
+        dropped = {c for r in repairs for c in (r.get("drop_claim_ids") or [])}
+        if dropped:
+            _drop_blocks_citing(body, dropped)
+        meta = dict(meta, repairs_applied=applied_keys + [key], excluded_claim_ids=sorted(excluded))
         if advice_pending:
             meta["advice_applied"] = True
         body["meta"] = meta
@@ -534,7 +594,8 @@ def run(ctx: Any) -> dict:
         body["modules"] = {mid: written[mid]["module"] for mid in sorted(written)}
         versions = {"top": top.get("prompt_version", "")}
         versions.update({mid: written[mid].get("prompt_version", "") for mid in sorted(written)})
-        body["meta"] = {"prompt_versions": versions, "advice_applied": False, "repairs_applied": []}
+        body["meta"] = {"prompt_versions": versions, "advice_applied": False, "repairs_applied": [],
+                        "excluded_claim_ids": sorted(excluded)}
         mode = "write"
 
     if mode != "reuse":

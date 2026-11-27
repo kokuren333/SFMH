@@ -11,7 +11,7 @@ PRIVATE_DIRS = {"data", "site_repo", "logs", "__pycache__", ".venv", "build_out"
 PRIVATE_FILES = {"brief.md", "ledger.md", "answers.md", "requirements.md", "plan.md", "pl0_candidates.md", "future_notes.md", "bench1000_stopped.md", "scale_measurement_policy.md"}
 PRIVATE_PATTERNS = (
     "JOB_*.md", "launch_*.ps1", "run_*.ps1", "*.pyc", "*.bak",
-    "*.tmp", ".env*", "*.pem", "*.key", "supplement_*.md",
+    "*.tmp", ".env*", "*.pem", "*.key", "supplement_*.md", "feedback_*.md", "chain_*.ps1",
     "*.sqlite", "*.sqlite-wal", "*.sqlite-shm", "*.db",
 )
 # Generated site output must live only in sfmh-site (SUPPLEMENT 2026-11-27, D-44).

@@ -1134,12 +1134,15 @@ h2.fc-title { font-size: var(--fs-h2); }
 .key-number { border: 1px solid var(--color-border); border-radius: var(--radius); padding: var(--space-s) var(--space-m); background: var(--color-surface); }
 .key-number__absolute { display: block; font-size: var(--fs-small); }
 .misread-flag { display: inline-block; font-size: var(--fs-small); border: 1px solid var(--color-text); border-radius: var(--radius-pill); padding: 0 var(--space-s); margin-inline-start: 4px; }
-.cite { font-size: 0.8em; vertical-align: super; text-decoration: none; }
+/* Citation marker: compact superscript [1] / [1,2]. Overrides the global tap-target rule for `a`
+   (min-width/min-height 44px + inline-flex + padding), which stretched each number to 44px ("[1     ]"). */
+.cite { font-size: 0.7em; line-height: 0; vertical-align: super; letter-spacing: 0; word-spacing: 0; white-space: nowrap; margin-inline: 0.1em 0; font-variant-numeric: normal; font-weight: normal; }
+.cite a { display: inline; min-width: 0; min-height: 0; padding: 0; margin: 0; letter-spacing: 0; }
 .num { font-variant-numeric: tabular-nums; font-weight: var(--fw-bold); }
 .num--withheld { font-style: italic; font-weight: normal; }
 .num--error { color: var(--color-warning); }
 .claim { margin-block: var(--space-s); }
-.claim-tags { font-size: var(--fs-small); color: var(--color-sub); }
+.claim-tags { font-size: var(--fs-small); color: var(--color-sub); margin-inline-start: 0.4em; }
 .caveat-disagree { border-inline-start: 4px solid var(--color-warning); padding-inline-start: var(--space-s); }
 .japan-box { border: 1px solid var(--color-accent); border-radius: var(--radius); padding: var(--space-s) var(--space-m); }
 .refs { font-size: var(--fs-small); padding-inline-start: 1.5em; }

@@ -109,3 +109,56 @@ class CheckTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class PL0GateFixTests(unittest.TestCase):
+    """D-58: MC-2 composite text values and MC-16 drug linkage (PL-0 A)."""
+
+    def test_composite_value_numbers_all_in_one_snippet(self):
+        from harness.gate.checks import value_in_snippets
+        snip = ["維持量（標準維持量はレボドパ量として1回200〜250mg、1日3回）"]
+        self.assertTrue(value_in_snippets("レボドパ量として1回200〜250 mg、1日3回", "numeric.value", snip))
+        self.assertFalse(value_in_snippets("レボドパ量として1回300 mg、1日3回", "numeric.value", snip))
+        self.assertFalse(value_in_snippets("29試験、5247人", "numeric.value",
+                                           ["Twenty-nine eligible trials, involving 5247 participants"]))
+
+    def test_drug_related_by_name(self):
+        from harness.gate.checks import drug_related
+        ents = {"d_ld": {"entity_type": "drug", "name_ja": "レボドパ", "aliases": [{"text": "L-dopa"}]},
+                "d_da": {"entity_type": "drug", "name_ja": "ドパミンアゴニスト", "aliases": [{"text": "プラミペキソール"}]},
+                "p_ldc": {"entity_type": "drug", "name_ja": "レボドパ・カルビドパ水和物"},
+                "p_ppx": {"entity_type": "drug", "name_ja": "プラミペキソール塩酸塩水和物"},
+                "c_x": {"entity_type": "concept", "name_ja": "レボドパ誘発性ジスキネジア"}}
+        ckg = type("V", (), {"get": lambda _s, t, i: ents.get(i)})()
+        self.assertTrue(drug_related(ckg, "d_ld", "d_ld"))
+        self.assertTrue(drug_related(ckg, "d_ld", "p_ldc"))
+        self.assertTrue(drug_related(ckg, "d_da", "p_ppx"))
+        self.assertFalse(drug_related(ckg, "d_ld", "p_ppx"))
+        self.assertFalse(drug_related(ckg, "d_ld", "c_x"))  # not a drug entity
+
+
+class MC2PayloadRepairTests(unittest.TestCase):
+    def test_value_not_in_snippet_drops_claim_everywhere(self):
+        from harness.gate import repair as R
+        cid = "clm_" + "a" * 16
+        body = {"top": {"summary": [{"kind": "claim", "text": "x", "claim_ids": [cid]}]},
+                "modules": {"effect": {"blocks": [{"kind": "claim", "text": "y", "claim_ids": [cid]}]}}}
+        failure = {"id": "MC-2", "gate": "G2", "passed": False,
+                   "details": [f"effect/index.html {cid} numeric.value: claim の値 29試験 が根拠スニペットの原文にない"]}
+        reps = R.repairs_for_check(failure, body, None)
+        self.assertTrue(reps)
+        self.assertTrue(all(r["drop_claim_ids"] == [cid] for r in reps))
+
+
+class DropBlocksCitingTests(unittest.TestCase):
+    def test_blocks_citing_dropped_claims_are_removed(self):
+        from harness.write.s7_write import _drop_blocks_citing
+        a, b = "clm_" + "a" * 16, "clm_" + "b" * 16
+        body = {"top": {"key_numbers": [{"kind": "claim", "text": "{{num:%s:numeric.value}}" % a, "claim_ids": []},
+                                        {"kind": "claim", "text": "ok", "claim_ids": [b]}],
+                        "glossary": [{"term": "t", "claim_ids": [a]}]},
+                "modules": {"trials": {"blocks": [{"kind": "claim", "text": "x", "claim_ids": [a]}]}}}
+        _drop_blocks_citing(body, {a})
+        self.assertEqual([blk["claim_ids"] for blk in body["top"]["key_numbers"]], [[b]])
+        self.assertEqual(body["modules"]["trials"]["blocks"], [])
+        self.assertEqual(len(body["top"]["glossary"]), 1)

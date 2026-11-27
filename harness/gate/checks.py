@@ -174,6 +174,11 @@ def value_in_snippets(value: Any, field: str, texts: list[str]) -> bool:
         parts = [p for p in _RANGE_SPLIT.split(value.strip().rstrip("%％")) if p]
         if len(parts) >= 2 and all(_as_float(p) is not None for p in parts):
             return any(all(util.number_in_text(p, t) for p in parts) for t in texts)
+        # Composite text values ("レボドパ量として1回200〜250 mg、1日3回"): every
+        # number in the value must occur in one snippet (PL-0 A, D-58).
+        nums = util.numbers_in(value)
+        if nums:
+            return any(all(util.number_in_text(n, t) for n in nums) for t in texts)
     return _value_in_snippets(value, field, texts)
 
 
@@ -488,12 +493,29 @@ def drug_entities(article: dict, body: dict, ckg: Any, s1: dict | None) -> list[
     inter = pico.get("intervention") if isinstance(pico, dict) else None
     if isinstance(inter, dict) and inter.get("entity_id") and is_drug(inter["entity_id"]):
         out.setdefault(inter["entity_id"], None)
-    conclusion_ids = [cid for b in (body.get("top") or {}).get("conclusion") or [] for cid in b.get("claim_ids") or []]
-    for c in _claims(ckg, conclusion_ids):
-        for e in c.get("entities", []) or []:
-            if e.get("role") in ("intervention", "subject") and is_drug(e["entity_id"]):
-                out.setdefault(e["entity_id"], None)
+    # REQ MC-16 scopes this to the article's subject / intervention drugs. Drugs
+    # merely tagged on a conclusion claim (e.g. a comparator group of a
+    # meta-analysis) are not added (PL-0 A, D-58).
     return list(out)
+
+
+def _drug_names(ent: dict) -> set[str]:
+    names = [ent.get("name_ja"), ent.get("name_en")]
+    names += [a.get("text") if isinstance(a, dict) else a for a in ent.get("aliases") or []]
+    return {n for n in (util.normalize_for_match(x or "") for x in names) if len(n) >= 3}
+
+
+def drug_related(ckg: Any, drug_id: str, entity_id: str) -> bool:
+    """The claim entity is the drug itself, or a drug whose name contains / is contained in
+    one of the drug's names (class or ingredient -> product: レボドパ -> レボドパ・カルビドパ水和物,
+    ドパミンアゴニスト [alias プラミペキソール] -> プラミペキソール塩酸塩水和物)."""
+    if entity_id == drug_id:
+        return True
+    drug, ent = ckg.get("entity", drug_id), ckg.get("entity", entity_id)
+    if not drug or not ent or ent.get("entity_type") != "drug":
+        return False
+    mine, theirs = _drug_names(drug), _drug_names(ent)
+    return any(a in b or b in a for a in mine for b in theirs)
 
 
 def _from_label(claim: dict, ckg: Any) -> bool:
@@ -506,9 +528,9 @@ def label_claims(ckg: Any, drug_id: str) -> dict[str, list[dict]]:
     for c in ckg.iter("claim"):
         if c.get("status", "active") != "active":
             continue
-        if not any(e.get("entity_id") == drug_id for e in c.get("entities", []) or []):
-            continue
         if not _from_label(c, ckg):
+            continue
+        if not any(drug_related(ckg, drug_id, e.get("entity_id")) for e in c.get("entities", []) or []):
             continue
         t = c.get("claim_type")
         if LABEL_NOT_STATED in (c.get("text") or "") and t in ("contraindication", "harm", "uncertainty"):

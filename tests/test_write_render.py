@@ -278,3 +278,27 @@ class RenderTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CitationMarkerStyleTests(unittest.TestCase):
+    """Citation markers render as a compact superscript [1] / [1,2] (owner's visual review of PL-1)."""
+
+    @NO_FIGURES
+    def test_marker_markup_is_compact(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            w, art, body = cq(tmp)
+            out = render_article(art, body, w.view(), W.config(), type_def=W.type_def("cq"))
+            html = "".join(out.pages.values())
+            sups = re.findall(r'<sup class="cite">(.*?)</sup>', html)
+            self.assertTrue(sups)
+            for s in sups:
+                self.assertRegex(s, r'^\[(<a href="#ref-\d+" data-cite="\d+">\d+</a>|<span data-cite="\?">\?</span>)'
+                                    r'(,(<a href="#ref-\d+" data-cite="\d+">\d+</a>|<span data-cite="\?">\?</span>))*\]$')
+
+    def test_css_overrides_tap_target_for_cite_links(self):
+        css = (R.TEMPLATE_DIR.parent / "site" / "static" / "sfmh.css").read_text(encoding="utf-8")
+        rule = re.search(r"\.cite a \{([^}]*)\}", css)
+        self.assertIsNotNone(rule, ".cite a rule missing: global a{min-width:44px} would stretch [1]")
+        for decl in ("display: inline", "min-width: 0", "min-height: 0", "padding: 0"):
+            self.assertIn(decl, rule.group(1))
+        self.assertRegex(re.search(r"\.cite \{([^}]*)\}", css).group(1), r"letter-spacing: 0")

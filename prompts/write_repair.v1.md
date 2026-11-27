@@ -7,6 +7,7 @@
 - `repairs`: 指摘（`target{page, slot, block_index?}`・検査 ID・修正の指示）。査読の助言も同じ形で入ることがあります。
 - `current_blocks`: 対象スロットの現在のブロック（キーは `page/slot`）。
 - `claims`: 使ってよい claim（根拠スニペット原文つき）。
+- `required_top_claim_ids`: 記事トップで必ず使う claim（機械検査 MC-6）。MC-6 の指摘はこれらを記事トップのスロットに足して直す。
 
 ## 規則
 - ブロック種別・数値参照 `{{num:<claim_id>:<path>}}` の規則は執筆時と同じです。数値を直接書かない。説明ブロックに数値・推奨の語を入れない。主張ブロックは claim_ids を 1 件以上持つ。

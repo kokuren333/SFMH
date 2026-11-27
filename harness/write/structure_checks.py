@@ -89,7 +89,7 @@ def check_unsourced_claims(body: dict, ckg: Any) -> dict:
             text = block.get("text") or ""
             if DR.ANY_REF_RE.search(text):
                 details.append(f"{where}: 説明ブロックに数値参照がある（数値は主張ブロックに書く）")
-            nums = util.numbers_in(DR.strip_refs(text))
+            nums = util.numbers_in(strip_edition_years(DR.strip_refs(text)))
             if nums:
                 details.append(f"{where}: 説明ブロックに数値 {', '.join(nums)}")
             words = [w for w in RECOMMENDATION_WORDS if w in text]
@@ -135,6 +135,14 @@ def _claim_values(claims: Iterable[dict], snippet_lookup=None) -> list[float]:
     return vals
 
 
+_EDITION_YEAR = re.compile(r"(?:19|20)\d{2}\s*年(?:度)?(?:改訂)?版")
+
+
+def strip_edition_years(text: str) -> str:
+    """Edition labels such as "2011年版" are bibliographic, not clinical numbers (PL-0 C, D-63)."""
+    return _EDITION_YEAR.sub("", text)
+
+
 def check_direct_numbers(body: dict, ckg: Any) -> dict:
     """R-7-11: numbers written directly (not as references) must match the cited claims."""
     details = []
@@ -144,7 +152,7 @@ def check_direct_numbers(body: dict, ckg: Any) -> dict:
         claims = [c for c in (ckg.get("claim", cid) for cid in block.get("claim_ids") or []) if c]
         allowed = _claim_values(claims, lambda sid: ckg.get("snippet", sid))
         for text in DR.block_texts(block):
-            for token in util.numbers_in(DR.strip_refs(text)):
+            for token in util.numbers_in(strip_edition_years(DR.strip_refs(text))):
                 try:
                     value = float(token)
                 except ValueError:

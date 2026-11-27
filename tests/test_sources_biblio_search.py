@@ -96,6 +96,22 @@ class BiblioTests(unittest.TestCase):
         self.assertFalse(titles_match("", ""))
         self.assertFalse(titles_match("Trial A", "Trial B"))
         self.assertFalse(titles_match("Study 2015", "Study 2016"))
+        # Search hits that drop a subtitle or trailing group author (PL-0 A).
+        self.assertTrue(titles_match(
+            "Pramipexole vs levodopa as initial treatment for Parkinson disease: A randomized controlled trial",
+            "Pramipexole vs levodopa as initial treatment for Parkinson disease: A randomized controlled trial. "
+            "Parkinson Study Group."))
+        self.assertTrue(titles_match(
+            "Long-term effectiveness of dopamine agonists and monoamine oxidase B inhibitors compared with "
+            "levodopa as initial treatment for Parkinson's disease (PD MED)",
+            "Long-term effectiveness of dopamine agonists and monoamine oxidase B inhibitors compared with "
+            "levodopa as initial treatment for Parkinson's disease (PD MED): a large, open-label, pragmatic "
+            "randomised trial."))
+        self.assertFalse(titles_match("Levodopa in early Parkinson disease", "Levodopa in early Parkinson disease: "
+                                      "a randomised trial"))  # too short to trust a prefix
+        self.assertFalse(titles_match("Effect of levodopa on motor outcomes in early Parkinson disease patients",
+                                      "Effect of levodopa on motor outcomes in early Parkinson disease patients "
+                                      "is not sustained"))
 
 
 class SearchTierTests(unittest.TestCase):

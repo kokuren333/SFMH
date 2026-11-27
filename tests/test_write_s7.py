@@ -259,3 +259,42 @@ class S7Tests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ReuseEntitiesTests(unittest.TestCase):
+    def test_reuse_entities_prefers_specific_primaries(self):
+        from harness.write.s7_write import reuse_entities
+        refs = [{"entity_id": "pd", "role": "subject"}, {"entity_id": "pd", "role": "primary"},
+                {"entity_id": "dbs", "role": "primary"}, {"entity_id": "updrs", "role": "mention"}]
+        self.assertEqual(reuse_entities(refs), {"dbs"})
+        self.assertEqual(reuse_entities([{"entity_id": "pd", "role": "subject"},
+                                         {"entity_id": "gl", "role": "mention"}]), {"pd"})
+
+
+class RedoClearsStaleOutputsTests(unittest.TestCase):
+    def test_redo_moves_outputs_aside(self):
+        import tempfile
+        from pathlib import Path
+        from harness.jobs.db import JobDB
+        with tempfile.TemporaryDirectory() as tmp:
+            db = JobDB(tmp)
+            jid = "job_" + "0" * 16
+            db.create(jid, {"input_kind": "text", "text": "q", "type": "cq"}, type="cq", queue=True)
+            out = db.workspace(jid) / "stages" / "S9" / "output.json"
+            out.parent.mkdir(parents=True, exist_ok=True)
+            out.write_text("{}", encoding="utf-8")
+            with db.transaction() as conn:
+                conn.execute("UPDATE jobs SET state='GATE_BLOCKED',owner=NULL WHERE id=?", (jid,))
+            self.assertTrue(db.redo(jid, ["S7", "S8", "S9"]))
+            self.assertFalse(out.exists())
+            self.assertTrue(out.with_name("output.before_redo.json").exists())
+
+
+class ReuseEntitiesCqTests(unittest.TestCase):
+    def test_cq_uses_pico_and_never_the_broad_subject(self):
+        from harness.write.s7_write import reuse_entities
+        refs = [{"entity_id": "pd", "role": "subject"}, {"entity_id": "updrs", "role": "mention"}]
+        pico = {"intervention": {"entity_id": "ex"}, "comparator": {"entity_id": "usual"}, "population": {"entity_id": "pd"}}
+        self.assertEqual(reuse_entities(refs, pico, "cq"), {"ex", "usual"})
+        self.assertEqual(reuse_entities(refs, None, "cq"), set())
+        self.assertEqual(reuse_entities(refs, None, "disease"), {"pd"})

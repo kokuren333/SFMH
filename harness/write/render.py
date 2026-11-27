@@ -150,7 +150,7 @@ class RenderContext:
         self.page_cites.update(known)
         links = [Markup('<a href="#ref-{0}" data-cite="{0}">{0}</a>').format(n) for n in known]
         links += [Markup('<span data-cite="?">?</span>') for _ in unknown]
-        return Markup('<sup class="cite">[') + Markup(", ").join(links) + Markup("]</sup>")
+        return Markup('<sup class="cite">[') + Markup(",").join(links) + Markup("]</sup>")
 
     # -- numbers -----------------------------------------------------------
     def number(self, cid: str, path: str) -> Markup:
