@@ -21,7 +21,7 @@ class CliTests(unittest.TestCase):
         self.folder = Path(self.temp.name)
 
     def cli(self, *args):
-        env = {**os.environ, "SFMH_DATA_DIR": self.temp.name}
+        env = {**os.environ, "SFMH_DATA_DIR": self.temp.name, "SFMH_TEST_PIPELINE": "1"}
         env.pop("SFMH_FAULT", None)
         completed = subprocess.run([sys.executable, "-I", "-m", "harness", *args],
                                    env=env, capture_output=True, encoding="utf-8", timeout=20)

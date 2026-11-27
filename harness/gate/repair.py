@@ -1,0 +1,189 @@
+"""Repair instructions from gate failures (R-9-9: fix only the failing places).
+
+    build_repairs(failures, defects, body, ckg) -> [repair]
+    block_reason(failures, defects) -> str
+
+A repair has the shape S7's repair mode reads (WP-M1-07):
+``{"check_id", "gate", "target": {"page", "slot", "block_index"}, "instruction",
+"drop_claim_ids": [...]}``. ``block_index`` None means "the whole slot".
+S7 only rewrites targeted blocks, so every repair carries a target; failures
+that cannot be located get the slot most likely to hold the fix.
+
+Kinds that rewriting cannot fix (fabricated citation, missing snippet, tier X,
+bad Japan tag, empty misread fields) instruct the writer to stop using the
+claim (``drop_claim_ids``).
+"""
+
+from __future__ import annotations
+
+import re
+from typing import Any, Iterable
+
+from harness.write import draft as DR
+
+from .checks import GATE_NAMES, evidence_chain, where_of
+
+DROP_CHECKS = {"MC-1", "MC-3", "MC-9", "MC-10", "MC-15"}
+_CLM_RE = re.compile(r"clm_[0-9a-f]{16}")
+_SNP_RE = re.compile(r"snp_[0-9a-f]{16}")
+_SRC_RE = re.compile(r"src_[0-9a-f]{16}")
+_SV_RE = re.compile(r"sv_[0-9a-f]{16}")
+
+SLOT_FOR_TYPE = {"conclusion": "conclusion", "key_number": "key_numbers", "contraindication": "summary",
+                 "harm": "summary", "regulatory_jp": "japan_box", "dosage": "japan_box",
+                 "insurance": "japan_box"}
+
+INSTRUCTIONS = {
+    "MC-1": "引用が実在しない（または別の論文）出典に基づく claim を使わないこと。該当 claim の主張を削るか、別の実在する claim で書き直す。",
+    "MC-2": "数値はすべて {{num:<claim_id>:<path>}} の参照で書き、claim の値と根拠スニペットの原文に一致させること。直接書いた数値を消す。",
+    "MC-3": "根拠スニペットが出典本文に存在しない claim を使わないこと。",
+    "MC-4": "主張ブロックには根拠 claim ID を付けること。根拠のない主張は削る。説明ブロックに数値・推奨を書かない。",
+    "MC-5": "引用番号と出典一覧が対応するように、存在する claim だけを引用すること。",
+    "MC-6": "記事トップに必須の claim（結論・結論を左右するキーナンバー・禁忌・重大な害）を使うこと。既存のブロックは残し、該当 claim を引くブロックを加える。",
+    "MC-7": "結論ボックスの確実性・対象集団の表現を claim の確実性と対象集団に合わせること（言い過ぎを直す）。",
+    "MC-8": "留保に「害の情報は不足」と、何が未確認か（H1〜H3 の未達項目）を書くこと。",
+    "MC-9": "日本適用タグの根拠のない claim を使わないこと。",
+    "MC-10": "誤読パターン欄に空欄のある key_number claim を使わないこと。",
+    "MC-11": "図に使う claim を見直し、図の数値が claim の値と一致するようにすること。",
+    "MC-12": "外部の画像・スクリプト・スタイル・フォントを参照しないこと。",
+    "MC-13": "記事トップに出る専門語をすべて用語集に載せること（既存の項目は残す）。",
+    "MC-14": "開示パネルの項目を揃えること（機械で組み立て直す）。",
+    "MC-15": "ティア X の出典に基づく claim を使わないこと。結論はティア A の根拠を持つ claim で書くか、二次情報に基づくことを明示する。",
+    "MC-16": "薬剤の禁忌と重大な害（添付文書由来）の claim を記事トップで使うこと。既存のブロックは残し、該当 claim を引くブロックを加える。",
+    "D-10": "二重抽出が不一致の数値を本文に書かないこと（留保に自動で出る）。",
+    "draft_schema": "下書きのスキーマ違反を直すこと。",
+    "slots_required": "必須スロットを空にしないこと。",
+    "R-7-7": "相対指標には絶対指標を併記するか、「絶対値は原典に記載なし」を示すこと（absolute_claim_ids / absolute_unavailable）。",
+    "R-14-6": "内部情報（ジョブ ID・内部パス）を書かないこと。",
+    "S8": "査読の指摘どおり、主張を claim と根拠スニペットの原文に合わせて直すこと。",
+}
+
+DEFAULT_TARGET = {
+    "MC-5": ("top", "summary"), "MC-7": ("top", "conclusion"), "MC-8": ("top", "caveats"),
+    "MC-12": ("top", "summary"), "MC-13": ("top", "glossary"), "MC-14": ("top", "caveats"),
+    "D-10": ("top", "key_numbers"), "slots_required": ("top", "summary"),
+    "R-14-6": ("top", "summary"), "draft_schema": ("top", "summary"),
+}
+
+
+def blocks_using(body: dict, claim_ids: Iterable[str]) -> list[tuple[str, str, int | None]]:
+    wanted = set(claim_ids)
+    out: list[tuple[str, str, int | None]] = []
+    for page, slot, i, block in DR.iter_blocks(body):
+        ids = set(block.get("claim_ids") or []) | set(block.get("absolute_claim_ids") or [])
+        for text in DR.block_texts(block):
+            ids |= {cid for cid, _p in DR.num_refs(text)}
+        if ids & wanted:
+            out.append((page, slot, i))
+    for item in (body.get("top") or {}).get("glossary") or []:
+        if set(item.get("claim_ids") or []) & wanted:
+            out.append(("top", "glossary", None))
+            break
+    return list(dict.fromkeys(out))
+
+
+def _claims_of_detail(detail: str, ckg: Any, body: dict) -> list[str]:
+    """Claim IDs a failure detail is about (directly, or via a snippet / source / source version)."""
+    ids = _CLM_RE.findall(detail)
+    snps, srcs, svs = set(_SNP_RE.findall(detail)), set(_SRC_RE.findall(detail)), set(_SV_RE.findall(detail))
+    if snps or srcs or svs:
+        for cid in DR.claim_ids_in(body):
+            claim = ckg.get("claim", cid) if ckg is not None else None
+            if not claim:
+                continue
+            for snp_id, snp, sv, src in evidence_chain(claim, ckg):
+                if snp_id in snps or (sv and sv["id"] in svs) or (src and src["id"] in srcs) \
+                        or (snp and snp.get("source_version_id") in svs):
+                    ids.append(cid)
+    return list(dict.fromkeys(ids))
+
+
+def _target(page: str, slot: str, index: int | None) -> dict:
+    return {"page": page, "slot": slot, "block_index": index}
+
+
+def _repair(check_id: str, gate: str | None, target: dict, detail: str, drop: list[str]) -> dict:
+    text = INSTRUCTIONS.get(check_id, "該当箇所を直すこと。")
+    instruction = f"{text}（{check_id}: {detail}）"
+    if drop:
+        instruction += " 使わない claim: " + ", ".join(drop)
+    return {"check_id": check_id, "gate": gate, "target": target, "instruction": instruction,
+            "drop_claim_ids": drop}
+
+
+def repairs_for_check(failure: dict, body: dict, ckg: Any) -> list[dict]:
+    cid, gate = failure["id"], failure.get("gate")
+    out = []
+    for detail in failure.get("details") or []:
+        where = where_of(detail)
+        claims = _claims_of_detail(detail, ckg, body)
+        drop = claims if cid in DROP_CHECKS else []
+        targets: list[tuple[str, str, int | None]] = []
+        if where:
+            targets = [where]
+        elif cid in ("MC-6", "MC-16") and claims:
+            for c in claims:
+                claim = ckg.get("claim", c) if ckg is not None else None
+                slot = SLOT_FOR_TYPE.get((claim or {}).get("claim_type"), "summary")
+                targets.append(("top", slot, None))
+        elif claims:
+            targets = blocks_using(body, claims)
+        if not targets:
+            page, slot = DEFAULT_TARGET.get(cid, ("top", "summary"))
+            targets = [(page, slot, None)]
+        for page, slot, index in dict.fromkeys(targets):
+            out.append(_repair(cid, gate, _target(page, slot, index), detail, drop))
+    return out
+
+
+def repairs_for_defect(defect: dict, body: dict) -> list[dict]:
+    t = defect.get("target") or {}
+    if not t.get("page"):
+        targets = blocks_using(body, defect.get("claim_ids") or []) or [("top", "summary", None)]
+    else:
+        slot = t.get("slot") or ("blocks" if t["page"] != "top" else "summary")
+        targets = [(t["page"], slot, t.get("block_index"))]
+    detail = f"{defect.get('kind', '')}: {defect.get('description', '')}"
+    return [_repair("S8", defect_gate(defect), _target(*tg), detail, []) for tg in targets]
+
+
+def defect_gate(defect: dict) -> str | None:
+    return "G2" if defect.get("kind") == "number" else None
+
+
+def build_repairs(failures: list[dict], defects: list[dict], body: dict, ckg: Any) -> list[dict]:
+    out: list[dict] = []
+    for f in failures:
+        out.extend(repairs_for_check(f, body, ckg))
+    for d in defects:
+        out.extend(repairs_for_defect(d, body))
+    # One instruction list per target keeps S7's replacement unambiguous.
+    seen, unique = set(), []
+    for r in out:
+        key = (r["check_id"], r["target"]["page"], r["target"]["slot"], r["target"]["block_index"], r["instruction"])
+        if key not in seen:
+            seen.add(key)
+            unique.append(r)
+    return unique
+
+
+def block_reason(failures: list[dict], defects: list[dict], *, limit: int = 3) -> str:
+    """GATE_BLOCKED reason: gate names and the gist of each failing place."""
+    parts = []
+    for f in failures:
+        label = GATE_NAMES.get(f.get("gate")) if f.get("blocking") == "gate" else "ビルド不能"
+        gist = "；".join(f.get("details", [])[:limit])
+        more = len(f.get("details", [])) - limit
+        parts.append(f"{label or 'ビルド不能'}（{f['id']}）: {gist}" + (f" ほか {more} 件" if more > 0 else ""))
+    if defects:
+        gist = "；".join(f"{_loc(d)} {d.get('kind', '')}: {d.get('description', '')}" for d in defects[:limit])
+        parts.append(f"S8 査読の欠陥 {len(defects)} 件: {gist}")
+    return "ゲート不合格: " + " / ".join(parts)
+
+
+def _loc(defect: dict) -> str:
+    t = defect.get("target") or {}
+    if not t.get("page"):
+        return ""
+    idx = t.get("block_index")
+    return f"{t['page']}/{t.get('slot', '')}" + (f"[{idx}]" if isinstance(idx, int) else "")

@@ -62,9 +62,10 @@ class SyntheticCorpus:
 
     def _put(self, record):
         validate_record(record)
+        new = not self.store.exists(record["record_type"], record["id"])
         util.atomic_write_json(self.store.root / "records" / record["record_type"] /
                                (record["id"] + ".json"), record)
-        self.record_counts[record["record_type"]] += 1
+        self.record_counts[record["record_type"]] += int(new)
         return record
 
     def _entity(self, key, etype):
@@ -109,14 +110,20 @@ class SyntheticCorpus:
                 "jurisdiction": "JP", "language": "ja",
                 "identifiers": {"url": f"https://example.invalid/synthetic/{i}/{s}"},
                 "reachability": "open"})
-            content = PARAGRAPHS[s % len(PARAGRAPHS)] + f" 合成資料 {i}-{s}。"
+            # Every generated snippet occurs literally in its source text.
+            content = "\n".join(a + b for a in PARAGRAPHS for b in PARAGRAPHS) + f" 合成資料 {i}-{s}。"
             digest = util.sha256_text(content)
-            versions.append(self._put({
+            version = self._put({
                 "id": util.new_id("source_version", src["identifiers"]["url"], digest),
                 "record_type": "source_version", "schema_version": 1, "source_id": src["id"],
                 "version_label": f"{2020 + s % 6}年版", "published_date": f"{2020 + s % 6}-04-01",
-                "retrieved_at": self.now, "content_hash": digest, "cache_ref": None,
-                "freshness": {"state": "verified_latest", "checked_at": self.now, "successor_id": None}}))
+                "retrieved_at": self.now, "content_hash": digest,
+                "cache_ref": None,
+                "freshness": {"state": "verified_latest", "checked_at": self.now, "successor_id": None}})
+            version["cache_ref"] = version["id"] + "/text.txt"
+            util.atomic_write_json(self.store.root / "records" / "source_version" / (version["id"] + ".json"), version)
+            util.atomic_write_text(self.root / "cache" / version["cache_ref"], content)
+            versions.append(version)
         claims = []
         kinds = ["conclusion", "key_number", "regulatory_jp", "uncertainty",
                  "harm", "contraindication", "recommendation", "definition"]
@@ -178,7 +185,7 @@ class SyntheticCorpus:
         optional = ["pico", "certainty", "trials", "gl_compare"] if typ == "cq" else ["ddx", "history", "counter", "gl_compare"]
         modules = base_modules + rng.sample(optional, rng.randint(0, 4))
         for mid in modules:
-            body["modules"][mid] = {"title": M.CATALOG[mid]["title"],
+            body["modules"][mid] = {"title": M.MODULE_NAMES[mid],
                 "blocks": [block(rng.choice(claims)) for _ in range(rng.randint(6, 12))]}
         by_module = {m: [c["id"] for c in M.select_claims(m, claims, self.store)] for m in modules}
         base = {"id": aid, "record_type": "article", "schema_version": 1,

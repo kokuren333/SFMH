@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import importlib
 import json
+import os
 import sys
 
 from harness.config import load_config
@@ -32,12 +33,16 @@ def _fake_stage(ctx):
 
 
 def load_pipeline(services):
+    import os
     try:
+        if os.environ.get("SFMH_TEST_PIPELINE") == "1":
+            raise ModuleNotFoundError("forced test pipeline", name="harness.pipeline")
         module = importlib.import_module("harness.pipeline")
     except ModuleNotFoundError as exc:
         if exc.name != "harness.pipeline":
             raise
-        print("harness.pipeline is absent: using local TEST pipeline (no publication)", file=sys.stderr)
+        print("harness.pipeline is absent or SFMH_TEST_PIPELINE=1: using local TEST pipeline (no publication)",
+              file=sys.stderr)
         return [(f"S{index}", intake.run if index == 0 else report.run if index == 12 else _fake_stage)
                 for index in range(13)]
     return module.build_pipeline(services)
@@ -103,6 +108,10 @@ def main(argv=None, *, services=None, pipeline=None):
             else:
                 result = [_job_json(job) for job in db.list()]
         elif args.command == "worker":
+            if pipeline is None and services.models is None and os.environ.get("SFMH_TEST_PIPELINE") != "1":
+                # Real pipeline needs real services (models, sources, CKG); orchestrator wiring.
+                from harness.wiring import build_services
+                services = build_services(services.config, services.data_dir)
             worker = Worker(db, pipeline if pipeline is not None else load_pipeline(services), services)
             if args.once:
                 result = {"processed": int(worker.run_once())}

@@ -9,7 +9,7 @@ from .models import BuildError
 # Data, rather than a theme heuristic: strong red denotes harm or a warning.
 WARNING_CLASSES = frozenset({
     "warning", "harm", "harm-box", "contraindication", "severe-harm",
-    "harm-insufficient", "gate-warning", "safety-warning",
+    "harm-insufficient", "gate-warning", "safety-warning", "caveat-disagree", "num--error",
 })
 COLOR_KEYS = ("background", "surface", "text", "primary", "soft_surface", "warning")
 
