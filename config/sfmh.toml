@@ -1,0 +1,182 @@
+# 公開可能な設定のみ。秘密・個人情報は記載しない。
+# 白リストの実 ID は SFMH_DISCORD_USER_IDS または
+# data/secrets/whitelist.txt から読み込む（入口実装時に対応）。
+
+[site]
+url = "https://kokuren333.github.io/sfmh-site/"
+base_path = "/sfmh-site/"
+noindex = true
+
+[jobs]
+max_parallel = 3 # R-10-5
+retry_limit = 3 # R-10-4: 初回実行後の再試行回数
+
+[lanes]
+standard_reserved_slots = 1
+interactive_reserved_slots = 1
+aging_minutes = 30
+aging_promotion_lanes = 1
+batch_max_slots = 2
+batch_yields_to = ["L1", "L2", "L3"]
+
+[lanes.L1]
+types = ["term", "daily"]
+job_kinds = ["correction", "freshness_scan"]
+priority = 1
+
+[lanes.L2]
+types = ["cq", "disease", "criteria", "drug", "test", "paper"]
+includes_provisional_types = true
+priority = 2
+
+[lanes.L3]
+job_kinds = ["refresh"] # 鮮度巡回由来の差分更新
+priority = 3
+
+[lanes.L4]
+job_kinds = ["batch_child"] # 型にかかわらずバッチ子ジョブ
+priority = 4
+
+[models]
+max_parallel = 6
+max_parallel_per_job = 4
+schema_regeneration_limit = 1 # R-15-5
+
+[models.families.luna]
+family = "luna"
+model_id = "gpt-6-luna"
+runner = "codex_cli"
+
+[models.families.haiku]
+family = "haiku"
+model_id = "claude-haiku-5-5"
+runner = "claude_cli"
+
+[models.roles]
+research = "luna"
+extract = "luna"
+classify = "luna"
+write = "haiku"
+review_write = "luna"
+review_research = "haiku"
+second_extract = "haiku"
+
+[research]
+max_s5_s3_returns = 2 # R-6-2
+guideline_old_after_years = 5 # 発行からこの年数を超える場合
+correction_budget_type = "daily" # R-11-13: 数値の重複を避け参照
+
+# REQ §6.5: 範囲は両端を含む。害の割合は最低予約率（%）。
+# not_applicable は予約対象外、intervention_only は介入を含む場合のみ。
+[budgets.cq]
+searches = [10, 15]
+fetches = [15, 20]
+harm_percent = 30
+harm_scope = "always"
+
+[budgets.disease]
+searches = [8, 10]
+fetches = [10, 14]
+harm_percent = 20
+harm_scope = "always"
+
+[budgets.drug]
+searches = [6, 10]
+fetches = [8, 12]
+harm_percent = 40
+harm_scope = "always"
+
+[budgets.criteria]
+searches = [5, 8]
+fetches = [6, 10]
+harm_percent = 0
+harm_scope = "not_applicable"
+
+[budgets.test]
+searches = [6, 8]
+fetches = [8, 10]
+harm_percent = 20
+harm_scope = "always"
+
+[budgets.paper]
+searches = [3, 5]
+fetches = [4, 8]
+harm_percent = 20
+harm_scope = "always"
+
+[budgets.daily]
+searches = [4, 6]
+fetches = [5, 8]
+harm_percent = 20
+harm_scope = "intervention_only"
+
+[budgets.term]
+searches = [2, 3]
+fetches = [2, 4]
+harm_percent = 0
+harm_scope = "not_applicable"
+
+[quality]
+gate_repair_limit = 2 # R-9-9
+review_advice_return_limit = 1 # R-9-10
+snippet_quote_max_chars = 200 # R-5-2 / D-34
+
+[types]
+provisional_promotion_uses = 2 # R-4-4: 別ジョブでの実利用回数
+
+[batch]
+max_items = 30
+stop_usage_percent = 85
+stop_on_model_limit_error = true
+approval_required = true
+approval_timeout_hours = 24
+# トークン上限値そのものは未確定。数値を推測して設定しない。
+
+# REQ §12.3: KB・MB の換算基数は未確定のため単位付きで保持。
+[sizes]
+article_top_kb = 200
+index_shard_kb = 200
+home_initial_kb = 300
+site_mb = 300
+site_article_count = 1000
+incremental_build_seconds = 30
+full_build_seconds = 600
+benchmark_article_counts = [100, 500, 1000]
+pixel_art_total_kb = 300
+
+[related]
+max_per_article = 8
+max_per_kind = 3
+protected_kinds = ["contrast", "successor"]
+# 関連度の閾値は要件で数値未指定。M4 で決定する。
+
+[related.weights]
+contrast = 5
+successor = 5
+prerequisite = 4
+shared_source = 3
+shared_disease = 2
+shared_drug = 2
+shared_concept = 1
+
+[local_graph]
+hops = [1, 2]
+viewport_width_px = 360
+max_nodes = 12
+min_label_px = 12
+min_tap_target_px = 44
+min_sample_articles = 5
+allow_label_overlap = false
+allow_horizontal_scroll = false
+fallback = "cards_by_edge_kind"
+
+[colors]
+background = "#FAFCFC"
+surface = "#FFFFFF"
+text = "#1F2D33"
+primary = "#0F6E73"
+soft_surface = "#E6F4F5"
+warning = "#C62828" # 固定。害・警告専用。
+# 警告の淡色面は具体値未指定。M6 で確定する。
+min_text_contrast = 4.5
+min_ui_contrast = 3.0

@@ -1,0 +1,15 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "sfmh"
+version = "0.0.0"
+description = "Medical knowledge research and static publication harness"
+requires-python = ">=3.11"
+dependencies = ["jinja2>=3.1"]
+license = {file = "LICENSE"}
+readme = "README.md"
+
+[tool.setuptools.packages.find]
+include = ["harness*"]
