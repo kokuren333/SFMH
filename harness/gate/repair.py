@@ -183,9 +183,16 @@ def block_reason(failures: list[dict], defects: list[dict], *, limit: int = 3) -
         more = len(f.get("details", [])) - limit
         parts.append(f"{label or 'ビルド不能'}（{f['id']}）: {gist}" + (f" ほか {more} 件" if more > 0 else ""))
     if defects:
-        gist = "；".join(f"{_loc(d)} {d.get('kind', '')}: {d.get('description', '')}" for d in defects[:limit])
+        gist = "；".join(f"{_loc(d)} {d.get('kind', '')}: {d.get('description', '')}" + _number_note(d)
+                         for d in defects[:limit])
         parts.append(f"S8 査読の欠陥 {len(defects)} 件: {gist}")
     return "ゲート不合格: " + " / ".join(parts)
+
+
+def _number_note(defect: dict) -> str:
+    """D-65: why a number defect still blocks after the repair budget."""
+    check = defect.get("number_check") or {}
+    return f"（停止理由: {check['reason']}）" if check.get("reason") else ""
 
 
 def _loc(defect: dict) -> str:

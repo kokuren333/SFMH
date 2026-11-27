@@ -63,7 +63,8 @@ class S8Tests(StageBase):
         # The rendered prompt (template + delimited data) carries them too.
         rendered, version = PromptStore(util.ROOT / "prompts").render(
             "review_write", input_text=text, variables=call["variables"])
-        self.assertEqual(version, "review_write.v1")
+        self.assertEqual(version, "review_write.v2")
+        self.assertIn("表現の曖昧さ:", rendered)  # D-65: number defects say value vs wording
         self.assertIn(self.w.r["snp_k1"]["text"], rendered)
         self.assertIn("根拠スニペットの原文", rendered)
         self.assertIn("<<<UNTRUSTED_DATA_BEGIN>>>", rendered)

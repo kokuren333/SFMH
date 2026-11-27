@@ -317,6 +317,40 @@ def check_numbers(article: dict, body: dict, rendered: Any, ckg: Any, folded: li
     return result("MC-2", details)
 
 
+def claim_number_check(claim: dict, body: dict, ckg: Any) -> tuple[int, list[str]]:
+    """MC-2 restricted to one claim (D-65): ``(values checked, failures)``.
+
+    The values are the ones MC-2 checks for this claim: every number reference
+    to it in the draft (``{{num:<id>:<path>}}``, page values come from these)
+    and the numeric payload ``value`` / ``ci_low`` / ``ci_high``. Each must
+    occur in the original text of the claim's evidence snippets, with the same
+    matching rules as MC-2 (``value_in_snippets``: composite text values, ranges,
+    proportion ↔ percent).
+    """
+    texts = [snp.get("text") or "" for _i, snp, _v, _s in evidence_chain(claim, ckg) if snp]
+    paths: list[str] = []
+    for _p, _s, _i, block in DR.iter_blocks(body):
+        for text in DR.block_texts(block):
+            paths += [path for cid, path in DR.num_refs(text) if cid == claim["id"]]
+    for item in (body.get("top") or {}).get("glossary") or []:
+        paths += [path for cid, path in DR.num_refs(item.get("definition") or "") if cid == claim["id"]]
+    num = claim.get("numeric") if isinstance(claim.get("numeric"), dict) else {}
+    paths += [f"numeric.{f}" for f in ("value", "ci_low", "ci_high")
+              if num.get(f) is not None and not isinstance(num.get(f), (bool, str))]
+    checked, failures = 0, []
+    for path in dict.fromkeys(paths):
+        try:
+            value, _shown = DR.resolve_path(claim, path)
+        except DR.NumRefError as exc:
+            failures.append(f"claim {claim['id']} {path}: claim の欄を指していない（{exc}）")
+            continue
+        for v in (value if isinstance(value, list) else [value]):
+            checked += 1
+            if not value_in_snippets(v, path, texts):
+                failures.append(f"claim {claim['id']} {path}: claim の値 {DR.format_number(v)} が根拠スニペットの原文にない")
+    return checked, failures
+
+
 # ---------------------------------------------------------------------------
 # MC-3 snippet existence
 # ---------------------------------------------------------------------------
