@@ -8,15 +8,23 @@
 <p data-block="prose">{{ b.html }}</p>
 {% elif b.kind == "table" %}
 <div class="table-frame" data-block="table" data-claim-ids="{{ b.claim_ids }}">
-<table>
+<table class="data-table">
 {% if b.caption %}<caption>{{ b.caption }}{{ b.cites }}</caption>{% endif %}
 <thead><tr>{% for c in b.columns %}<th scope="col">{{ c }}</th>{% endfor %}</tr></thead>
 <tbody>
-{% for row in b.rows %}<tr>{% for cell in row %}<td>{{ cell }}</td>{% endfor %}</tr>
+{% for row in b.rows %}<tr>{% for cell in row %}<td data-label="{{ b.columns[loop.index0] if loop.index0 < b.columns|length else '' }}">{{ cell }}</td>{% endfor %}</tr>
 {% endfor %}
 </tbody>
 </table>
 {% if not b.caption %}{{ b.cites }}{% endif %}
+</div>
+{% elif b.kind == "list" %}
+<div class="item-list" data-block="list" data-from="table" data-claim-ids="{{ b.claim_ids }}">
+{% if b.lead %}<p class="item-list__lead">{{ b.lead }}</p>{% endif %}
+<ul>
+{% for it in b.entries %}<li><strong class="item-list__term">{{ it.term }}</strong>{% if it.desc %}：{{ it.desc }}{% endif %}{% if it.parts %}<ul class="item-list__parts">{% for part in it.parts %}<li>{{ part }}</li>{% endfor %}</ul>{% endif %}</li>
+{% endfor %}
+</ul>
 </div>
 {% elif b.kind == "figure" %}
 <div data-block="figure" data-claim-ids="{{ b.claim_ids }}">{{ b.html }}</div>
@@ -30,7 +38,7 @@
 <h2>{{ heading }}</h2>
 <ol class="sources ref-list">
 {% for r in refs %}
-<li id="ref-{{ r.n }}" data-ref="{{ r.n }}">[{{ r.n }}] {% if r.link %}<a href="{{ r.link }}">{{ r.label }}</a>{% else %}{{ r.label }}{% endif %}{% if r.publisher %}、{{ r.publisher }}{% endif %}。鮮度: {{ r.freshness }}{% if r.quote %}<br><q>{{ r.quote }}</q>{% endif %}</li>
+<li id="ref-{{ r.n }}" data-ref="{{ r.n }}">[{{ r.n }}] {% if r.link %}<a href="{{ r.link }}">{{ r.label }}</a>{% else %}{{ r.label }}{% endif %}{% if r.publisher %}、{{ r.publisher }}{% endif %}。{% if r.jurisdiction %}<span class="ref-jurisdiction" data-jurisdiction="{{ r.jurisdiction }}">{{ r.jurisdiction }}</span>。{% endif %}鮮度: {{ r.freshness }}{% if r.quote %}<br><q>{{ r.quote }}</q>{% endif %}</li>
 {% endfor %}
 </ol>
 </section>

@@ -10,6 +10,7 @@ No clock, no randomness, sorted iteration only.
 from __future__ import annotations
 
 import importlib
+import re
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
@@ -24,10 +25,23 @@ from . import disclosure as D
 from . import draft as DR
 from . import modules as M
 
-RENDERER_VERSION = "write-render/1"
+RENDERER_VERSION = "write-render/2"
 TEMPLATE_DIR = util.ROOT / "templates" / "article"
 # Patched in tests to exercise the fallback while harness.figures is absent.
 FIGURES_MODULE = "harness.figures"
+# D-68: claim types whose sentence in the conclusion keeps its own citation.
+DECISIVE_TYPES = ("conclusion", "recommendation")
+# A number's own citation is placed after its unit: at the first clause boundary within this many
+# characters after the number (D-68).
+CITE_UNIT_SPAN = 8
+_CITE_BOUNDARY = re.compile(r"[、。，,）)」』］\]；;：:！？!?\s]")
+
+
+def numeric_table(block: dict) -> bool:
+    """A numeric comparison table (D-68): every row shows at least one number reference.
+    Only these stay tables on the top page; item->description tables become lists."""
+    rows = block.get("rows") or []
+    return bool(rows) and all(any(DR.NUM_REF_RE.search(str(cell)) for cell in row) for row in rows)
 
 
 @lru_cache(maxsize=4)
@@ -85,6 +99,12 @@ class RenderContext:
         self.cite_numbers = {c["source_version_id"]: c["n"] for c in article.get("citations", []) or []}
         self.page_cites: set = set()
         self.page_quotes: dict[int, str] = {}
+        # D-68: on the top page citations are gathered per chapter (``defer``) and shown once at
+        # its end; key numbers and the decisive conclusion sentences are cited individually.
+        self.defer = False
+        self.section_numbers: list = []
+        self.section_individual: set = set()
+        self.tags_seen: set = set()
         self.figures_used = False
         q = (config.get("quality") or {}).get("snippet_quote_max_chars", 200)
         self.quote_max = int(q) if isinstance(q, int) and q > 0 else 200
@@ -120,11 +140,39 @@ class RenderContext:
         return Markup(self.template(name).render(**context))
 
     # -- citations ---------------------------------------------------------
-    def start_page(self) -> None:
+    def start_page(self, *, defer: bool = False) -> None:
         self.page_cites = set()
         self.page_quotes = {}
+        self.defer = defer
+        self.section_numbers = []
+        self.section_individual = set()
+        self.tags_seen = set()
 
-    def cite(self, claim_ids) -> Markup:
+    def begin_section(self) -> None:
+        self.section_numbers = []
+        self.section_individual = set()
+
+    def end_section(self, slot: str) -> Markup:
+        """The chapter's gathered citations, once, at its end (D-68). Numbers already shown
+        individually inside the chapter are not repeated."""
+        numbers = sorted(n for n in dict.fromkeys(self.section_numbers)
+                         if n != "?" and n not in self.section_individual)
+        unknown = "?" in self.section_numbers
+        self.section_numbers = []
+        self.section_individual = set()
+        if not numbers and not unknown:
+            return Markup("")
+        return (Markup('<p class="section-cites" data-section-cites="{0}">出典 ').format(slot)
+                + self._cite_markup(numbers, ["?"] if unknown else []) + Markup("</p>"))
+
+    def _cite_markup(self, known: list, unknown: list) -> Markup:
+        links = [Markup('<a href="#ref-{0}" data-cite="{0}">{0}</a>').format(n) for n in known]
+        links += [Markup('<span data-cite="?">?</span>') for _ in unknown]
+        return Markup('<sup class="cite">[') + Markup(",").join(links) + Markup("]</sup>")
+
+    def cite(self, claim_ids, *, individual: bool = False) -> Markup:
+        """Citation marker of the claims' sources. In deferred mode (top page) the numbers go
+        to the chapter's list instead, unless ``individual`` (key numbers, decisive sentences)."""
         numbers: list = []
         for cid in claim_ids or []:
             claim = self.claim(cid)
@@ -148,9 +196,12 @@ class RenderContext:
         known = sorted(n for n in numbers if n != "?")
         unknown = [n for n in numbers if n == "?"]
         self.page_cites.update(known)
-        links = [Markup('<a href="#ref-{0}" data-cite="{0}">{0}</a>').format(n) for n in known]
-        links += [Markup('<span data-cite="?">?</span>') for _ in unknown]
-        return Markup('<sup class="cite">[') + Markup(",").join(links) + Markup("]</sup>")
+        if self.defer and not individual:
+            self.section_numbers.extend(numbers)
+            return Markup("")
+        if self.defer:
+            self.section_individual.update(known)
+        return self._cite_markup(known, unknown)
 
     # -- numbers -----------------------------------------------------------
     def number(self, cid: str, path: str) -> Markup:
@@ -178,9 +229,43 @@ class RenderContext:
         return Markup('<span class="num" data-claim-id="{0}" data-field="{1}" data-value="{2}">{3}</span>'
                       ).format(cid, path, _num_attr(value), shown)
 
-    def text(self, text: str) -> Markup:
-        pieces = DR.substitute(text or "", lambda cid, path: str(self.number(cid, path)))
-        return Markup("").join(Markup(p) if markup else escape(p) for markup, p in pieces)
+    def text(self, text: str, *, cite_numbers: bool = False, cite_only=None, skip=()) -> Markup:
+        """Text with number references resolved. With ``cite_numbers`` each claim whose number
+        appears is cited right after its last number in the text (D-68: a key number carries
+        its own citation); ``cite_only`` limits that to some claims, ``skip`` excludes some."""
+        order: list[str] = []
+
+        def repl(cid: str, path: str) -> str:
+            order.append(cid)
+            return str(self.number(cid, path))
+
+        pieces = DR.substitute(text or "", repl)
+        last = {cid: k for k, cid in enumerate(order)}
+        out, k = Markup(""), 0
+        pending = Markup("")
+        for markup, p in pieces:
+            if not markup:
+                if pending:
+                    # The citation goes after the number's unit, at the next clause boundary
+                    # ("7837人[2]、" rather than "7837[2]人、"); right after the number if none is near.
+                    m = _CITE_BOUNDARY.search(p[:CITE_UNIT_SPAN + 1])
+                    cut = m.start() if m else (len(p) if len(p) <= CITE_UNIT_SPAN else 0)
+                    out += escape(p[:cut]) + pending + escape(p[cut:])
+                    pending = Markup("")
+                else:
+                    out += escape(p)
+                continue
+            out += pending + Markup(p)
+            pending = Markup("")
+            cid = order[k]
+            if (cite_numbers and last[cid] == k and cid not in skip
+                    and (cite_only is None or cid in cite_only)):
+                pending = self.cite([cid], individual=True)
+            k += 1
+        return out + pending
+
+    def number_claims(self, text: str) -> list[str]:
+        return list(dict.fromkeys(m.group(1) for m in DR.NUM_REF_RE.finditer(text or "")))
 
     # -- figures -----------------------------------------------------------
     def figure(self, kind: str, claims: list[dict], title: str) -> Markup:
@@ -226,6 +311,8 @@ class RenderContext:
 
     # -- blocks ------------------------------------------------------------
     def claim_tags(self, claim_ids) -> Markup:
+        """Jurisdiction tags, each label only at its first occurrence on the page (D-68); the
+        sources list shows every source's jurisdiction."""
         tags = []
         for c in self.claims(claim_ids or []):
             jur = c.get("jurisdiction")
@@ -234,37 +321,103 @@ class RenderContext:
                 ja = (c.get("japan_applicability") or {}).get("value")
                 if ja:
                     label += " · " + D.JAPAN_APPLICABILITY[ja]
-                if label not in tags:
+                if label not in tags and label not in self.tags_seen:
                     tags.append(label)
+        self.tags_seen.update(tags)
         if not tags:
             return Markup("")
         return Markup('<span class="claim-tags">') + escape("／".join(tags)) + Markup("</span>")
 
-    def block(self, block: dict, *, slot: str = "") -> dict:
+    def is_decisive(self, block: dict, index: int) -> bool:
+        """A decisive sentence of the conclusion (D-68): the first block, or one that states a
+        conclusion / recommendation claim. It keeps its own citation."""
+        if index == 0:
+            return True
+        return any(c.get("claim_type") in DECISIVE_TYPES for c in self.claims(block.get("claim_ids") or []))
+
+    def block(self, block: dict, *, slot: str = "", index: int = 0) -> dict:
         kind = block.get("type")
-        if kind in ("claim", "prose"):
-            html = self.text(block.get("text", ""))
+        ids = list(block.get("claim_ids", []) or [])
+        ids_attr = " ".join(ids)
+        if kind == "prose":
+            return {"kind": "prose", "html": self.text(block.get("text", "")), "extra": Markup(""),
+                    "claim_ids": ids_attr}
+        if kind == "claim":
+            text = block.get("text", "")
             extra = Markup("")
-            if kind == "claim":
-                html = html + self.cite(block.get("claim_ids")) + self.claim_tags(block.get("claim_ids"))
+            if not self.defer:
+                html = self.text(text) + self.cite(ids) + self.claim_tags(ids)
                 if slot == "key_numbers":
                     extra = M.key_number_details(block, self)
-            return {"kind": kind, "html": html, "extra": extra,
-                    "claim_ids": " ".join(block.get("claim_ids", []) or [])}
+            elif slot == "conclusion" and self.is_decisive(block, index):
+                html = self.text(text) + self.cite(ids, individual=True) + self.claim_tags(ids)
+            else:
+                detail_ids = set()
+                if slot == "key_numbers":
+                    detail_ids = {c["id"] for c in self.claims(ids) if c.get("claim_type") == "key_number"}
+                html = self.text(text, cite_numbers=True, skip=detail_ids)
+                shown = set(self.number_claims(text)) | detail_ids
+                html += self.cite([c for c in ids if c not in shown])
+                html += self.claim_tags(ids)
+                if slot == "key_numbers":
+                    extra = M.key_number_details(block, self)
+            return {"kind": "claim", "html": html, "extra": extra, "claim_ids": ids_attr}
         if kind == "table":
-            rows = [[self.text(str(cell)) for cell in row] for row in block.get("rows", []) or []]
-            cites = self.cite(block.get("claim_ids"))
-            return {"kind": "table", "caption": block.get("caption", ""), "columns": block.get("columns", []),
-                    "rows": rows, "cites": cites, "claim_ids": " ".join(block.get("claim_ids", []) or [])}
+            columns = [str(c) for c in block.get("columns", []) or []]
+            raw = [[str(cell) for cell in row] for row in block.get("rows", []) or []]
+            if self.defer and not numeric_table(block):
+                return self._table_as_list(block, columns, raw)
+            if self.defer:
+                rows, shown = [], set()
+                for row in raw:
+                    last: dict[str, int] = {}
+                    for j, cell in enumerate(row):
+                        for cid in self.number_claims(cell):
+                            last[cid] = j
+                    shown.update(last)
+                    rows.append([self.text(cell, cite_numbers=True,
+                                           cite_only={c for c, j2 in last.items() if j2 == j})
+                                 for j, cell in enumerate(row)])
+                self.cite([c for c in ids if c not in shown])
+                cites = Markup("")
+            else:
+                rows = [[self.text(cell) for cell in row] for row in raw]
+                cites = self.cite(ids)
+            return {"kind": "table", "caption": block.get("caption", ""), "columns": columns,
+                    "rows": rows, "cites": cites, "claim_ids": ids_attr}
         if kind == "figure":
-            claims = self.claims(block.get("claim_ids", []))
+            claims = self.claims(ids)
             html = self.figure(block.get("figure", ""), claims, block.get("title") or "図")
-            return {"kind": "figure", "html": html + self.cite(block.get("claim_ids")),
-                    "claim_ids": " ".join(block.get("claim_ids", []) or [])}
+            return {"kind": "figure", "html": html + self.cite(ids, individual=True),
+                    "claim_ids": ids_attr}
         return {"kind": "prose", "html": escape(""), "extra": Markup(""), "claim_ids": ""}
 
+    def _table_as_list(self, block: dict, columns: list[str], raw: list[list[str]]) -> dict:
+        """An item->description table of the top page as a list (D-68): the first column is the
+        item, the other columns its description (labelled by the column name when there are
+        several). Nothing is dropped; numbers keep their own citations."""
+        ids = list(block.get("claim_ids", []) or [])
+        lead = block.get("caption") or ""
+        if not lead and columns:
+            lead = columns[0] + ("：" + "・".join(c for c in columns[1:] if c) if len(columns) > 1 else "")
+        items, shown = [], set()
+        for row in raw:
+            for cell in row:
+                shown.update(self.number_claims(cell))
+            cells = [self.text(cell, cite_numbers=True) for cell in row]
+            term = cells[0] if cells else Markup("")
+            rest = [(columns[j] if j < len(columns) else "", cells[j]) for j in range(1, len(cells))
+                    if row[j].strip()]
+            if len(columns) > 2:
+                parts = [escape(f"{label}: ") + html if label else html for label, html in rest]
+                items.append({"term": term, "desc": Markup(""), "parts": parts})
+            else:
+                items.append({"term": term, "desc": Markup("、").join(h for _, h in rest), "parts": []})
+        self.cite([c for c in ids if c not in shown])
+        return {"kind": "list", "lead": lead, "entries": items, "claim_ids": " ".join(ids)}
+
     def blocks(self, blocks: list, *, slot: str = "") -> list[dict]:
-        return [self.block(b, slot=slot) for b in blocks or []]
+        return [self.block(b, slot=slot, index=i) for i, b in enumerate(blocks or [])]
 
     # -- references list ---------------------------------------------------
     def references(self) -> list[dict]:
@@ -279,8 +432,10 @@ class RenderContext:
             quote = (self.page_quotes.get(n) or "").strip()
             if len(quote) > self.quote_max:
                 quote = quote[: self.quote_max - 1] + "…"
+            jur = src.get("jurisdiction")
             out.append({
                 "n": n, "label": D.source_label(sv, self.ckg), "publisher": src.get("publisher") or "",
+                "jurisdiction": jurisdiction_label(jur) if jur else "",
                 "link": M.source_link(src), "quote": quote,
                 "freshness": D.freshness_label(sv)[1],
             })
@@ -290,6 +445,25 @@ class RenderContext:
 # ---------------------------------------------------------------------------
 # Top page
 # ---------------------------------------------------------------------------
+
+def jurisdiction_label(jur: str) -> str:
+    """「日本」 or 「海外（国際）」 etc., the wording of the claim tags (D-68: sources list)."""
+    return "日本" if jur == "JP" else f"海外（{D.JURISDICTION_LABELS.get(jur, jur)}）"
+
+
+# D-68: the top page reads as chapters after the conclusion. Chapter names may differ by type
+# (``[chapters]`` of templates/types/<type>.toml); these are the defaults.
+CHAPTER_SLOTS = ("summary", "key_numbers", "japan_box", "caveats")
+CHAPTER_DEFAULTS = {"summary": "要点", "key_numbers": "キーナンバー", "japan_box": "日本での扱い",
+                    "caveats": "まだ分からないこと・留保"}
+CHAPTER_ANCHORS = {"summary": "summary", "key_numbers": "key-numbers", "japan_box": "japan",
+                   "caveats": "caveats"}
+
+
+def chapter_titles(type_def: dict | None) -> dict[str, str]:
+    custom = (type_def or {}).get("chapters") or {}
+    return {slot: str(custom.get(slot) or CHAPTER_DEFAULTS[slot]).strip() for slot in CHAPTER_SLOTS}
+
 
 def _slot_present(body: dict, article: dict, slot: str) -> bool:
     top = body.get("top", {})
@@ -339,7 +513,7 @@ def _caveat_items(rc: RenderContext, used_top: list[dict]) -> list[dict]:
 
 
 def _render_top(rc: RenderContext) -> str:
-    rc.start_page()
+    rc.start_page(defer=True)
     body, article = rc.body, rc.article
     top = body.get("top", {})
     used_ids = DR.claim_ids_in(body, "top")
@@ -372,7 +546,7 @@ def _render_top(rc: RenderContext) -> str:
         "freshness": D.worst_freshness(main_svs)[1] if main_svs else "鮮度不明",
     }
 
-    # Conclusion box.
+    # Conclusion box (first, so that the whole answer is on top).
     caveats = body.get("conclusion_caveats") or {}
     certainty = [{"claim_id": c["id"], "level": (c.get("certainty") or {}).get("level", ""),
                   "text": D.certainty_text(c)} for c in conclusion_claims]
@@ -385,8 +559,9 @@ def _render_top(rc: RenderContext) -> str:
         if label not in japan:
             japan.append(label)
     disc = article.get("disclosure") or {}
+    rc.begin_section()
     conclusion = {
-        "blocks": rc.blocks(top.get("conclusion")),
+        "blocks": rc.blocks(top.get("conclusion"), slot="conclusion"),
         "certainty": certainty,
         "japan": "、".join(japan) if japan else D.JAPAN_APPLICABILITY["unverified"],
         "caveats": [(key, label, caveats.get(key)) for key, label in
@@ -394,28 +569,40 @@ def _render_top(rc: RenderContext) -> str:
                      ("version_year", "基づく版の年"))],
         "secondary": bool((disc.get("d") or {}).get("secondary_conclusion")),
     }
+    conclusion["cites"] = rc.end_section("conclusion")
 
-    glossary = [{"term": g.get("term", ""), "reading": g.get("reading", ""),
-                 "definition": rc.text(g.get("definition", "")), "cites": rc.cite(g.get("claim_ids"))}
-                for g in top.get("glossary", []) or []]
-    slots = {
-        "summary": rc.blocks(top.get("summary")),
-        "key_numbers": rc.blocks(top.get("key_numbers"), slot="key_numbers"),
-        "japan_box": rc.blocks(top.get("japan_box"), slot="japan_box"),
-        "caveats": rc.blocks(top.get("caveats")),
-    }
-    caveat_items = _caveat_items(rc, used_top)
-    cards = [{"href": f"{M.module_dir(p)}/", "title": M.module_title(p, body), "desc": M.CATALOG.get(p, {}).get("desc", "")}
-             for p in article.get("pages", []) if p != "top"]
+    # Chapters, in the fixed slot order (D-68: chapters, citations once per chapter).
     rules = M.slot_rules(rc.type_def)
     present = {slot: _slot_present(body, article, slot) or rules.get(slot) == "required"
                for slot in DR.TOP_SLOTS}
+    titles = chapter_titles(rc.type_def)
+    chapters = []
+    for slot in CHAPTER_SLOTS:
+        if not present.get(slot):
+            continue
+        rc.begin_section()
+        blocks = rc.blocks(top.get(slot), slot=slot)
+        items = _caveat_items(rc, used_top) if slot == "caveats" else []
+        chapters.append({"slot": slot, "anchor": CHAPTER_ANCHORS[slot], "no": len(chapters) + 1,
+                         "title": titles[slot], "blocks": blocks, "caveat_items": items,
+                         "cites": rc.end_section(slot)})
+
+    cards = [{"href": f"{M.module_dir(p)}/", "title": M.module_title(p, body), "desc": M.CATALOG.get(p, {}).get("desc", "")}
+             for p in article.get("pages", []) if p != "top"]
+
+    # Glossary at the end of the page, as a definition list (D-68).
+    rc.begin_section()
+    glossary = [{"term": g.get("term", ""), "reading": g.get("reading", ""),
+                 "definition": rc.text(g.get("definition", "")), "cites": rc.cite(g.get("claim_ids"))}
+                for g in top.get("glossary", []) or []]
+    glossary_cites = rc.end_section("glossary")
+
     omitted = omitted_slots(article, body, rc.type_def)
     refs = rc.references()
     panel = disclosure_view(article, omitted)
     return str(rc.render(
         "top.html", title=article.get("title", ""), header=header, conclusion=conclusion,
-        glossary=glossary, slots=slots, caveat_items=caveat_items, cards=cards,
+        glossary=glossary, glossary_cites=glossary_cites, chapters=chapters, cards=cards,
         present=present, slot_titles=DR.SLOT_TITLES, refs=refs, panel=panel))
 
 

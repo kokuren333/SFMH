@@ -2,6 +2,7 @@
 <section class="card conclusion-box" id="conclusion" data-slot="conclusion">
 <h2>{{ slot_titles.conclusion }}</h2>
 {{ m.blocks(conclusion.blocks) }}
+{{ conclusion.cites }}
 <dl class="facts">
 {% for c in conclusion.certainty %}
 <div class="fact" data-certainty-claim="{{ c.claim_id }}" data-certainty="{{ c.level }}"><dt>確実性</dt><dd>{{ c.text }}</dd></div>

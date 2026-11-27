@@ -5,9 +5,9 @@
 <dt>{{ r.measure }}</dt>
 <dd>
 {% if r.withheld %}
-<span class="num num--withheld" data-claim-id="{{ r.claim_id }}" data-withheld="disagree">数値は二重抽出で不一致のため非表示（留保を参照）</span>
+<span class="num num--withheld" data-claim-id="{{ r.claim_id }}" data-withheld="disagree">数値は二重抽出で不一致のため非表示（留保を参照）</span>{{ item.cites }}
 {% else %}
-{{ r.value }}{% if r.unit %} {{ r.unit }}{% endif %}{% if r.ci %}（{{ r.ci }}）{% endif %}{% if r.stage %}（段階: {{ r.stage }}）{% endif %}{% if r.follow_up %}、追跡 {{ r.follow_up }}{% endif %}
+{{ r.value }}{% if r.unit %} {{ r.unit }}{% endif %}{% if r.ci %}（{{ r.ci }}）{% endif %}{% if r.stage %}（段階: {{ r.stage }}）{% endif %}{% if r.follow_up %}、追跡 {{ r.follow_up }}{% endif %}{{ item.cites }}
 {% if r.quantities %}<br>内訳: {% for q in r.quantities %}{{ q.label }} {{ q.html }}{% if q.unit %} {{ q.unit }}{% endif %}{% if q.note %}（{{ q.note }}）{% endif %}{% if not loop.last %}／{% endif %}{% endfor %}{% endif %}
 {% if r.arms %}<br>各群: {% for a in r.arms %}{{ a.label }} {{ a.html }}{% if not loop.last %}／{% endif %}{% endfor %}{% endif %}
 {% endif %}

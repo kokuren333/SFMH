@@ -1,41 +1,28 @@
 {% import "_macros.html" as m %}
+{# D-68: conclusion first, then chapters that read as one story (after the SFSH synopsis), then the back matter. #}
 <h1>{{ title }}</h1>
 <div class="page-lead article-meta" data-meta="header">
 <p>主要出典: {% for s in header.sources %}{{ s.label }}（{{ s.freshness }}）{% if not loop.last %}／{% endif %}{% else %}不明{% endfor %}</p>
 <p>最終改訂: {{ header.updated }}・鮮度: <span data-freshness="article">{{ header.freshness }}</span></p>
 </div>
 {% include "conclusion.html" %}
-{% if present.glossary %}
-<section class="text-block glossary" id="glossary" data-slot="glossary">
-<h2>{{ slot_titles.glossary }}</h2>
-<dl class="facts">
-{% for g in glossary %}<div class="fact" data-term="{{ g.term }}"><dt>{{ g.term }}{% if g.reading %}（{{ g.reading }}）{% endif %}</dt><dd>{{ g.definition }}{{ g.cites }}</dd></div>
+{% if chapters %}
+<details class="synopsis-toc" data-toc="chapters"><summary>目次（全{{ chapters|length }}章）</summary><ol>
+{% for ch in chapters %}<li><a href="#{{ ch.anchor }}">第{{ ch.no }}章 {{ ch.title }}</a></li>
 {% endfor %}
-</dl>
-</section>
+{% if present.cards %}<li><a href="#cards">{{ slot_titles.cards }}</a></li>
 {% endif %}
-{% if present.summary %}
-<section class="text-block prose" id="summary" data-slot="summary">
-<h2>{{ slot_titles.summary }}</h2>
-{{ m.blocks(slots.summary) }}
-</section>
+{% if present.glossary %}<li><a href="#glossary">{{ slot_titles.glossary }}</a></li>
 {% endif %}
-{% if present.key_numbers %}
-<section class="text-block key-numbers-slot" id="key-numbers" data-slot="key_numbers">
-<h2>{{ slot_titles.key_numbers }}</h2>
-{{ m.blocks(slots.key_numbers) }}
-</section>
+<li><a href="#sources">{{ slot_titles.sources }}</a></li>
+</ol></details>
 {% endif %}
-{% if present.japan_box %}
-<section class="card japan-box" id="japan" data-slot="japan_box">
-<h2>{{ slot_titles.japan_box }}</h2>
-{{ m.blocks(slots.japan_box) }}
-</section>
-{% endif %}
-<section class="text-block caveats" id="caveats" data-slot="caveats">
-<h2>{{ slot_titles.caveats }}</h2>
-{{ m.blocks(slots.caveats) }}
-{% for c in caveat_items %}
+{% for ch in chapters %}
+<section class="synopsis-chapter chapter" id="{{ ch.anchor }}" data-slot="{{ ch.slot }}" aria-labelledby="{{ ch.anchor }}-h">
+<h2 id="{{ ch.anchor }}-h"><span class="synopsis-chapter__no">第{{ ch.no }}章</span>{{ ch.title }}</h2>
+{{ m.blocks(ch.blocks) }}
+{% if ch.slot == "caveats" %}
+{% for c in ch.caveat_items %}
 {% if c.kind == "disagree" %}
 <p class="caveat-disagree" data-caveat="disagree" data-claim-id="{{ c.claim.id }}">【二重抽出の不一致】{{ c.claim.text }}{{ c.cites }} — 第1抽出: {{ c.first }}／第2抽出: {{ c.second }}。値が一致しないため本文には数値を載せていません。</p>
 {% elif c.kind == "harm" %}
@@ -46,8 +33,11 @@
 <p data-caveat="secondary">結論は二次情報に基づきます。</p>
 {% endif %}
 {% endfor %}
-{% if not slots.caveats and not caveat_items %}<p data-caveat="none">特記なし</p>{% endif %}
+{% if not ch.blocks and not ch.caveat_items %}<p data-caveat="none">特記なし</p>{% endif %}
+{% endif %}
+{{ ch.cites }}
 </section>
+{% endfor %}
 {% if present.cards %}
 <section class="essence" id="cards" data-slot="cards">
 <h2>{{ slot_titles.cards }}</h2>
@@ -55,6 +45,16 @@
 {% for c in cards %}<li><a class="nav-card" href="{{ c.href }}"><span class="nav-card__title">{{ c.title }}</span><span class="nav-card__desc">{{ c.desc }}</span></a></li>
 {% endfor %}
 </ul></nav>
+</section>
+{% endif %}
+{% if present.glossary %}
+<section class="text-block glossary" id="glossary" data-slot="glossary">
+<h2>{{ slot_titles.glossary }}</h2>
+<dl class="glossary-list">
+{% for g in glossary %}<div class="glossary-item" data-term="{{ g.term }}"><dt>{{ g.term }}{% if g.reading %}<span class="glossary-item__reading">（{{ g.reading }}）</span>{% endif %}</dt><dd>{{ g.definition }}{{ g.cites }}</dd></div>
+{% endfor %}
+</dl>
+{{ glossary_cites }}
 </section>
 {% endif %}
 {{ m.references(refs, slot_titles.sources) }}

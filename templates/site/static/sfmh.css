@@ -1155,3 +1155,37 @@ h2.fc-title { font-size: var(--fs-h2); }
 .unreached { font-size: var(--fs-small); }
 table { border-collapse: collapse; max-width: 100%; display: block; overflow-x: auto; }
 th, td { border: 1px solid var(--color-border); padding: 4px 8px; vertical-align: top; }
+
+/* --- D-68: article top as chapters (after the SFSH synopsis), citations once per chapter,
+   glossary as a full-width definition list, tables without squeezed columns on a phone --- */
+.synopsis-chapter > h2 { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--space-s); margin-block: 0 var(--space-m); padding-block-start: var(--space-m); border-block-start: var(--line-hair) solid var(--color-border); font-size: var(--fs-h2); }
+.chapter > p, .chapter > .claim { margin-block: 0 var(--space-m); line-height: var(--lh-body); }
+.section-cites { font-size: var(--fs-small); color: var(--color-sub); margin-block: var(--space-s) 0; }
+.section-cites .cite { font-size: 1em; vertical-align: baseline; line-height: inherit; }
+.item-list { margin-block: var(--space-m); }
+.item-list__lead { font-weight: var(--fw-bold); margin-block: 0 var(--space-xs); }
+.item-list ul { margin-block: 0; padding-inline-start: 1.25em; }
+.item-list li { margin-block: var(--space-xs); overflow-wrap: anywhere; }
+.item-list__parts { padding-inline-start: 1em; }
+.glossary-list { display: block; margin: 0; }
+.glossary-item { margin-block: 0 var(--space-m); }
+.glossary-item > dt { font-weight: var(--fw-bold); margin: 0; }
+.glossary-item > dd { margin: var(--space-xs) 0 0; overflow-wrap: anywhere; }
+.glossary-item__reading { font-weight: var(--fw-regular); font-size: var(--fs-small); color: var(--color-sub); }
+.ref-jurisdiction { color: var(--color-sub); }
+/* Draft and machine tables: labelled stacked rows below the tablet width (mobile-first). */
+table.data-table, .data-table caption, .data-table tbody, .data-table tr { display: block; width: 100%; }
+.data-table thead { display: none; }
+.data-table tr { padding-block: var(--space-s); border-bottom: var(--line-hair) solid var(--color-sub); }
+.data-table tr > * { display: block; position: static; width: 100%; min-width: 0; height: auto; padding: var(--space-xs) 0; border: 0; overflow-wrap: anywhere; }
+.data-table td[data-label]:not([data-label=""])::before { content: attr(data-label); display: block; font-size: var(--fs-small); color: var(--color-sub); }
+@media (min-width: 600px) {
+  table.data-table { display: table; width: auto; }
+  .data-table caption { display: table-caption; }
+  .data-table thead { display: table-header-group; }
+  .data-table tbody { display: table-row-group; }
+  .data-table tr { display: table-row; }
+  .data-table tr > * { display: table-cell; width: auto; min-width: 6em; padding: 4px 8px; border: 1px solid var(--color-border); }
+  .data-table tr > :first-child { min-width: 8em; position: static; }
+  .data-table td[data-label]:not([data-label=""])::before { content: none; display: none; }
+}

@@ -303,8 +303,15 @@ def assemble(*, body: dict, article_base: dict, pages: list[str], rejected: list
 # ---------------------------------------------------------------------------
 
 def _slot_rules_text(type_def: dict) -> str:
+    """Slot requirements, with the chapter each slot becomes on the top page (D-68)."""
+    from .render import CHAPTER_SLOTS, chapter_titles
     rules = M.slot_rules(type_def)
-    return "\n".join(f"- {slot}（{DR.SLOT_TITLES[slot]}）: {rules[slot]}" for slot in DR.TOP_SLOTS)
+    titles = chapter_titles(type_def)
+    lines = []
+    for slot in DR.TOP_SLOTS:
+        chapter = f"。記事トップでは章「{titles[slot]}」" if slot in CHAPTER_SLOTS else ""
+        lines.append(f"- {slot}（{DR.SLOT_TITLES[slot]}）: {rules[slot]}{chapter}")
+    return "\n".join(lines)
 
 
 

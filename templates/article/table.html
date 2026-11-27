@@ -1,9 +1,9 @@
 <div class="table-frame">
-<table{% if table.cls %} class="{{ table.cls }}"{% endif %}>
+<table class="data-table{% if table.cls %} {{ table.cls }}{% endif %}">
 {% if table.caption %}<caption>{{ table.caption }}</caption>{% endif %}
 <thead><tr>{% for c in table.columns %}<th scope="col">{{ c }}</th>{% endfor %}</tr></thead>
 <tbody>
-{% for row in table.rows %}<tr>{% for cell in row %}<td>{{ cell }}</td>{% endfor %}</tr>
+{% for row in table.rows %}<tr>{% for cell in row %}<td data-label="{{ table.columns[loop.index0] if loop.index0 < table.columns|length else '' }}">{{ cell }}</td>{% endfor %}</tr>
 {% endfor %}
 </tbody>
 </table>

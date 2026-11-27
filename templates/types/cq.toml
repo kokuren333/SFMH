@@ -197,3 +197,10 @@ query = "{intervention} systematic review adverse events"
 [[research.counter_queries]]
 step = 3
 query = "{intervention} {subject} no benefit OR negative trial"
+
+# 記事トップの章の名前（D-68: 結論の下を章立てにする。スロットの順序・ID は REQ §7.2 のまま）
+[chapters]
+summary = "根拠をたどる"
+key_numbers = "数字で確かめる"
+japan_box = "日本ではどう扱われているか"
+caveats = "まだ分からないこと"

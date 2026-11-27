@@ -403,13 +403,17 @@ def key_number_details(block: dict, rc: Any) -> Markup:
                         if rel.get("type") == "derived_from":
                             src = rc.claim(rel["claim_id"])
                             if src:
-                                origin.append(Markup("{0}").format(src.get("text", "")) + rc.cite([src["id"]]))
+                                origin.append(Markup("{0}").format(src.get("text", ""))
+                                              + rc.cite([src["id"]], individual=True))
                 absolute.append({"row": arow, "computed": is_computed(ac),
-                                 "origin": Markup("、").join(origin), "cites": rc.cite([ac["id"]])})
+                                 "origin": Markup("、").join(origin),
+                                 "cites": rc.cite([ac["id"]], individual=True)})
             if not absolute and not has_arm_absolute(claim) and block.get("absolute_unavailable"):
                 absolute_note = "絶対値は原典に記載なし"
+        # D-68: on the top page a key number is cited right after the number itself.
+        cites = rc.cite([claim["id"]], individual=True) if getattr(rc, "defer", False) else Markup("")
         rows.append({"row": row, "absolute": absolute, "absolute_note": absolute_note,
-                     "relative": is_relative(claim)})
+                     "relative": is_relative(claim), "cites": cites})
     if not rows:
         return Markup("")
     return rc.render("key_number.html", rows=rows)

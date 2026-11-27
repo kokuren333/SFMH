@@ -112,7 +112,7 @@ def _claims_of(block: dict) -> set[str]:
     return ids
 
 
-def plan(store, view, config, article, rewrites, now) -> dict:
+def plan(store, view, config, article, rewrites, now, summary=SUMMARY) -> dict:
     draft = store.get("draft", article["id"])
     old_body = draft["body"]
     body = copy.deepcopy(old_body)
@@ -157,7 +157,7 @@ def plan(store, view, config, article, rewrites, now) -> dict:
     new_article = dict(article, claim_usage=usage, citations=citations, pinned_source_versions=pinned,
                        latest_revision=rev_id, updated_at=now)
     revision = {"id": rev_id, "record_type": "revision", "schema_version": 1, "article_id": article["id"],
-                "version": version, "date": now, "trigger": "template", "summary": SUMMARY,
+                "version": version, "date": now, "trigger": "template", "summary": summary,
                 "changed_claim_ids": [], "correction_outcome": None}
     DR.validate(body)
     type_def = load_type(article["article_type"], config=config)
@@ -191,6 +191,9 @@ def main(argv=None):
     parser.add_argument("--spec", default="")
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--report", default="")
+    # D-68: the same --spec path applies other template-driven text fixes with their own summary.
+    parser.add_argument("--summary", default=SUMMARY, help="revision summary (default: the D-67 wording)")
+    parser.add_argument("--log-tag", default="d67", help="data/logs/<tag>/ receives the merged diff")
     args = parser.parse_args(argv)
     config = load_config(Path(args.config))
     data = Path(args.data_dir).resolve()
@@ -221,7 +224,7 @@ def main(argv=None):
             for article in sorted(published, key=lambda a: a["slug"]):
                 if article["slug"] not in spec:
                     continue
-                rep = plan(store, view, config, article, spec[article["slug"]], now)
+                rep = plan(store, view, config, article, spec[article["slug"]], now, args.summary)
                 if not rep["errors"]:
                     rep["errors"] = check(store, config, rep)
                 reports.append(rep)
@@ -232,7 +235,7 @@ def main(argv=None):
             print(json.dumps({k: v for k, v in r.items() if not k.startswith("_")}, ensure_ascii=False))
         ok = [r for r in reports if not r["errors"] and "_records" in r]
         if not args.dry_run and ok and len(ok) == len(reports):
-            diff_root = data / "logs" / "d67" / ("diff_" + now.replace(":", "").replace("-", "")[:15])
+            diff_root = data / "logs" / args.log_tag / ("diff_" + now.replace(":", "").replace("-", "")[:15])
             w = DiffWriter(diff_root, base=store)
             for r in ok:
                 new_article, draft_rec, revision, _td = r["_records"]
