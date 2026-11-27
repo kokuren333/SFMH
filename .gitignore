@@ -16,3 +16,7 @@ __pycache__/
 .env*
 *.pem
 *.key
+PL0_CANDIDATES.md
+SUPPLEMENT_*.md
+.venv/
+FUTURE_NOTES.md

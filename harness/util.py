@@ -1,0 +1,190 @@
+"""Shared primitives used by every SFMH component.
+
+Only standard library. Every WP must use these helpers instead of re-implementing
+them, so that hashing, normalisation and atomic writes behave identically
+across the CKG, the job store, the cache and the site builder.
+"""
+
+from __future__ import annotations
+
+import datetime as _dt
+import hashlib
+import json
+import os
+import re
+import secrets
+import sys
+import tempfile
+import unicodedata
+from pathlib import Path
+from typing import Any
+
+ROOT = Path(__file__).resolve().parents[1]
+
+# ID prefixes for CKG records and jobs (docs/M1_CONTRACTS.md §2).
+ID_PREFIXES = {
+    "source": "src",
+    "source_version": "sv",
+    "snippet": "snp",
+    "entity": "ent",
+    "claim": "clm",
+    "article": "art",
+    "revision": "rev",
+    "unreached_source": "unr",
+    "job": "job",
+    "merge": "mrg",
+}
+_ID_RE = re.compile(r"^(src|sv|snp|ent|clm|art|rev|unr|job|mrg)_[0-9a-f]{16}$")
+
+
+def utf8_stdio() -> None:
+    """Force UTF-8 on stdout/stderr (Windows defaults to cp932, P-02)."""
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(encoding="utf-8")
+        except (AttributeError, ValueError):
+            pass
+
+
+def now_iso() -> str:
+    """Current time, JST-aware ISO 8601 with seconds (e.g. 2026-11-27T13:40:00+09:00)."""
+    return _dt.datetime.now(_dt.timezone(_dt.timedelta(hours=9))).isoformat(timespec="seconds")
+
+
+def canonical_json(obj: Any) -> str:
+    """Deterministic JSON text: sorted keys, UTF-8 (no ASCII escaping), LF, trailing newline."""
+    return json.dumps(obj, ensure_ascii=False, sort_keys=True, indent=2) + "\n"
+
+
+def sha256_bytes(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def sha256_text(text: str) -> str:
+    return sha256_bytes(text.encode("utf-8"))
+
+
+def sha256_json(obj: Any) -> str:
+    return sha256_text(canonical_json(obj))
+
+
+def new_id(kind: str, *content: str) -> str:
+    """Immutable ID `<prefix>_<16 hex>`.
+
+    With `content`, the ID is derived deterministically from it (use for
+    content-addressed records: source_version, snippet). Without, it is random.
+    """
+    prefix = ID_PREFIXES[kind]
+    if content:
+        digest = sha256_text("\x1f".join((kind,) + tuple(content)))[:16]
+    else:
+        digest = secrets.token_hex(8)
+    return f"{prefix}_{digest}"
+
+
+def is_valid_id(value: str, kind: str | None = None) -> bool:
+    if not isinstance(value, str) or not _ID_RE.match(value):
+        return False
+    return kind is None or value.startswith(ID_PREFIXES[kind] + "_")
+
+
+def atomic_write_bytes(path: Path | str, data: bytes) -> None:
+    """Write to a temp file in the same directory, fsync, then rename (R-16-7)."""
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(prefix=".tmp-", suffix=".part", dir=str(path.parent))
+    try:
+        with os.fdopen(fd, "wb") as handle:
+            handle.write(data)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(tmp, path)
+    except BaseException:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
+
+
+def atomic_write_text(path: Path | str, text: str) -> None:
+    atomic_write_bytes(path, text.encode("utf-8"))
+
+
+def atomic_write_json(path: Path | str, obj: Any) -> None:
+    atomic_write_text(path, canonical_json(obj))
+
+
+def read_json(path: Path | str) -> Any:
+    return json.loads(Path(path).read_text(encoding="utf-8"))
+
+
+# ---------------------------------------------------------------------------
+# Text normalisation
+# ---------------------------------------------------------------------------
+
+_WS_RE = re.compile(r"\s+")
+
+
+def normalize_for_match(text: str) -> str:
+    """Normalisation for snippet-existence checks (R-5-1, MC-3).
+
+    NFKC (full/half width), unify whitespace/newlines to nothing, remove soft
+    hyphens and zero-width characters, unify common dash/quote variants.
+    Case is preserved (numbers and units matter); this is deliberately NOT as
+    loose as `normalize_for_search`, so that fabricated text does not pass.
+    """
+    text = unicodedata.normalize("NFKC", text)
+    text = text.replace("­", "").replace("​", "").replace("﻿", "")
+    text = re.sub(r"[‐-―−ー－]", "-", text)
+    text = text.replace("‘", "'").replace("’", "'")
+    text = text.replace("“", '"').replace("”", '"')
+    # PDF extraction breaks words at line ends with "-\n"; join them.
+    text = re.sub(r"-\s*\n\s*", "-", text)
+    return _WS_RE.sub("", text)
+
+
+def snippet_exists(snippet_text: str, source_text: str) -> bool:
+    """True when the snippet occurs in the cached source text after normalisation."""
+    needle = normalize_for_match(snippet_text)
+    return bool(needle) and needle in normalize_for_match(source_text)
+
+
+def _kata_to_hira(text: str) -> str:
+    return "".join(chr(ord(c) - 0x60) if "ァ" <= c <= "ヶ" else c for c in text)
+
+
+def normalize_for_search(text: str) -> str:
+    """Normalisation for entity/alias matching and site search (R-5-3, R-12-17).
+
+    NFKC, casefold, katakana -> hiragana, drop long-vowel marks, middle dots,
+    hyphens and whitespace.
+    """
+    text = unicodedata.normalize("NFKC", text).casefold()
+    text = _kata_to_hira(text)
+    text = re.sub(r"[ー‐-―−\-・·・\s_/.,()（）\[\]「」『』]", "", text)
+    return text
+
+
+_NUM_RE = re.compile(r"(?<![\w.])[-+]?\d+(?:[.,]\d+)*(?:\.\d+)?")
+
+
+def numbers_in(text: str) -> list[str]:
+    """Numeric strings in a text after NFKC (used by MC-2 / D-10 machine matching)."""
+    text = unicodedata.normalize("NFKC", text)
+    return [m.group(0).replace(",", "") for m in _NUM_RE.finditer(text)]
+
+
+def number_in_text(value: float | int | str, text: str) -> bool:
+    """True if `value` appears as a numeric string in `text` (tolerates trailing zeros)."""
+    try:
+        target = float(str(value).replace(",", ""))
+    except ValueError:
+        return False
+    for token in numbers_in(text):
+        try:
+            if float(token) == target:
+                return True
+        except ValueError:
+            continue
+    return False

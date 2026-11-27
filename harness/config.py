@@ -16,7 +16,10 @@ TYPE_IDS = ("cq", "disease", "drug", "criteria", "test", "paper", "daily", "term
 
 # Shape only: operational defaults belong exclusively to config/sfmh.toml.
 _SHAPE = {
-    "site": {"url": str, "base_path": str, "noindex": bool},
+    "site": {"url": str, "base_path": str, "noindex": bool, "build": {
+        "repo_dir": str, "author_name": str, "author_email": str,
+        "site_title": str, "lang": str,
+    }},
     "jobs": {"max_parallel": int, "retry_limit": int},
     "lanes": {
         "standard_reserved_slots": int, "interactive_reserved_slots": int,
@@ -30,6 +33,7 @@ _SHAPE = {
     "models": {
         "max_parallel": int, "max_parallel_per_job": int,
         "schema_regeneration_limit": int, "families": dict,
+        "timeouts": {"call_seconds": int},
         "roles": {role: str for role in ROLES},
     },
     "research": {
@@ -68,6 +72,10 @@ _SHAPE = {
         "min_label_px": int, "min_tap_target_px": int,
         "min_sample_articles": int, "allow_label_overlap": bool,
         "allow_horizontal_scroll": bool, "fallback": str,
+    },
+    "fetch": {
+        "user_agent": str, "per_host_interval_seconds": int, "timeout_seconds": int,
+        "retries": int, "max_bytes": int, "ncbi_tool": str,
     },
     "colors": {**{key: str for key in (
         "background", "surface", "text", "primary", "soft_surface", "warning",

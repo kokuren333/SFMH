@@ -91,7 +91,8 @@ class ConfigTests(unittest.TestCase):
         self.assertEqual(config["batch"]["stop_usage_percent"], 85)
         self.assertEqual(config["batch"]["approval_timeout_hours"], 24)
         self.assertEqual(config["sizes"]["article_top_kb"], 200)
-        self.assertEqual(config["site"], {
+        site = {k: v for k, v in config["site"].items() if k != "build"}
+        self.assertEqual(site, {
             "url": "https://kokuren333.github.io/sfmh-site/",
             "base_path": "/sfmh-site/", "noindex": True,
         })

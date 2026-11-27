@@ -5,7 +5,8 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from tools.check_public_files import check_paths, is_private_path, list_candidates
+from tools.check_public_files import (check_paths, is_generated_artifact, is_private_path,
+                                      list_candidates)
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -22,6 +23,19 @@ class PublicFileTests(unittest.TestCase):
             "nested/data/record.json", "NESTED\\LOGS\\run.txt", "SECRET.KEY",
         )
         for path in excluded:
+            with self.subTest(path=path):
+                self.assertTrue(is_private_path(path))
+
+    def test_generated_site_artifacts_are_rejected(self):
+        for path in ("index.html", "a/pd-mds/index.html", "harness/x/page.htm",
+                     "site_out/style.css", "dist/app.js"):
+            with self.subTest(path=path):
+                self.assertTrue(is_generated_artifact(path))
+        for path in ("templates/site/base.html", "tests/fixtures/page.html",
+                     "harness/site/builder.py", "README.md"):
+            with self.subTest(path=path):
+                self.assertFalse(is_generated_artifact(path))
+        for path in ("SUPPLEMENT_20261127.md", ".venv/Lib/x.py", "x/state.sqlite", "jobs.db"):
             with self.subTest(path=path):
                 self.assertTrue(is_private_path(path))
 

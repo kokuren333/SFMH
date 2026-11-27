@@ -180,3 +180,22 @@ warning = "#C62828" # 固定。害・警告専用。
 # 警告の淡色面は具体値未指定。M6 で確定する。
 min_text_contrast = 4.5
 min_ui_contrast = 3.0
+
+[fetch]
+# 取得器（WP-M1-03）。外部へ送る識別は一般的なクライアント名のみ（P-05、R-15-8）。
+user_agent = "sfmh-harness/0.1"
+per_host_interval_seconds = 1
+timeout_seconds = 60
+retries = 3
+max_bytes = 30000000
+ncbi_tool = "sfmh"
+
+[models.timeouts]
+call_seconds = 900
+
+[site.build]
+repo_dir = "site_repo"
+author_name = "SFMH Harness"
+author_email = "sfmh-harness@noreply.invalid"
+site_title = "SFMH"
+lang = "ja"

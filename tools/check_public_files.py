@@ -7,12 +7,26 @@ import subprocess
 import sys
 
 
-PRIVATE_DIRS = {"data", "site_repo", "logs", "__pycache__"}
-PRIVATE_FILES = {"brief.md", "ledger.md", "answers.md", "requirements.md", "plan.md"}
+PRIVATE_DIRS = {"data", "site_repo", "logs", "__pycache__", ".venv", "build_out"}
+PRIVATE_FILES = {"brief.md", "ledger.md", "answers.md", "requirements.md", "plan.md", "pl0_candidates.md", "future_notes.md"}
 PRIVATE_PATTERNS = (
     "JOB_*.md", "launch_*.ps1", "run_*.ps1", "*.pyc", "*.bak",
-    "*.tmp", ".env*", "*.pem", "*.key",
+    "*.tmp", ".env*", "*.pem", "*.key", "supplement_*.md",
+    "*.sqlite", "*.sqlite-wal", "*.sqlite-shm", "*.db",
 )
+# Generated site output must live only in sfmh-site (SUPPLEMENT 2026-11-27, D-44).
+GENERATED_DIR_NAMES = {"a", "site_out", "_site", "dist"}
+GENERATED_ALLOWED_ROOTS = {"templates", "tests"}
+
+
+def is_generated_artifact(path: str) -> bool:
+    """Built HTML/site files outside templates/tests are generated output."""
+    parts = tuple(part.casefold() for part in PurePosixPath(path.replace("\\", "/")).parts)
+    if not parts or parts[0] in GENERATED_ALLOWED_ROOTS:
+        return False
+    return (parts[-1].endswith((".html", ".htm"))
+            or any(part in GENERATED_DIR_NAMES for part in parts[:-1]))
+
 
 
 def is_private_path(path: str) -> bool:
@@ -36,6 +50,9 @@ def check_paths(root: Path, paths: list[str], deny_words=()) -> list[tuple[str, 
     for relative in paths:
         if is_private_path(relative):
             problems.append((relative, "excluded path"))
+            continue
+        if is_generated_artifact(relative):
+            problems.append((relative, "generated site artifact (belongs in sfmh-site)"))
             continue
         target = root / relative
         if target.is_symlink() or not target.resolve().is_relative_to(root):
