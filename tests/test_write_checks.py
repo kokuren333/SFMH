@@ -138,6 +138,21 @@ class CheckTests(unittest.TestCase):
         body["top"]["summary"][0]["text"] = "降圧の話をします。"
         self.assertFalse(self.results(body=body)["MC-13"]["passed"])
 
+    def test_glossary_general_word_and_cap_fail_mc13(self):
+        """D-64: a general word (禁忌, 薬価 ...) or more than 15 entries fails MC-13."""
+        body = copy.deepcopy(self.body)
+        body["top"]["glossary"].append({"term": "禁忌", "definition": "使ってはいけない場合。"})
+        res = self.results(body=body)
+        self.assertFalse(res["MC-13"]["passed"])
+        self.assertIn("一般語「禁忌」", " ".join(res["MC-13"]["details"]))
+        body = copy.deepcopy(self.body)
+        body["top"]["glossary"] += [{"term": f"用語{i:02d}", "definition": "説明。"} for i in range(11)]
+        res = self.results(body=body)
+        self.assertFalse(res["MC-13"]["passed"])
+        self.assertIn("上限 15 語", " ".join(res["MC-13"]["details"]))
+        body["top"]["glossary"] = body["top"]["glossary"][:15]
+        self.assertTrue(self.results(body=body)["MC-13"]["passed"])
+
     def test_citation_mismatch_fails_mc5(self):
         rendered = render_article(self.art, self.body, self.w.view(), W.config(), type_def=self.td)
         broken = copy.deepcopy(rendered)

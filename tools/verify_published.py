@@ -11,6 +11,11 @@ import argparse
 import sys
 from pathlib import Path
 
+
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
 from harness import util
 from harness.ckg.store import CKGStore
 from harness.sources.cache import SourceCache

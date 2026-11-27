@@ -207,18 +207,13 @@ def _dump(obj: Any) -> str:
 # Assembly (mechanical parts)
 # ---------------------------------------------------------------------------
 
-def assemble(*, body: dict, article_base: dict, pages: list[str], rejected: list[dict],
-             module_claims: dict[str, list[str]], ckg: Any, type_def: dict, type_id: str,
-             s5: dict | None, s2: dict | None, counts: tuple[int, int], unreached_n: int,
-             classification_note: str = "") -> dict:
-    """Fill the machine-built parts of the draft and return the article record."""
-    from .render import omitted_slots
+def claim_usage(body: dict, pages: list[str], module_claims: dict[str, list[str]],
+                ckg: Any) -> tuple[list[dict], list[dict], list[str]]:
+    """(claim_usage, citations, pinned_source_versions) of a draft (R-5-6 / MC-5).
 
-    body["top"]["cards"] = []
-    body["top"]["sources"] = []
-    body["modules"] = {m: body["modules"].get(m) or {"title": M.CATALOG[m]["title"], "blocks": []}
-                       for m in pages if m != "top"}
-
+    Shared by ``assemble`` and the operator re-application of the glossary rule
+    (``tools/apply_glossary_rule.py``, D-64).
+    """
     usage: list[dict] = []
     seen = set()
 
@@ -252,6 +247,23 @@ def assemble(*, body: dict, article_base: dict, pages: list[str], rejected: list
     claim_order = [usage[i]["claim_id"] for i in ordered]
     citations = D.assign_citations(claim_order, ckg)
     pinned = sorted({c["source_version_id"] for c in citations})
+
+    return usage, citations, pinned
+
+
+def assemble(*, body: dict, article_base: dict, pages: list[str], rejected: list[dict],
+             module_claims: dict[str, list[str]], ckg: Any, type_def: dict, type_id: str,
+             s5: dict | None, s2: dict | None, counts: tuple[int, int], unreached_n: int,
+             classification_note: str = "") -> dict:
+    """Fill the machine-built parts of the draft and return the article record."""
+    from .render import omitted_slots
+
+    body["top"]["cards"] = []
+    body["top"]["sources"] = []
+    body["modules"] = {m: body["modules"].get(m) or {"title": M.CATALOG[m]["title"], "blocks": []}
+                       for m in pages if m != "top"}
+
+    usage, citations, pinned = claim_usage(body, pages, module_claims, ckg)
 
     used_claims = [ckg.get("claim", u["claim_id"]) for u in usage]
     used_claims = [c for c in used_claims if c]
@@ -292,38 +304,27 @@ _GLOSSARY_SCHEMA = {
 
 
 def _complete_glossary(ctx, models, title: str, body: dict, entity_refs: list, ckg: Any) -> dict:
-    """Mechanically add glossary entries for every term MC-13 will require (orchestrator fix).
+    """Mechanical glossary curation (D-49, revised by D-64 after the owner's feedback).
 
-    The writer is asked only for definitions of the missing terms; existing
-    entries are kept. Without this the repair loop could not converge on MC-13.
+    ``glossary.select`` ranks the article-specific technical terms (main
+    entities, writer-marked terms and the writer's entries; general words
+    removed) and keeps the best ``glossary.MAX_TERMS`` (15). The writer model is
+    asked only for definitions of selected terms that have no entry yet; the
+    glossary is then rewritten in rank order. MC-13 checks the same ranking, so
+    the gate does not stop on the glossary after this step.
     """
     import hashlib
-    import re as _re
-    from .structure_checks import check_glossary
-    result = check_glossary({"entities": entity_refs}, body, ckg)
-    missing = []
-    for detail in result.get("details") or []:
-        m = _re.search(r"「(.+?)」", detail)
-        if m and m.group(1) not in missing:
-            missing.append(m.group(1))
-    if not missing:
-        return body
-    key = hashlib.sha256("".join(sorted(missing)).encode("utf-8")).hexdigest()[:12]
-    out = ctx.memo(f"glossary_{key}", lambda: models.call(
-        "write", "write_glossary", input_text=_dump({"article_title": title, "terms": missing}),
-        schema=_GLOSSARY_SCHEMA, job_id=ctx.job_id, stage=STAGE,
-        variables={"title": title}).output)
-    have = {util.normalize_for_search(g.get("term", "")) for g in body["top"].get("glossary") or []}
-    for entry in (out or {}).get("entries") or []:
-        term, definition = (entry.get("term") or "").strip(), (entry.get("definition") or "").strip()
-        if not term or not definition or util.normalize_for_search(term) in have:
-            continue
-        item = {"term": term, "definition": definition}
-        if (entry.get("reading") or "").strip():
-            item["reading"] = entry["reading"].strip()
-        body["top"].setdefault("glossary", []).append(item)
-        have.add(util.normalize_for_search(term))
-    return body
+    from . import glossary as G
+    selected = G.select(entity_refs, body, ckg)
+    missing = [c.term for c in selected if c.entry is None]
+    out: dict = {}
+    if missing:
+        key = hashlib.sha256("".join(sorted(missing)).encode("utf-8")).hexdigest()[:12]
+        out = ctx.memo(f"glossary_{key}", lambda: models.call(
+            "write", "write_glossary", input_text=_dump({"article_title": title, "terms": missing}),
+            schema=_GLOSSARY_SCHEMA, job_id=ctx.job_id, stage=STAGE,
+            variables={"title": title}).output) or {}
+    return G.apply(body, selected, out.get("entries") or [])
 
 
 def _write_top(ctx, models, title, type_id, type_def, payload) -> dict:

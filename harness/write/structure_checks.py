@@ -16,6 +16,7 @@ from harness import util
 
 from . import disclosure as D
 from . import draft as DR
+from . import glossary as G
 from . import modules as M
 from .render import omitted_slots
 
@@ -287,46 +288,15 @@ def check_min_caveats(article: dict, body: dict, rendered: Any, ckg: Any) -> dic
     return _result("MC-7", details)
 
 
-def _entity_terms(ent: dict) -> list[str]:
-    terms = [ent.get("name_ja"), ent.get("name_en")] + [a.get("text") for a in ent.get("aliases", []) or []]
-    return [t for t in terms if isinstance(t, str) and len(util.normalize_for_search(t)) >= 2]
-
-
 def check_glossary(article: dict, body: dict, ckg: Any) -> dict:
-    """MC-13: technical terms appearing on the top page have glossary entries (R-7-3)."""
-    top = body.get("top") or {}
-    texts = []
-    for slot in DR.TOP_SLOTS:
-        if slot in ("glossary", "sources", "cards"):
-            continue
-        for block in top.get(slot) or []:
-            texts.extend(DR.strip_refs(t) for t in DR.block_texts(block))
-    texts.extend((body.get("conclusion_caveats") or {}).values())
-    haystack = util.normalize_for_search(" ".join(t for t in texts if isinstance(t, str)))
-    glossary = {util.normalize_for_search(g.get("term", "")) for g in top.get("glossary") or []}
-    glossary.discard("")
+    """MC-13 (R-7-3, D-64): the glossary holds the article-specific technical terms.
 
-    entity_ids: list[str] = []
-    for ref in article.get("entities", []) or []:
-        entity_ids.append(ref["entity_id"])
-    for cid in DR.claim_ids_in(body, "top"):
-        c = ckg.get("claim", cid) or {}
-        entity_ids.extend(e["entity_id"] for e in c.get("entities", []) or [])
-    details = []
-    for eid in dict.fromkeys(entity_ids):
-        ent = ckg.get("entity", eid)
-        if not ent:
-            continue
-        terms = _entity_terms(ent)
-        norms = {util.normalize_for_search(t) for t in terms}
-        appearing = [t for t in terms if util.normalize_for_search(t) in haystack]
-        if appearing and not (norms & glossary):
-            details.append(f"専門語「{appearing[0]}」が用語集にない")
-    for term in body.get("technical_terms") or []:
-        norm = util.normalize_for_search(term)
-        if norm and norm in haystack and norm not in glossary:
-            details.append(f"専門語「{term}」が用語集にない")
-    return _result("MC-13", sorted(set(details)))
+    Fails when the glossary exceeds ``glossary.MAX_TERMS`` (15) entries, lists a
+    general word (``glossary.GENERAL_TERMS``), or lacks one of the top-ranked
+    terms (main entities / writer-marked technical terms on the top page that
+    rank within the 15). See ``harness.write.glossary`` for the priority.
+    """
+    return _result("MC-13", sorted(set(G.check(article, body, ckg))))
 
 
 def check_disclosure(article: dict, rendered: Any) -> dict:
