@@ -1,0 +1,533 @@
+"""S7: composition and writing (REQ 6.1 S7, REQ 7; R-7-9..R-7-14, R-9-9/R-9-10).
+
+    run(ctx) -> dict
+
+The writer model produces the structured draft of the article top and of
+each detail module (pages in parallel; the model runner's shared limit
+applies). Everything mechanical is assembled here, not by the model:
+citations [n], the disclosure panel data, the minimum caveats, the detail
+cards, module adoption and the rejection reasons. Writes `draft.json` and the
+`article` / `revision` / `draft` records to the job's CKG diff.
+
+Repair mode: when S9 sent the job back with `repairs` (and/or S8 `advice`,
+applied once), only the targeted blocks are rewritten; every other block is
+taken from the previous `draft.json`.
+"""
+
+from __future__ import annotations
+
+import copy
+import json
+import tomllib
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from typing import Any
+
+from harness import util
+from harness.ckg import CKGView, DiffWriter
+from harness.errors import PermanentError, SchemaError
+
+from . import disclosure as D
+from . import draft as DR
+from . import modules as M
+
+STAGE = "S7"
+TYPES_DIR = util.ROOT / "templates" / "types"
+
+
+# ---------------------------------------------------------------------------
+# Inputs
+# ---------------------------------------------------------------------------
+
+def _output(ctx: Any, stage: str) -> dict | None:
+    """A previous stage's output; tolerant of absent stages.
+
+    After S9 -> S7 the executor invalidates S7..S12, so the S8/S9 outputs are
+    no longer "completed"; their files are still on disk and are read directly.
+    """
+    try:
+        out = ctx.outputs(stage)
+        return out if isinstance(out, dict) else None
+    except (KeyError, FileNotFoundError, OSError, ValueError):
+        pass
+    path = Path(ctx.workspace) / "stages" / stage / "output.json"
+    if stage in ("S8", "S9") and path.exists():
+        try:
+            out = util.read_json(path)
+            return out if isinstance(out, dict) else None
+        except (OSError, ValueError):
+            return None
+    return None
+
+
+def load_type_def(type_id: str, services: Any = None) -> dict:
+    extra = getattr(services, "extra", None) or {}
+    if type_id in (extra.get("type_defs") or {}):
+        return extra["type_defs"][type_id]
+    try:  # WP-M1-04
+        from harness import types as T  # type: ignore
+        for name in ("load_type", "get_type", "load"):
+            fn = getattr(T, name, None)
+            if callable(fn):
+                td = fn(type_id)
+                if isinstance(td, dict):
+                    return td
+                if hasattr(td, "__dict__"):
+                    return dict(vars(td))
+    except Exception:  # noqa: BLE001 - fall back to the data file
+        pass
+    path = TYPES_DIR / f"{type_id}.toml"
+    if path.exists():
+        with path.open("rb") as fh:
+            return tomllib.load(fh)
+    raise PermanentError(f"type definition for {type_id!r} not found")
+
+
+def _ckg_view(ctx: Any) -> CKGView:
+    store = ctx.services.ckg
+    if store is None:
+        from harness.ckg import CKGStore
+        store = CKGStore(Path(ctx.services.data_dir) / "ckg")
+    return CKGView(store, Path(ctx.workspace) / "ckg_diff")
+
+
+def candidate_claims(ctx: Any, ckg: CKGView, entity_ids: list[str]) -> list[dict]:
+    """Claims this article may use: the job's diff plus canonical claims on its entities."""
+    writer = DiffWriter(ctx.workspace)
+    ids: dict[str, None] = {}
+    for c in writer.iter("claim"):
+        ids.setdefault(c["id"], None)
+    wanted = set(entity_ids)
+    if wanted:
+        for c in ckg.iter("claim"):
+            if any(e.get("entity_id") in wanted for e in c.get("entities", []) or []):
+                ids.setdefault(c["id"], None)
+    out = []
+    for cid in sorted(ids):
+        c = ckg.get("claim", cid)
+        if c and c.get("status", "active") == "active":
+            out.append(c)
+    return out
+
+
+def _counts(ctx: Any, s3: dict | None, s5: dict | None = None) -> tuple[int, int]:
+    path = Path(ctx.services.data_dir) / "logs" / "budget" / f"{ctx.job_id}.json"
+    if path.exists():
+        try:
+            used = util.read_json(path).get("used", {})
+            return (sum(used.get("search", {}).values()), sum(used.get("fetch", {}).values()))
+        except (OSError, ValueError, AttributeError):
+            pass
+    for out in (s5 or {}, s3 or {}):
+        b = out.get("budget") or out.get("counts") or {}
+        if b:
+            return (int(b.get("search_used", b.get("searches", 0)) or 0),
+                    int(b.get("fetch_used", b.get("fetches", 0)) or 0))
+    return 0, 0
+
+
+def _unreached(ckg: CKGView, ctx: Any, article_id: str | None) -> list[dict]:
+    writer = DiffWriter(ctx.workspace)
+    out = {r["id"]: r for r in writer.iter("unreached_source")}
+    if article_id:
+        for r in ckg.iter("unreached_source"):
+            if article_id in (r.get("article_ids") or []):
+                out.setdefault(r["id"], r)
+    return [out[k] for k in sorted(out)]
+
+
+# ---------------------------------------------------------------------------
+# Model input (claims with original snippet text, R-9-2 style)
+# ---------------------------------------------------------------------------
+
+def claim_digest(c: dict, ckg: Any) -> dict:
+    snippets = []
+    for snp_id in c.get("evidence", []) or []:
+        snp = ckg.get("snippet", snp_id) or {}
+        sv = ckg.get("source_version", snp.get("source_version_id")) or {}
+        src = ckg.get("source", sv.get("source_id")) or {}
+        snippets.append({"text": snp.get("text", ""), "locator": snp.get("locator", ""),
+                         "source": src.get("title", ""), "version": sv.get("version_label", ""),
+                         "year": D.year_of(sv.get("published_date")), "tier": src.get("tier", ""),
+                         "jurisdiction": src.get("jurisdiction", "")})
+    out = {"id": c["id"], "claim_type": c.get("claim_type"), "text": c.get("text"),
+           "certainty": c.get("certainty"), "population": c.get("population"),
+           "jurisdiction": c.get("jurisdiction"), "snippets": snippets}
+    for key in ("numeric", "japan_applicability", "decisive", "severe", "criteria_item", "recommendation"):
+        if c.get(key) is not None:
+            out[key] = c[key]
+    if c.get("numeric"):
+        out["misread_flags"] = M.misread_flags(c)
+        out["number_refs"] = _ref_hints(c)
+    if D.is_disagree(c):
+        out["double_extraction"] = "disagree: do not write this number; it is shown in caveats automatically"
+    return out
+
+
+def _ref_hints(c: dict) -> list[str]:
+    num = c.get("numeric") or {}
+    hints = [f"{{{{num:{c['id']}:numeric.value}}}}"]
+    if num.get("ci_low") is not None and num.get("ci_high") is not None:
+        hints.append(f"{{{{num:{c['id']}:numeric.ci}}}}")
+    for i, arm in enumerate(num.get("arms") or []):
+        for key in ("events", "total", "rate"):
+            if arm.get(key) is not None:
+                hints.append(f"{{{{num:{c['id']}:numeric.arms.{i}.{key}}}}}")
+    return hints
+
+
+def _dump(obj: Any) -> str:
+    return json.dumps(obj, ensure_ascii=False, sort_keys=True, indent=1)
+
+
+# ---------------------------------------------------------------------------
+# Assembly (mechanical parts)
+# ---------------------------------------------------------------------------
+
+def assemble(*, body: dict, article_base: dict, pages: list[str], rejected: list[dict],
+             module_claims: dict[str, list[str]], ckg: Any, type_def: dict, type_id: str,
+             s5: dict | None, s2: dict | None, counts: tuple[int, int], unreached_n: int,
+             classification_note: str = "") -> dict:
+    """Fill the machine-built parts of the draft and return the article record."""
+    from .render import omitted_slots
+
+    body["top"]["cards"] = []
+    body["top"]["sources"] = []
+    body["modules"] = {m: body["modules"].get(m) or {"title": M.CATALOG[m]["title"], "blocks": []}
+                       for m in pages if m != "top"}
+
+    usage: list[dict] = []
+    seen = set()
+
+    def use(cid, page, slot):
+        if (cid, page, slot) not in seen and ckg.get("claim", cid):
+            seen.add((cid, page, slot))
+            usage.append({"claim_id": cid, "page": page, "slot": slot})
+
+    for page, slot, _i, block in DR.iter_blocks(body):
+        ids = list(block.get("claim_ids") or []) + list(block.get("absolute_claim_ids") or [])
+        for text in DR.block_texts(block):
+            ids += [cid for cid, _p in DR.num_refs(text)]
+        for cid in ids:
+            use(cid, page, slot)
+    for item in body["top"].get("glossary") or []:
+        for cid in item.get("claim_ids") or []:
+            use(cid, "top", "glossary")
+    for mid in pages:
+        for cid in module_claims.get(mid, []):
+            use(cid, mid, "machine")
+    # Key numbers: claims behind a computed absolute value are cited too.
+    for block in body["top"].get("key_numbers") or []:
+        for cid in block.get("absolute_claim_ids") or []:
+            c = ckg.get("claim", cid) or {}
+            for rel in c.get("relations", []) or []:
+                if rel.get("type") == "derived_from":
+                    use(rel["claim_id"], "top", "key_numbers")
+
+    page_order = {p: i for i, p in enumerate(pages)}
+    ordered = sorted(range(len(usage)), key=lambda i: (page_order.get(usage[i]["page"], 99), i))
+    claim_order = [usage[i]["claim_id"] for i in ordered]
+    citations = D.assign_citations(claim_order, ckg)
+    pinned = sorted({c["source_version_id"] for c in citations})
+
+    used_claims = [ckg.get("claim", u["claim_id"]) for u in usage]
+    used_claims = [c for c in used_claims if c]
+    conclusion_ids = [cid for b in body["top"].get("conclusion") or [] for cid in b.get("claim_ids") or []]
+    conclusion_claims = [c for c in (ckg.get("claim", i) for i in dict.fromkeys(conclusion_ids))
+                         if c and c.get("claim_type") == "conclusion"]
+    body["conclusion_caveats"] = D.conclusion_caveats(conclusion_claims, used_claims, ckg, type_def)
+
+    article = dict(article_base, pages=pages, claim_usage=usage, citations=citations,
+                   pinned_source_versions=pinned)
+    omitted = [{"slot": s, "reason": "任意のスロットで該当する内容がない"}
+               for s in omitted_slots(article, body, type_def)]
+    article["disclosure"] = D.build_disclosure(
+        type_id=type_id, type_name=M.type_name(type_def, type_id), provisional=M.is_provisional(type_def),
+        classification_note=classification_note, rejected_modules=rejected, omitted_slots=omitted,
+        counter=D.counter_section(s5, s2), searches=counts[0], fetches=counts[1], unreached=unreached_n,
+        secondary=D.secondary_conclusion(conclusion_claims, ckg), harm=D.harm_section(s5))
+    return article
+
+
+# ---------------------------------------------------------------------------
+# Writing
+# ---------------------------------------------------------------------------
+
+def _slot_rules_text(type_def: dict) -> str:
+    rules = M.slot_rules(type_def)
+    return "\n".join(f"- {slot}（{DR.SLOT_TITLES[slot]}）: {rules[slot]}" for slot in DR.TOP_SLOTS)
+
+
+def _write_top(ctx, models, title, type_id, type_def, payload) -> dict:
+    result = models.call("write", "write_article", input_text=_dump(payload),
+                         schema=DR.model_schema_top(), job_id=ctx.job_id, stage=STAGE,
+                         variables={"title": title, "article_type": type_id,
+                                    "slot_rules": _slot_rules_text(type_def)})
+    out = result.output
+    return {"top": out["top"], "technical_terms": out.get("technical_terms", []),
+            "prompt_version": result.prompt_version}
+
+
+def _write_module(ctx, models, title, mid, payload) -> dict:
+    result = models.call("write", "write_module", input_text=_dump(payload),
+                         schema=DR.model_schema_module(), job_id=ctx.job_id, stage=STAGE,
+                         variables={"title": title, "module_id": mid,
+                                    "module_title": M.CATALOG[mid]["title"],
+                                    "module_desc": M.CATALOG[mid]["desc"]})
+    return {"module": result.output, "prompt_version": result.prompt_version}
+
+
+def _check_body(body: dict) -> None:
+    errs = DR.errors(body)
+    if errs:
+        raise SchemaError("writer output violates draft schema: " + "; ".join(errs[:8]))
+
+
+class _MemoMiss(Exception):
+    pass
+
+
+def _memo_miss():
+    raise _MemoMiss()
+
+
+def _memo_get(ctx: Any, key: str):
+    """A memoised value if present (and of this generation), else None. Never computes."""
+    try:
+        return ctx.memo(key, _memo_miss)
+    except _MemoMiss:
+        return None
+
+
+def _repairs_key(repairs: list, advice: list) -> str:
+    return util.sha256_json({"repairs": repairs, "advice": advice})[:16]
+
+
+def _apply_replacements(body: dict, replacements: list[dict], allowed: set) -> list[str]:
+    applied = []
+    # Higher block indexes first so earlier indexes stay valid.
+    def order(r):
+        return (r.get("page", ""), r.get("slot", ""), -(r.get("block_index") if isinstance(r.get("block_index"), int) else -1))
+    for rep in sorted(replacements, key=order):
+        page, slot, index = rep.get("page"), rep.get("slot"), rep.get("block_index")
+        index = index if isinstance(index, int) else None
+        if (page, slot, index) not in allowed and (page, slot, None) not in allowed:
+            continue
+        if page == "top" and slot == "glossary":
+            body["top"]["glossary"] = rep.get("glossary") or body["top"].get("glossary", [])
+            applied.append("top/glossary")
+            continue
+        if page == "top":
+            if slot not in DR.TOP_SLOTS or slot in DR.MACHINE_SLOTS:
+                continue
+            target = body["top"].setdefault(slot, [])
+        else:
+            if page not in body.get("modules", {}):
+                continue
+            target = body["modules"][page].setdefault("blocks", [])
+        new_blocks = rep.get("blocks") or []
+        if isinstance(index, int) and 0 <= index < len(target):
+            target[index:index + 1] = new_blocks
+            applied.append(f"{page}/{slot}[{index}]")
+        else:
+            target[:] = new_blocks
+            applied.append(f"{page}/{slot}")
+    return applied
+
+
+def _target_of(item: dict) -> tuple | None:
+    t = item.get("target") if isinstance(item, dict) else None
+    if not isinstance(t, dict) or not t.get("page"):
+        return None
+    page = t["page"]
+    slot = t.get("slot") or ("blocks" if page != "top" else None)
+    if slot is None:
+        return None
+    return page, slot, t.get("block_index")
+
+
+def run(ctx: Any) -> dict:
+    services = ctx.services
+    models = services.models
+    if models is None:
+        raise PermanentError("S7 needs a model runner")
+    ckg = _ckg_view(ctx)
+    s1 = _output(ctx, "S1") or {}
+    s2 = _output(ctx, "S2")
+    s3 = _output(ctx, "S3")
+    s5 = _output(ctx, "S5")
+    s6 = _output(ctx, "S6") or {}
+    inp = ctx.input or {}
+
+    type_id = s1.get("type") or inp.get("type")
+    if not type_id:
+        raise PermanentError("S7: article type is unknown (S1 output missing)")
+    type_def = load_type_def(type_id, services)
+    title = s1.get("title") or inp.get("title") or inp.get("text") or type_id
+    slug = s1.get("slug") or inp.get("slug")
+    if not slug:
+        raise PermanentError("S7: article slug is unknown")
+    entity_refs = []
+    for e in s1.get("entities") or []:
+        if isinstance(e, dict) and e.get("entity_id"):
+            entity_refs.append({"entity_id": e["entity_id"],
+                                "role": e.get("role") if e.get("role") in ("subject", "primary", "mention") else "primary"})
+        elif isinstance(e, str):
+            entity_refs.append({"entity_id": e, "role": "primary"})
+    if s1.get("subject_entity_id") and not any(r["entity_id"] == s1["subject_entity_id"] for r in entity_refs):
+        entity_refs.insert(0, {"entity_id": s1["subject_entity_id"], "role": "subject"})
+    if entity_refs and not any(r["role"] == "subject" for r in entity_refs):
+        entity_refs[0]["role"] = "subject"
+    if not entity_refs:
+        raise PermanentError("S7: article entities are unknown (S1 output missing)")
+
+    previous = DR.load(ctx.workspace)
+    writer = DiffWriter(ctx.workspace, base=ckg.store)
+    existing_article = None
+    for rec in writer.iter("article"):
+        existing_article = rec
+    article_id = (existing_article or {}).get("id") or s1.get("article_id") or \
+        ctx.memo("article_id", lambda: util.new_id("article"))
+    revision_id = (existing_article or {}).get("latest_revision") or         ctx.memo("revision_id", lambda: util.new_id("revision"))
+
+    claims = candidate_claims(ctx, ckg, [r["entity_id"] for r in entity_refs])
+    unreached = _unreached(ckg, ctx, article_id)
+    pages_modules, rejected = M.plan_modules(type_def, claims, ckg, len(unreached))
+    pages = ["top"] + pages_modules
+    module_claims = {mid: [c["id"] for c in M.select_claims(mid, claims, ckg)] for mid in pages_modules}
+
+    s9 = _output(ctx, "S9") or {}
+    s8 = _output(ctx, "S8") or {}
+    repairs = [r for r in (s9.get("repairs") or []) if isinstance(r, dict)]
+    advice = [a for a in (s8.get("advice") or []) if a]
+    meta = (previous or {}).get("meta") or {}
+    applied_keys = list(meta.get("repairs_applied") or [])
+    advice_pending = bool(advice) and not meta.get("advice_applied")
+    key = _repairs_key(repairs, advice if advice_pending else [])
+    returned = previous is not None and bool(repairs or advice)
+    repair_mode = returned and (bool(repairs) or advice_pending) and key not in applied_keys
+    # Same repair set already applied (e.g. crash after saving draft.json): reuse it.
+    reuse = returned and not repair_mode
+
+    digests = [claim_digest(c, ckg) for c in claims]
+    common = {
+        "article": {"title": title, "type": type_id, "type_name": M.type_name(type_def, type_id)},
+        "claims": digests,
+        "sufficiency": s5 or {},
+        "unreached": [{"reason": u.get("reason"), "why_promising": u.get("why_promising"), "link": u.get("link")}
+                      for u in unreached],
+        "research_review": {"missing": s6.get("missing") or [], "undefined_terms": s6.get("undefined_terms") or []},
+    }
+
+    if reuse:
+        body = copy.deepcopy(previous)
+        mode = "reuse"
+    elif repair_mode:
+        body = copy.deepcopy(previous)
+        allowed: set = set()
+        instructions = []
+        for item in repairs + (advice if advice_pending else []):
+            target = _target_of(item)
+            if target:
+                page, slot, index = target
+                allowed.add((page, slot, index if isinstance(index, int) else None))
+            instructions.append({"target": item.get("target") if isinstance(item, dict) else None,
+                                 "check_id": item.get("check_id") if isinstance(item, dict) else None,
+                                 "instruction": (item.get("instruction") or item.get("text") or "")
+                                 if isinstance(item, dict) else str(item)})
+        if not allowed and advice_pending:  # untargeted advice: any writer-owned slot
+            allowed = {("top", s, None) for s in DR.TOP_SLOTS if s not in DR.MACHINE_SLOTS}
+            allowed |= {(m, "blocks", None) for m in body.get("modules", {})}
+        current = {}
+        for page, slot in sorted({t[:2] for t in allowed}):
+            if page == "top":
+                current[f"{page}/{slot}"] = body["top"].get(slot, [])
+            elif page in body.get("modules", {}):
+                current[f"{page}/{slot}"] = body["modules"][page].get("blocks", [])
+        payload = dict(common, current_blocks=current, repairs=instructions)
+        result = ctx.memo(f"repair_{key}", lambda: models.call(
+            "write", "write_repair", input_text=_dump(payload), schema=DR.model_schema_blocks(),
+            job_id=ctx.job_id, stage=STAGE, variables={"title": title, "article_type": type_id}).output)
+        applied = _apply_replacements(body, result.get("replacements") or [], allowed)
+        meta = dict(meta, repairs_applied=applied_keys + [key])
+        if advice_pending:
+            meta["advice_applied"] = True
+        body["meta"] = meta
+        mode = "repair"
+    else:
+        top_payload = dict(common, slot_rules=M.slot_rules(type_def),
+                           modules=[{"id": m, "title": M.CATALOG[m]["title"]} for m in pages_modules])
+        top = ctx.memo("draft_top", lambda: _write_top(ctx, models, title, type_id, type_def, top_payload))
+        ctx.checkpoint("mid")
+        writable = [m for m in pages_modules if not M.CATALOG[m].get("machine_only")]
+
+        def one(mid):
+            payload = dict(common, module={"id": mid, "title": M.CATALOG[mid]["title"],
+                                           "desc": M.CATALOG[mid]["desc"]},
+                           module_claim_ids=module_claims.get(mid, []))
+            return mid, _write_module(ctx, models, title, mid, payload)
+
+        # ctx.memo serialises its callback, so look up finished pages first and
+        # run the missing ones in parallel outside the memo lock.
+        written: dict[str, dict] = {}
+        missing = []
+        for mid in writable:
+            cached = _memo_get(ctx, f"draft_module_{mid}")
+            if cached is None:
+                missing.append(mid)
+            else:
+                written[mid] = cached
+        if missing:
+            with ThreadPoolExecutor(max_workers=len(missing)) as pool:
+                for mid, value in pool.map(one, missing):
+                    written[mid] = ctx.memo(f"draft_module_{mid}", lambda value=value: value)
+        body = DR.empty_body(type_id)
+        body["top"] = {slot: top["top"].get(slot, []) for slot in DR.TOP_SLOTS}
+        terms = list(dict.fromkeys(list(top.get("technical_terms") or []) +
+                                   [t for t in (s6.get("undefined_terms") or []) if isinstance(t, str)]))
+        body["technical_terms"] = terms
+        body["modules"] = {mid: written[mid]["module"] for mid in sorted(written)}
+        versions = {"top": top.get("prompt_version", "")}
+        versions.update({mid: written[mid].get("prompt_version", "") for mid in sorted(written)})
+        body["meta"] = {"prompt_versions": versions, "advice_applied": False, "repairs_applied": []}
+        mode = "write"
+
+    now = util.now_iso()
+    article_base = {
+        "id": article_id, "record_type": "article", "schema_version": 1, "slug": slug,
+        "article_type": type_id, "provisional_type": M.is_provisional(type_def),
+        "dedupe_key": s1.get("dedupe_key") or inp.get("dedupe_key") or f"{type_id}:{slug}",
+        "title": title, "entities": entity_refs, "status": "updating",
+        "latest_revision": revision_id, "updated_at": (existing_article or {}).get("updated_at") or now,
+    }
+    note = ""
+    if s1.get("type_candidates") and len(s1.get("type_candidates")) > 1:
+        note = "分類時に型の候補が複数あった"
+    article = assemble(body=body, article_base=article_base, pages=pages, rejected=rejected,
+                       module_claims=module_claims, ckg=ckg, type_def=type_def, type_id=type_id,
+                       s5=s5, s2=s2, counts=_counts(ctx, s3, s5), unreached_n=len(unreached),
+                       classification_note=note)
+    _check_body(body)
+    DR.save(ctx.workspace, body)
+
+    # CKG diff: article, revision (trigger=new), draft; link unreached records.
+    def put(rec):
+        in_diff = writer.get(rec["record_type"], rec["id"]) is not None
+        if in_diff or ckg.store.get(rec["record_type"], rec["id"]) is not None:
+            return writer.update(rec)  # the manifest keeps the first op (add stays add)
+        return writer.add(rec)
+
+    put(article)
+    put({"id": revision_id, "record_type": "revision", "schema_version": 1, "article_id": article_id,
+         "version": 1, "date": article["updated_at"], "trigger": "new", "summary": "新規作成",
+         "changed_claim_ids": sorted({u["claim_id"] for u in article["claim_usage"]}),
+         "correction_outcome": None})
+    put(DR.to_record(article_id, body))
+    for u in DiffWriter(ctx.workspace).iter("unreached_source"):
+        if article_id not in (u.get("article_ids") or []):
+            writer.update(dict(u, article_ids=sorted(set(u.get("article_ids") or []) | {article_id})))
+
+    return {"mode": mode, "article_id": article_id, "revision_id": revision_id, "slug": slug,
+            "pages": pages, "rejected_modules": rejected, "draft": "draft.json",
+            "claims_used": len({u["claim_id"] for u in article["claim_usage"]}),
+            "citations": len(article["citations"])}

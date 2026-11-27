@@ -1,0 +1,531 @@
+"""Deterministic article renderer: draft + CKG -> page fragments (R-2-5, R-12-7).
+
+    render_article(article, draft, ckg_view, config, *, type_def=None) -> RenderedArticle
+
+`draft` is the draft body (or the CKG `draft` record). Every number shown is
+read from a claim payload at render time; the draft only holds references.
+No clock, no randomness, sorted iteration only.
+"""
+
+from __future__ import annotations
+
+import importlib
+from functools import lru_cache
+from pathlib import Path
+from typing import Any
+
+from jinja2 import Environment, FileSystemLoader, StrictUndefined, select_autoescape
+from markupsafe import Markup, escape
+
+from harness import util
+from harness.site.models import RenderedArticle
+
+from . import disclosure as D
+from . import draft as DR
+from . import modules as M
+
+RENDERER_VERSION = "write-render/1"
+TEMPLATE_DIR = util.ROOT / "templates" / "article"
+# Patched in tests to exercise the fallback while harness.figures is absent.
+FIGURES_MODULE = "harness.figures"
+
+
+@lru_cache(maxsize=4)
+def _env(template_dir: str) -> Environment:
+    return Environment(loader=FileSystemLoader(template_dir),
+                       autoescape=select_autoescape(("html", "xml"), default=True),
+                       undefined=StrictUndefined, keep_trailing_newline=True,
+                       newline_sequence="\n", trim_blocks=True, lstrip_blocks=True)
+
+
+@lru_cache(maxsize=4)
+def _templates_hash(template_dir: str) -> str:
+    parts = []
+    for path in sorted(Path(template_dir).glob("*.html")):
+        parts.append(path.name + "\x1f" + util.sha256_bytes(path.read_bytes()))
+    return util.sha256_text("\n".join(parts))
+
+
+def _num_attr(value: Any) -> str:
+    if isinstance(value, list):
+        return ",".join(DR.format_number(v) for v in value)
+    return DR.format_number(value) if not isinstance(value, str) else value
+
+
+class _Recorder:
+    """Read-through wrapper that remembers which records the render used (input hash)."""
+
+    def __init__(self, ckg: Any):
+        self.ckg = ckg
+        self.used: dict[tuple[str, str], Any] = {}
+
+    def get(self, record_type: str, rid: str) -> dict | None:
+        key = (record_type, rid)
+        if key not in self.used:
+            self.used[key] = self.ckg.get(record_type, rid) if rid else None
+        return self.used[key]
+
+    def iter(self, record_type: str):
+        for rec in self.ckg.iter(record_type):
+            yield rec
+
+    def track(self, rec: dict) -> dict:
+        self.used[(rec["record_type"], rec["id"])] = rec
+        return rec
+
+
+class RenderContext:
+    def __init__(self, article: dict, body: dict, ckg: Any, config: dict, type_def: dict | None):
+        self.article = article
+        self.body = body
+        self.ckg = _Recorder(ckg)
+        self.config = config
+        self.type_def = type_def or {}
+        self.env = _env(str(TEMPLATE_DIR))
+        self.cite_numbers = {c["source_version_id"]: c["n"] for c in article.get("citations", []) or []}
+        self.page_cites: set = set()
+        self.page_quotes: dict[int, str] = {}
+        self.figures_used = False
+        q = (config.get("quality") or {}).get("snippet_quote_max_chars", 200)
+        self.quote_max = int(q) if isinstance(q, int) and q > 0 else 200
+        self.disagree: list[dict] = []
+        self.problems: list[str] = []
+
+    # -- records -----------------------------------------------------------
+    def claim(self, cid: str) -> dict | None:
+        return self.ckg.get("claim", cid)
+
+    def claims(self, ids) -> list[dict]:
+        return [c for c in (self.claim(i) for i in ids) if c]
+
+    def entity_name(self, eid: str) -> str:
+        ent = self.ckg.get("entity", eid) or {}
+        return ent.get("name_ja") or ent.get("name_en") or ""
+
+    def entity_names(self, claims: list[dict]) -> dict[str, str]:
+        out = {}
+        for c in claims:
+            for e in c.get("entities", []) or []:
+                out[e["entity_id"]] = self.entity_name(e["entity_id"])
+        return dict(sorted(out.items()))
+
+    def page_claim_ids(self, page: str) -> list[str]:
+        ids = [u["claim_id"] for u in self.article.get("claim_usage", []) or [] if u.get("page") == page]
+        return list(dict.fromkeys(ids))
+
+    def template(self, name: str):
+        return self.env.get_template(name)
+
+    def render(self, name: str, **context) -> Markup:
+        return Markup(self.template(name).render(**context))
+
+    # -- citations ---------------------------------------------------------
+    def start_page(self) -> None:
+        self.page_cites = set()
+        self.page_quotes = {}
+
+    def cite(self, claim_ids) -> Markup:
+        numbers: list = []
+        for cid in claim_ids or []:
+            claim = self.claim(cid)
+            if not claim:
+                self.problems.append(f"unknown claim {cid}")
+                continue
+            for snp_id in claim.get("evidence", []) or []:
+                snp = self.ckg.get("snippet", snp_id)
+                if not snp:
+                    continue
+                sv_id = snp.get("source_version_id")
+                n = self.cite_numbers.get(sv_id)
+                if n is None:
+                    numbers.append("?")
+                    continue
+                if n not in numbers:
+                    numbers.append(n)
+                self.page_quotes.setdefault(n, snp.get("text") or "")
+        if not numbers:
+            return Markup("")
+        known = sorted(n for n in numbers if n != "?")
+        unknown = [n for n in numbers if n == "?"]
+        self.page_cites.update(known)
+        links = [Markup('<a href="#ref-{0}" data-cite="{0}">{0}</a>').format(n) for n in known]
+        links += [Markup('<span data-cite="?">?</span>') for _ in unknown]
+        return Markup('<sup class="cite">[') + Markup(", ").join(links) + Markup("]</sup>")
+
+    # -- numbers -----------------------------------------------------------
+    def number(self, cid: str, path: str) -> Markup:
+        claim = self.claim(cid)
+        if claim is None:
+            return Markup('<span class="num num--error" data-claim-id="{0}" data-field="{1}" '
+                          'data-error="unknown-claim">?</span>').format(cid, path)
+        if D.is_disagree(claim):
+            return Markup('<span class="num num--withheld" data-claim-id="{0}" data-field="{1}" '
+                          'data-withheld="disagree">（数値は二重抽出で不一致のため非表示。留保を参照）</span>'
+                          ).format(cid, path)
+        if path == "numeric.ci":
+            # Two elements so that figure/number checks see plain payload fields (MC-2, MC-11).
+            try:
+                DR.resolve_path(claim, path)
+            except DR.NumRefError:
+                return Markup('<span class="num num--error" data-claim-id="{0}" data-field="{1}" '
+                              'data-error="bad-path">?</span>').format(cid, path)
+            return self.number(cid, "numeric.ci_low") + Markup("–") + self.number(cid, "numeric.ci_high")
+        try:
+            value, shown = DR.resolve_path(claim, path)
+        except DR.NumRefError:
+            return Markup('<span class="num num--error" data-claim-id="{0}" data-field="{1}" '
+                          'data-error="bad-path">?</span>').format(cid, path)
+        return Markup('<span class="num" data-claim-id="{0}" data-field="{1}" data-value="{2}">{3}</span>'
+                      ).format(cid, path, _num_attr(value), shown)
+
+    def text(self, text: str) -> Markup:
+        pieces = DR.substitute(text or "", lambda cid, path: str(self.number(cid, path)))
+        return Markup("").join(Markup(p) if markup else escape(p) for markup, p in pieces)
+
+    # -- figures -----------------------------------------------------------
+    def figure(self, kind: str, claims: list[dict], title: str) -> Markup:
+        claims = [c for c in claims if not D.is_disagree(c)]
+        fn = None
+        try:
+            module = importlib.import_module(FIGURES_MODULE)
+            fn = getattr(module, kind, None)
+        except ImportError:
+            fn = None
+        if fn is not None and claims:
+            if kind == "effect_chart":
+                fig = fn(claims, title=title, entity_names=self.entity_names(claims))
+            elif kind == "criteria_flowchart":
+                fig = fn(claims, title=title)
+            else:
+                fig = fn(claims, title=title, source_labels=self.source_labels(claims),
+                         entity_names=self.entity_names(claims))
+            self.figures_used = True
+            return self.render("figure.html", title=title, svg=Markup(fig.svg),
+                               table=Markup(fig.table_html), fallback=False,
+                               claim_ids=",".join(c["id"] for c in claims))
+        table = M.fallback_table(kind, claims, self)
+        return self.render("figure.html", title=title, svg=Markup(""), table=table, fallback=True,
+                           claim_ids=",".join(c["id"] for c in claims))
+
+    def source_labels(self, claims: list[dict]) -> dict[str, str]:
+        out = {}
+        for c in claims:
+            for sv_id in D.evidence_source_versions(c, self.ckg):
+                sv = self.ckg.get("source_version", sv_id)
+                if sv:
+                    out[sv_id] = D.source_label(sv, self.ckg)
+        return dict(sorted(out.items()))
+
+    # -- blocks ------------------------------------------------------------
+    def claim_tags(self, claim_ids) -> Markup:
+        tags = []
+        for c in self.claims(claim_ids or []):
+            jur = c.get("jurisdiction")
+            if jur and jur != "JP":
+                label = f"海外（{D.JURISDICTION_LABELS.get(jur, jur)}）"
+                ja = (c.get("japan_applicability") or {}).get("value")
+                if ja:
+                    label += " · " + D.JAPAN_APPLICABILITY[ja]
+                if label not in tags:
+                    tags.append(label)
+        if not tags:
+            return Markup("")
+        return Markup('<span class="claim-tags">') + escape("／".join(tags)) + Markup("</span>")
+
+    def block(self, block: dict, *, slot: str = "") -> dict:
+        kind = block.get("type")
+        if kind in ("claim", "prose"):
+            html = self.text(block.get("text", ""))
+            extra = Markup("")
+            if kind == "claim":
+                html = html + self.cite(block.get("claim_ids")) + self.claim_tags(block.get("claim_ids"))
+                if slot == "key_numbers":
+                    extra = M.key_number_details(block, self)
+            return {"kind": kind, "html": html, "extra": extra,
+                    "claim_ids": " ".join(block.get("claim_ids", []) or [])}
+        if kind == "table":
+            rows = [[self.text(str(cell)) for cell in row] for row in block.get("rows", []) or []]
+            cites = self.cite(block.get("claim_ids"))
+            return {"kind": "table", "caption": block.get("caption", ""), "columns": block.get("columns", []),
+                    "rows": rows, "cites": cites, "claim_ids": " ".join(block.get("claim_ids", []) or [])}
+        if kind == "figure":
+            claims = self.claims(block.get("claim_ids", []))
+            html = self.figure(block.get("figure", ""), claims, block.get("title") or "図")
+            return {"kind": "figure", "html": html + self.cite(block.get("claim_ids")),
+                    "claim_ids": " ".join(block.get("claim_ids", []) or [])}
+        return {"kind": "prose", "html": escape(""), "extra": Markup(""), "claim_ids": ""}
+
+    def blocks(self, blocks: list, *, slot: str = "") -> list[dict]:
+        return [self.block(b, slot=slot) for b in blocks or []]
+
+    # -- references list ---------------------------------------------------
+    def references(self) -> list[dict]:
+        by_n = {c["n"]: c["source_version_id"] for c in self.article.get("citations", []) or []}
+        out = []
+        for n in sorted(self.page_cites):
+            sv_id = by_n.get(n)
+            sv = self.ckg.get("source_version", sv_id) if sv_id else None
+            if not sv:
+                continue
+            src = D.source_of(sv, self.ckg) or {}
+            quote = (self.page_quotes.get(n) or "").strip()
+            if len(quote) > self.quote_max:
+                quote = quote[: self.quote_max - 1] + "…"
+            out.append({
+                "n": n, "label": D.source_label(sv, self.ckg), "publisher": src.get("publisher") or "",
+                "link": M.source_link(src), "quote": quote,
+                "freshness": D.freshness_label(sv)[1],
+            })
+        return out
+
+
+# ---------------------------------------------------------------------------
+# Top page
+# ---------------------------------------------------------------------------
+
+def _slot_present(body: dict, article: dict, slot: str) -> bool:
+    top = body.get("top", {})
+    if slot == "glossary":
+        return bool(top.get("glossary"))
+    if slot == "cards":
+        return any(p != "top" for p in article.get("pages", []))
+    if slot in ("sources", "caveats"):
+        return True
+    return bool(top.get(slot))
+
+
+def omitted_slots(article: dict, body: dict, type_def: dict | None) -> list[str]:
+    """Optional slots without content, in fixed slot order (D-37)."""
+    rules = M.slot_rules(type_def)
+    out = []
+    for slot in DR.TOP_SLOTS:
+        if rules.get(slot) == "required":
+            continue
+        if not _slot_present(body, article, slot):
+            out.append(slot)
+    return out
+
+
+def _caveat_items(rc: RenderContext, used_top: list[dict]) -> list[dict]:
+    items = []
+    seen = set()
+    for c in used_top:
+        if D.is_disagree(c) and c["id"] not in seen:
+            seen.add(c["id"])
+            items.append({"kind": "disagree", "claim": c,
+                          "first": M.value_text(c.get("numeric") or {}),
+                          "second": M.value_text((c.get("double_extraction") or {}).get("second_value") or {}),
+                          "cites": rc.cite([c["id"]])})
+    unmet = D.harm_unmet(rc.article.get("disclosure") or {})
+    if unmet:
+        items.append({"kind": "harm", "unmet": [
+            {"id": i["id"], "label": D.HARM_ITEMS.get(i["id"], i["id"]), "note": i.get("note", "")}
+            for i in unmet]})
+    d = (rc.article.get("disclosure") or {}).get("d") or {}
+    if int(d.get("unreached") or 0) > 0:
+        items.append({"kind": "unreached", "count": int(d["unreached"]),
+                      "has_module": "unreached" in rc.article.get("pages", [])})
+    if d.get("secondary_conclusion"):
+        items.append({"kind": "secondary"})
+    return items
+
+
+def _render_top(rc: RenderContext) -> str:
+    rc.start_page()
+    body, article = rc.body, rc.article
+    top = body.get("top", {})
+    used_ids = DR.claim_ids_in(body, "top")
+    used_top = rc.claims(used_ids)
+    conclusion_ids = []
+    for b in top.get("conclusion", []) or []:
+        for cid in b.get("claim_ids", []) or []:
+            if cid not in conclusion_ids:
+                conclusion_ids.append(cid)
+    conclusion_claims = [c for c in rc.claims(conclusion_ids) if c.get("claim_type") == "conclusion"]
+    if not conclusion_claims:
+        conclusion_claims = rc.claims(conclusion_ids)
+
+    # Header: main sources, last revision, freshness (R-7-8, R-11-12).
+    main_svs = []
+    for c in conclusion_claims:
+        for sv_id in D.evidence_source_versions(c, rc.ckg):
+            sv = rc.ckg.get("source_version", sv_id)
+            if sv and sv not in main_svs:
+                main_svs.append(sv)
+    if not main_svs:
+        for cit in sorted(article.get("citations", []) or [], key=lambda x: x["n"])[:3]:
+            sv = rc.ckg.get("source_version", cit["source_version_id"])
+            if sv:
+                main_svs.append(sv)
+    header = {
+        "sources": [{"label": D.source_label(sv, rc.ckg), "freshness": D.freshness_label(sv)[1]}
+                    for sv in main_svs],
+        "updated": D.date_of(article.get("updated_at")) or D.UNKNOWN,
+        "freshness": D.worst_freshness(main_svs)[1] if main_svs else "鮮度不明",
+    }
+
+    # Conclusion box.
+    caveats = body.get("conclusion_caveats") or {}
+    certainty = [{"claim_id": c["id"], "level": (c.get("certainty") or {}).get("level", ""),
+                  "text": D.certainty_text(c)} for c in conclusion_claims]
+    japan = []
+    for c in conclusion_claims:
+        if c.get("jurisdiction") == "JP":
+            label = "日本の資料に基づく"
+        else:
+            label = D.JAPAN_APPLICABILITY[(c.get("japan_applicability") or {}).get("value", "unverified")]
+        if label not in japan:
+            japan.append(label)
+    disc = article.get("disclosure") or {}
+    conclusion = {
+        "blocks": rc.blocks(top.get("conclusion")),
+        "certainty": certainty,
+        "japan": "、".join(japan) if japan else D.JAPAN_APPLICABILITY["unverified"],
+        "caveats": [(key, label, caveats.get(key)) for key, label in
+                    (("population", "対象集団"), ("japan_status", "日本の承認状態"),
+                     ("version_year", "基づく版の年"))],
+        "secondary": bool((disc.get("d") or {}).get("secondary_conclusion")),
+    }
+
+    glossary = [{"term": g.get("term", ""), "reading": g.get("reading", ""),
+                 "definition": rc.text(g.get("definition", "")), "cites": rc.cite(g.get("claim_ids"))}
+                for g in top.get("glossary", []) or []]
+    slots = {
+        "summary": rc.blocks(top.get("summary")),
+        "key_numbers": rc.blocks(top.get("key_numbers"), slot="key_numbers"),
+        "japan_box": rc.blocks(top.get("japan_box"), slot="japan_box"),
+        "caveats": rc.blocks(top.get("caveats")),
+    }
+    caveat_items = _caveat_items(rc, used_top)
+    cards = [{"href": f"{M.module_dir(p)}/", "title": M.module_title(p, body), "desc": M.CATALOG.get(p, {}).get("desc", "")}
+             for p in article.get("pages", []) if p != "top"]
+    rules = M.slot_rules(rc.type_def)
+    present = {slot: _slot_present(body, article, slot) or rules.get(slot) == "required"
+               for slot in DR.TOP_SLOTS}
+    omitted = omitted_slots(article, body, rc.type_def)
+    refs = rc.references()
+    panel = disclosure_view(article, omitted)
+    return str(rc.render(
+        "top.html", title=article.get("title", ""), header=header, conclusion=conclusion,
+        glossary=glossary, slots=slots, caveat_items=caveat_items, cards=cards,
+        present=present, slot_titles=DR.SLOT_TITLES, refs=refs, panel=panel))
+
+
+def disclosure_view(article: dict, omitted: list[str]) -> dict:
+    """Display data of the disclosure panel (fixed format, R-7-12)."""
+    disc = article.get("disclosure") or {}
+    a, b, c, d, e = (disc.get(k) for k in D.DISCLOSURE_KEYS)
+    view: dict = {"present": {k: isinstance(disc.get(k), dict) for k in D.DISCLOSURE_KEYS}}
+    if isinstance(a, dict):
+        name = a.get("type_name") or a.get("type_id") or D.UNKNOWN
+        view["a"] = f"{name}（{a.get('type_id', '')}）" + ("・仮の型で処理" if a.get("provisional") else "")
+        view["a_note"] = a.get("note") or ""
+    if isinstance(b, dict):
+        slots = list(b.get("omitted_slots") or [])
+        known = {s.get("slot") for s in slots if isinstance(s, dict)}
+        for slot in omitted:
+            if slot not in known:
+                slots.append({"slot": slot, "reason": "任意のスロットで該当する内容がない"})
+        order = {s: i for i, s in enumerate(DR.TOP_SLOTS)}
+        slots.sort(key=lambda s: order.get(s.get("slot"), 99))
+        view["b_modules"] = [{"label": M.MODULE_NAMES.get(r.get("module"), r.get("module")),
+                              "reason": r.get("reason", "")} for r in b.get("rejected_modules") or []]
+        view["b_slots"] = [{"label": DR.SLOT_TITLES.get(s.get("slot"), s.get("slot")),
+                            "reason": s.get("reason", "")} for s in slots]
+    if isinstance(c, dict):
+        if not c.get("searched"):
+            text = "探索していない"
+        elif c.get("found") is True:
+            text = "探索した（反対の知見あり）"
+        elif c.get("found") is False:
+            text = "探索した（反対の知見は見つからなかった）"
+        else:
+            text = "探索した"
+        view["c"] = text + (f"。{c['note']}" if c.get("note") else "")
+    if isinstance(d, dict):
+        view["d"] = {"searches": d.get("searches", 0), "fetches": d.get("fetches", 0),
+                     "unreached": d.get("unreached", 0),
+                     "secondary": "二次情報に基づく" if d.get("secondary_conclusion") else "一次情報に基づく"}
+    if isinstance(e, dict):
+        if not e.get("applicable"):
+            view["e"] = [{"label": "害の十分性", "status": D.NOT_APPLICABLE, "note": e.get("note", "")}]
+        else:
+            view["e"] = [{"label": f"{i['id']} {D.HARM_ITEMS.get(i['id'], '')}".strip(),
+                          "status": "達成" if i.get("passed") else (D.NOT_APPLICABLE if i.get("passed") is None else "未達"),
+                          "note": i.get("note", "")} for i in e.get("items", [])]
+    return view
+
+
+# ---------------------------------------------------------------------------
+# Module pages
+# ---------------------------------------------------------------------------
+
+def _render_module(rc: RenderContext, mid: str) -> str:
+    rc.start_page()
+    body = rc.body
+    mod = body.get("modules", {}).get(mid) or {}
+    blocks = rc.blocks(mod.get("blocks"))
+    machine = M.render_machine(mid, rc)
+    refs = rc.references()
+    siblings = [{"href": f"../{M.module_dir(p)}/", "title": M.module_title(p, body)}
+                for p in rc.article.get("pages", []) if p not in ("top", mid)]
+    return str(rc.render("module.html", article_title=rc.article.get("title", ""),
+                         title=M.module_title(mid, body), module_id=mid, blocks=blocks,
+                         machine=machine, refs=refs, siblings=siblings))
+
+
+# ---------------------------------------------------------------------------
+# Entry point
+# ---------------------------------------------------------------------------
+
+def _body_of(draft: dict) -> dict:
+    if isinstance(draft, dict) and draft.get("record_type") == "draft":
+        return draft["body"]
+    return draft
+
+
+def index_entries(article: dict, ckg: Any) -> list[dict]:
+    entries: dict[tuple[str, str], None] = {}
+    title = article.get("title")
+    if title:
+        entries[(title, "title")] = None
+    for ref in article.get("entities", []) or []:
+        if ref.get("role") not in ("subject", "primary"):
+            continue
+        ent = ckg.get("entity", ref["entity_id"]) or {}
+        for name in (ent.get("name_ja"), ent.get("name_en")):
+            if name:
+                entries.setdefault((name, "entity"), None)
+        for alias in ent.get("aliases", []) or []:
+            if alias.get("text"):
+                entries.setdefault((alias["text"], "alias"), None)
+    seen: set = set()
+    out = []
+    for term, kind in entries:
+        if term in seen:
+            continue
+        seen.add(term)
+        out.append({"term": term, "kind": kind})
+    return out
+
+
+def render_article(article: dict, draft: dict, ckg_view: Any, config: dict, *,
+                   type_def: dict | None = None) -> RenderedArticle:
+    body = _body_of(draft)
+    rc = RenderContext(article, body, ckg_view, config, type_def)
+    pages = {"index.html": _render_top(rc)}
+    for mid in article.get("pages", []):
+        if mid == "top":
+            continue
+        pages[f"{M.module_dir(mid)}/index.html"] = _render_module(rc, mid)
+    entries = index_entries(article, rc.ckg)
+    used = {f"{rt}/{rid}": rec for (rt, rid), rec in sorted(rc.ckg.used.items())}
+    input_hash = util.sha256_json({
+        "renderer": RENDERER_VERSION, "templates": _templates_hash(str(TEMPLATE_DIR)),
+        "figures": rc.figures_used, "article": article, "draft": body, "records": used,
+        "type_def": M.slot_rules(type_def),
+    })
+    return RenderedArticle(
+        slug=article["slug"], title=article.get("title", ""), article_type=article.get("article_type", ""),
+        pages=dict(sorted(pages.items())), index_entries=entries,
+        updated=D.date_of(article.get("updated_at")) or "", input_hash=input_hash)

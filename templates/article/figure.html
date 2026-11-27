@@ -1,0 +1,12 @@
+{% if fallback %}
+<figure class="fig fig--fallback" data-figure-fallback="true" data-claim-ids="{{ claim_ids }}">
+<figcaption>{{ title }}（図は準備中のため表で示します）</figcaption>
+{{ table }}
+</figure>
+{% else %}
+<figure class="fig" data-claim-ids="{{ claim_ids }}">
+<figcaption>{{ title }}</figcaption>
+{{ svg }}
+<details><summary>同じ内容を表で見る</summary>{{ table }}</details>
+</figure>
+{% endif %}

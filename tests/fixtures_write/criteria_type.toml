@@ -1,0 +1,73 @@
+# Test-only type definition in the templates/types/*.toml shape (WP-M1-04).
+id = "criteria"
+name = "診断基準・分類基準"
+status = "official"
+has_pico = false
+includes_intervention = false
+
+[[slots]]
+id = "conclusion"
+requirement = "required"
+
+[[slots]]
+id = "glossary"
+requirement = "conditional"
+
+[[slots]]
+id = "summary"
+requirement = "required"
+
+[[slots]]
+id = "key_numbers"
+requirement = "conditional"
+
+[[slots]]
+id = "japan_box"
+requirement = "required"
+
+[[slots]]
+id = "uncertainty"
+requirement = "required"
+
+[[slots]]
+id = "detail_cards"
+requirement = "conditional"
+
+[[slots]]
+id = "sources"
+requirement = "required"
+
+[[modules]]
+id = "japan"
+use = "standard"
+
+[[modules]]
+id = "dx"
+use = "standard"
+
+[[modules]]
+id = "ddx"
+use = "standard"
+
+[[modules]]
+id = "test_char"
+use = "standard"
+
+[[modules]]
+id = "history"
+use = "standard"
+
+[[modules]]
+id = "gl_compare"
+use = "conditional"
+condition = "国内外で基準が異なる"
+
+[[modules]]
+id = "evidence_timeline"
+use = "conditional"
+condition = "改訂が 2 回以上"
+
+[[modules]]
+id = "counter"
+use = "conditional"
+condition = "基準への批判がある"

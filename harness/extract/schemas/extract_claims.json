@@ -1,0 +1,505 @@
+{
+  "description": "WP-M1-05 first extraction (role extract). OpenAI strict: all properties required, optional = nullable.",
+  "additionalProperties": false,
+  "properties": {
+    "claims": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "certainty": {
+            "additionalProperties": false,
+            "properties": {
+              "level": {
+                "enum": [
+                  "high",
+                  "moderate",
+                  "low",
+                  "very_low",
+                  "not_rated"
+                ],
+                "type": "string"
+              },
+              "note": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "origin": {
+                "enum": [
+                  "guideline",
+                  "sr",
+                  "harness"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "level",
+              "origin",
+              "note"
+            ],
+            "type": "object"
+          },
+          "claim_type": {
+            "enum": [
+              "conclusion",
+              "key_number",
+              "recommendation",
+              "definition",
+              "criteria_item",
+              "mechanism",
+              "epidemiology",
+              "harm",
+              "contraindication",
+              "regulatory_jp",
+              "dosage",
+              "insurance",
+              "uncertainty",
+              "background"
+            ],
+            "type": "string"
+          },
+          "criteria_item": {
+            "additionalProperties": false,
+            "properties": {
+              "group": {
+                "type": "string"
+              },
+              "logic": {
+                "type": "string"
+              },
+              "order": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "group",
+              "order",
+              "logic"
+            ],
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "decisive": {
+            "type": "boolean"
+          },
+          "entities": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "aliases": {
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "alias_type": {
+                        "enum": [
+                          "ja",
+                          "en",
+                          "abbr",
+                          "former",
+                          "brand",
+                          "generic",
+                          "reading"
+                        ],
+                        "type": "string"
+                      },
+                      "text": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "text",
+                      "alias_type"
+                    ],
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "entity_type": {
+                  "enum": [
+                    "disease",
+                    "drug",
+                    "concept",
+                    "guideline",
+                    "trial",
+                    "test",
+                    "criteria",
+                    "procedure",
+                    "organization"
+                  ],
+                  "type": "string"
+                },
+                "name_en": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "name_ja": {
+                  "type": "string"
+                },
+                "role": {
+                  "enum": [
+                    "population",
+                    "intervention",
+                    "comparator",
+                    "outcome",
+                    "subject",
+                    "mention"
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": [
+                "name_ja",
+                "name_en",
+                "entity_type",
+                "role",
+                "aliases"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "japan_applicability": {
+            "additionalProperties": false,
+            "properties": {
+              "basis_claim_indexes": {
+                "items": {
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              "note": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "value": {
+                "enum": [
+                  "as_is",
+                  "conditional",
+                  "unapproved_offlabel",
+                  "unverified"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "value",
+              "basis_claim_indexes",
+              "note"
+            ],
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "jurisdiction": {
+            "enum": [
+              "JP",
+              "INTL",
+              "US",
+              "EU",
+              "OTHER"
+            ],
+            "type": "string"
+          },
+          "misread": {
+            "additionalProperties": false,
+            "properties": {
+              "analysis_set": {
+                "type": "string"
+              },
+              "endpoint_kind": {
+                "type": "string"
+              },
+              "interim": {
+                "type": "string"
+              },
+              "noninferiority_margin": {
+                "type": "string"
+              },
+              "prespecified": {
+                "type": "string"
+              },
+              "relative_or_absolute": {
+                "type": "string"
+              },
+              "subgroup": {
+                "type": "string"
+              },
+              "superiority": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "subgroup",
+              "analysis_set",
+              "superiority",
+              "noninferiority_margin",
+              "relative_or_absolute",
+              "endpoint_kind",
+              "prespecified",
+              "interim"
+            ],
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "numeric": {
+            "additionalProperties": false,
+            "properties": {
+              "analysis_set": {
+                "enum": [
+                  "ITT",
+                  "mITT",
+                  "PP",
+                  "as_treated",
+                  "safety",
+                  "other",
+                  "not_reported",
+                  "not_applicable"
+                ],
+                "type": "string"
+              },
+              "arms": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "events": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    },
+                    "label": {
+                      "type": "string"
+                    },
+                    "rate": {
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "total": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "label",
+                    "events",
+                    "total",
+                    "rate"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "ci_high": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "ci_level": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "ci_low": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "comparison": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "follow_up": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "intervention": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "measure": {
+                "type": "string"
+              },
+              "outcome": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "population": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "unit": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "value": {
+                "type": [
+                  "number",
+                  "string"
+                ]
+              }
+            },
+            "required": [
+              "measure",
+              "value",
+              "ci_low",
+              "ci_high",
+              "ci_level",
+              "unit",
+              "follow_up",
+              "arms",
+              "population",
+              "outcome",
+              "intervention",
+              "comparison",
+              "analysis_set"
+            ],
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "population": {
+            "type": "string"
+          },
+          "recommendation": {
+            "additionalProperties": false,
+            "properties": {
+              "direction": {
+                "enum": [
+                  "recommend",
+                  "conditional",
+                  "against",
+                  "not_stated"
+                ],
+                "type": "string"
+              },
+              "intervention_name": {
+                "type": "string"
+              },
+              "issuer": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "strength": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "target_name": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "target_name",
+              "intervention_name",
+              "direction",
+              "strength",
+              "issuer"
+            ],
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "secondary_report": {
+            "type": "boolean"
+          },
+          "severe": {
+            "type": "boolean"
+          },
+          "snippets": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "locator_hint": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "snippet_type": {
+                  "enum": [
+                    "body",
+                    "table_cell",
+                    "figure_ref",
+                    "abstract"
+                  ],
+                  "type": "string"
+                },
+                "text": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "text",
+                "snippet_type",
+                "locator_hint"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "text",
+          "claim_type",
+          "entities",
+          "snippets",
+          "certainty",
+          "jurisdiction",
+          "population",
+          "numeric",
+          "misread",
+          "recommendation",
+          "japan_applicability",
+          "decisive",
+          "severe",
+          "criteria_item",
+          "secondary_report"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    }
+  },
+  "required": [
+    "claims"
+  ],
+  "type": "object"
+}

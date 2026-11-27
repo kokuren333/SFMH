@@ -1,0 +1,151 @@
+# 型定義: 診断基準・分類基準（REQ §4.1・§4.2）
+# 数値の予算は config/sfmh.toml の [budgets.<budget_ref>] を参照する（ここに数値を書かない）。
+
+id = "criteria"
+name = "診断基準・分類基準"
+description = "疾患の診断基準・分類基準・重症度分類について、原典の項目・判定の流れ・日本の基準との関係を整理する。"
+status = "official"
+use_count = 0
+lane = "standard"
+research_depth = "medium"
+budget_ref = "criteria"
+has_pico = false
+includes_intervention = false
+
+[classify]
+patterns = [
+  "(診断基準|分類基準|重症度分類|臨床診断基準|指定難病.*基準|除外基準|支持的基準|レッドフラッグ)",
+  "(diagnostic criteria|classification criteria|clinical criteria|exclusion criteria|red flags)",
+]
+keywords = ["基準", "criteria", "診断の確実度", "probable", "definite"]
+negative_keywords = []
+
+[[slots]]
+id = "conclusion"
+name = "結論ボックス"
+requirement = "required"
+
+[[slots]]
+id = "glossary"
+name = "用語集"
+requirement = "conditional"
+condition = "専門語が 1 つでもあれば必須"
+
+[[slots]]
+id = "summary"
+name = "本文要約"
+requirement = "required"
+
+[[slots]]
+id = "key_numbers"
+name = "キーナンバー"
+requirement = "conditional"
+condition = "基準に数値の閾値があるか、感度・特異度が判定を左右する場合に必須（Q-09 暫定）"
+
+[[slots]]
+id = "japan_box"
+name = "日本基準ボックス"
+requirement = "required"
+condition = "診断を扱う記事のため必須"
+
+[[slots]]
+id = "uncertainty"
+name = "まだ分からないこと・留保"
+requirement = "required"
+
+[[slots]]
+id = "detail_cards"
+name = "詳細カード群"
+requirement = "conditional"
+condition = "詳細ページがあれば必須"
+
+[[slots]]
+id = "sources"
+name = "出典リンク"
+requirement = "required"
+
+[[modules]]
+id = "japan"
+use = "standard"
+
+[[modules]]
+id = "dx"
+use = "standard"
+
+[[modules]]
+id = "ddx"
+use = "standard"
+
+[[modules]]
+id = "test_char"
+use = "standard"
+
+[[modules]]
+id = "history"
+use = "standard"
+
+[[modules]]
+id = "gl_compare"
+use = "conditional"
+condition = "国内と海外で別の基準があり、項目や判定が食い違う場合"
+
+[[modules]]
+id = "evidence_timeline"
+use = "conditional"
+condition = "基準の改訂が 2 回以上あり、旧版との違いが読者に必要な場合"
+
+[[modules]]
+id = "counter"
+use = "conditional"
+condition = "基準の妥当性・感度に対する批判的な検証研究が見つかった場合"
+
+[sufficiency]
+harm_not_applicable = true
+harm_not_applicable_note = "診断基準は介入を扱わないため、害の十分性チェックは該当なし（R-6-14）"
+
+[[sufficiency.efficacy]]
+id = "C1"
+label = "基準の原典を取得した"
+
+[[sufficiency.efficacy]]
+id = "C2"
+label = "日本の診断基準・指定難病基準との関係を確認した（記載なしならその事実を uncertainty claim にする）"
+
+[[sufficiency.efficacy]]
+id = "C3"
+label = "基準の各項目を原表から取得した"
+
+[research]
+order = [1, 2, 3, 4]
+max_queries_per_step = 3
+fetch_per_query = 2
+
+[[research.steps]]
+step = 1
+label = "日本のガイドライン・診断基準"
+looking_for = "日本の学会ガイドラインでの扱い、厚生労働省の指定難病の診断基準"
+purpose = "efficacy"
+
+[[research.steps]]
+step = 2
+label = "基準の原典"
+looking_for = "基準を定めた原著論文（項目の原表を含むもの）"
+purpose = "efficacy"
+
+[[research.steps]]
+step = 3
+label = "国際ガイドライン／SR"
+looking_for = "国際的なガイドライン・妥当性検証の SR"
+purpose = "efficacy"
+
+[[research.steps]]
+step = 4
+label = "基準発行以降の検証研究"
+looking_for = "基準の感度・特異度を検証した新しい研究"
+purpose = "efficacy"
+
+# 害の探索の雛形はなし（害は該当なし）。
+
+[[research.counter_queries]]
+step = 4
+query = "{subject} validation sensitivity specificity limitations"

@@ -1,0 +1,199 @@
+# 型定義: クリニカルクエスチョン（REQ §4.1・§4.2）
+# 数値の予算は config/sfmh.toml の [budgets.<budget_ref>] を参照する（ここに数値を書かない）。
+
+id = "cq"
+name = "クリニカルクエスチョン"
+description = "「A に B は有効か」「A と B のどちらがよいか」のように、介入の効果と害を問う質問。PICO に分解してフルの調査をする。"
+status = "official"        # official（正式）／provisional（仮）
+use_count = 0              # 実利用回数（仮型の正式化に使う。R-4-4）
+lane = "standard"          # light（軽い）／standard（標準）
+research_depth = "full"
+budget_ref = "cq"          # config["budgets"]["cq"]
+has_pico = true
+includes_intervention = true
+
+# 分類の手がかり（規則）。patterns は正規表現、keywords は部分一致。
+[classify]
+patterns = [
+  "(有効|効果|効く|効き目|有用|推奨|勧め)",
+  "(どちらが|どっちが|比べ|比較|より(良|優|よ))",
+  "(予防|治療|投与|服用|使用|併用)(する|して|は|で)",
+  "(effective|efficacy|versus|\\bvs\\.?\\b|compared with|should .* (use|take|receive))",
+]
+keywords = ["有効か", "効果はある", "すべきか", "使うべき", "飲むべき", "リスクを下げる", "PICO"]
+negative_keywords = ["診断基準", "分類基準", "criteria"]
+
+# 記事トップの共通骨格（REQ §7.2）。順序と名称は固定。requirement: required／optional／conditional
+[[slots]]
+id = "conclusion"
+name = "結論ボックス"
+requirement = "required"
+
+[[slots]]
+id = "glossary"
+name = "用語集"
+requirement = "conditional"
+condition = "専門語が 1 つでもあれば必須"
+
+[[slots]]
+id = "summary"
+name = "本文要約"
+requirement = "required"
+
+[[slots]]
+id = "key_numbers"
+name = "キーナンバー"
+requirement = "required"
+condition = "数値が結論を左右する型のため必須"
+
+[[slots]]
+id = "japan_box"
+name = "日本基準ボックス"
+requirement = "required"
+condition = "介入を扱う記事のため必須"
+
+[[slots]]
+id = "uncertainty"
+name = "まだ分からないこと・留保"
+requirement = "required"
+
+[[slots]]
+id = "detail_cards"
+name = "詳細カード群"
+requirement = "conditional"
+condition = "詳細ページがあれば必須"
+
+[[slots]]
+id = "sources"
+name = "出典リンク"
+requirement = "required"
+
+# 標準モジュール（REQ §7.5）。standard=●、conditional=○（condition に採用条件）
+[[modules]]
+id = "pico"
+use = "standard"
+
+[[modules]]
+id = "trials"
+use = "standard"
+
+[[modules]]
+id = "effect"
+use = "standard"
+
+[[modules]]
+id = "certainty"
+use = "standard"
+
+[[modules]]
+id = "harm"
+use = "standard"
+
+[[modules]]
+id = "japan"
+use = "standard"
+
+[[modules]]
+id = "gl_compare"
+use = "standard"
+
+[[modules]]
+id = "counter"
+use = "standard"
+
+[[modules]]
+id = "evidence_timeline"
+use = "conditional"
+condition = "主要試験またはガイドライン改訂が 3 件以上あり、時系列で結論が変わった場合"
+
+[[modules]]
+id = "dose"
+use = "conditional"
+condition = "介入が薬剤で、添付文書の用法・用量を取得できた場合"
+
+[[modules]]
+id = "appraisal"
+use = "conditional"
+condition = "結論を左右するキーナンバーがあり、誤読パターンの該当や二重抽出の不一致がある場合"
+
+# 十分性チェック（REQ §6.4）
+[sufficiency]
+harm_not_applicable = false
+
+[[sufficiency.efficacy]]
+id = "E1"
+label = "PICO の各要素（対象・介入・比較・アウトカム）に、ティア A の裏づけ claim がある"
+
+[[sufficiency.efficacy]]
+id = "E2"
+label = "日本の立場を一次の日本語資料で確認した（記載なしならその事実を uncertainty claim にする）"
+
+[[sufficiency.efficacy]]
+id = "E3"
+label = "キーナンバーを一次研究（または SR の原表）から直接取得した"
+
+[[sufficiency.harm]]
+id = "H1"
+label = "添付文書の「重大な副作用」「禁忌」を確認した（薬剤が関わる場合）"
+
+[[sufficiency.harm]]
+id = "H2"
+label = "PMDA の安全性情報を確認した"
+
+[[sufficiency.harm]]
+id = "H3"
+label = "主要 SR の有害事象を確認した"
+
+# 調査の順序（REQ §6.3 R-6-8・R-6-9）。order の段階だけを、昇順で辿る。
+[research]
+order = [1, 2, 3, 4, 5]
+max_queries_per_step = 4
+fetch_per_query = 2
+
+[[research.steps]]
+step = 1
+label = "日本のガイドライン"
+looking_for = "該当疾患・領域の日本の診療ガイドライン（最新版）と、その推奨・文献検索終了時点"
+purpose = "efficacy"
+
+[[research.steps]]
+step = 2
+label = "日本のガイドラインが引用する一次研究"
+looking_for = "推奨の根拠になっている主要 RCT・SR（原著の表から数値を取る）"
+purpose = "efficacy"
+
+[[research.steps]]
+step = 3
+label = "国際ガイドライン／SR"
+looking_for = "国際・海外の主要ガイドラインと Cochrane ほかの SR/MA（有害事象の章を含む）"
+purpose = "efficacy"
+
+[[research.steps]]
+step = 4
+label = "ガイドライン発行以降の新規主要試験"
+looking_for = "日本のガイドラインの文献検索終了時点〜現在に出た主要試験"
+purpose = "efficacy"
+
+[[research.steps]]
+step = 5
+label = "PMDA／添付文書・保険適用"
+looking_for = "承認状態・用量・重大な副作用・禁忌・PMDA 安全性情報・保険適用"
+purpose = "harm"
+
+# 害の探索の雛形（計画に害のクエリが足りないときに規則で補う）。{intervention} {subject} を差し込む。
+[[research.harm_queries]]
+step = 5
+query = "{intervention} 添付文書 重大な副作用 禁忌"
+
+[[research.harm_queries]]
+step = 5
+query = "{intervention} PMDA 安全性情報"
+
+[[research.harm_queries]]
+step = 3
+query = "{intervention} systematic review adverse events"
+
+# 対立見解・反証の探索（開示パネル (c)）
+[[research.counter_queries]]
+step = 3
+query = "{intervention} {subject} no benefit OR negative trial"

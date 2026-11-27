@@ -1,0 +1,48 @@
+# 誤読パターンの既知リスト（REQ §9.3、R-9-3）。固定。項目の追加は LEDGER に記録する。削除はしない。
+# S4 抽出（prompts/extract_claims.v*.md）と S8 査読の両方で key_number ごとに確認する。
+# fields: claim.misread の対応欄（各欄は値または "not_applicable"。空欄不可）。
+# prompt_text: プロンプトに固定で書く文言（試験でプロンプトとの一致を確かめる）。
+
+version = 1
+
+[[items]]
+no = 1
+id = "subgroup"
+fields = ["subgroup"]
+prompt_text = "サブグループの結果を全体結果として扱っていないか"
+
+[[items]]
+no = 2
+id = "noninferiority"
+fields = ["superiority", "noninferiority_margin"]
+prompt_text = "非劣性試験のマージンと結論の向き（非劣性を優越性と読んでいないか）"
+
+[[items]]
+no = 3
+id = "analysis_set"
+fields = ["analysis_set"]
+prompt_text = "ITT と per-protocol のどちらの値か"
+
+[[items]]
+no = 4
+id = "relative_absolute"
+fields = ["relative_or_absolute"]
+prompt_text = "相対指標と絶対指標を混同していないか"
+
+[[items]]
+no = 5
+id = "surrogate"
+fields = ["endpoint_kind"]
+prompt_text = "代替エンドポイントを臨床エンドポイントとして扱っていないか"
+
+[[items]]
+no = 6
+id = "post_hoc"
+fields = ["prespecified"]
+prompt_text = "post-hoc 解析を事前規定の結果として扱っていないか"
+
+[[items]]
+no = 7
+id = "interim"
+fields = ["interim"]
+prompt_text = "中間解析を最終結果として扱っていないか"

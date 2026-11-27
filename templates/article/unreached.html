@@ -1,0 +1,9 @@
+{% if items %}
+<ul class="ref-list unreached">
+{% for i in items %}
+<li>{% if i.link %}<a href="{{ i.link }}">{{ i.title }}</a>{% else %}{{ i.title }}{% endif %}（届かなかった理由: {{ i.reason }}）{% if i.why %}<br>新しい知見がありそうと判断した根拠: {{ i.why }}{% endif %}</li>
+{% endfor %}
+</ul>
+{% else %}
+<p>未取得の一次情報はありません。</p>
+{% endif %}

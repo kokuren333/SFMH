@@ -1,0 +1,15 @@
+{% import "_macros.html" as m %}
+<section class="card conclusion-box" id="conclusion" data-slot="conclusion">
+<h2>{{ slot_titles.conclusion }}</h2>
+{{ m.blocks(conclusion.blocks) }}
+<dl class="facts">
+{% for c in conclusion.certainty %}
+<div class="fact" data-certainty-claim="{{ c.claim_id }}" data-certainty="{{ c.level }}"><dt>確実性</dt><dd>{{ c.text }}</dd></div>
+{% endfor %}
+<div class="fact" data-conclusion="japan"><dt>日本の扱い</dt><dd>{{ conclusion.japan }}</dd></div>
+{% for key, label, value in conclusion.caveats %}
+{% if value %}<div class="fact" data-caveat="{{ key }}"><dt>{{ label }}</dt><dd>{{ value }}</dd></div>{% endif %}
+{% endfor %}
+</dl>
+{% if conclusion.secondary %}<p class="conclusion-box__secondary" data-secondary="true">この結論は二次情報に基づきます（一次情報を確認できていません）。</p>{% endif %}
+</section>

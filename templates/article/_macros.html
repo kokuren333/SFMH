@@ -1,0 +1,38 @@
+{# Shared macros for article fragments. All text is autoescaped; only renderer-built Markup passes through. #}
+{% macro blocks(items) %}
+{% for b in items %}
+{% if b.kind == "claim" %}
+<p class="claim" data-block="claim" data-claim-ids="{{ b.claim_ids }}">{{ b.html }}</p>
+{{ b.extra }}
+{% elif b.kind == "prose" %}
+<p data-block="prose">{{ b.html }}</p>
+{% elif b.kind == "table" %}
+<div class="table-frame" data-block="table" data-claim-ids="{{ b.claim_ids }}">
+<table>
+{% if b.caption %}<caption>{{ b.caption }}{{ b.cites }}</caption>{% endif %}
+<thead><tr>{% for c in b.columns %}<th scope="col">{{ c }}</th>{% endfor %}</tr></thead>
+<tbody>
+{% for row in b.rows %}<tr>{% for cell in row %}<td>{{ cell }}</td>{% endfor %}</tr>
+{% endfor %}
+</tbody>
+</table>
+{% if not b.caption %}{{ b.cites }}{% endif %}
+</div>
+{% elif b.kind == "figure" %}
+<div data-block="figure" data-claim-ids="{{ b.claim_ids }}">{{ b.html }}</div>
+{% endif %}
+{% endfor %}
+{% endmacro %}
+
+{% macro references(refs, heading) %}
+{% if refs %}
+<section class="text-block refs" id="sources" data-slot="sources">
+<h2>{{ heading }}</h2>
+<ol class="sources ref-list">
+{% for r in refs %}
+<li id="ref-{{ r.n }}" data-ref="{{ r.n }}">[{{ r.n }}] {% if r.link %}<a href="{{ r.link }}">{{ r.label }}</a>{% else %}{{ r.label }}{% endif %}{% if r.publisher %}、{{ r.publisher }}{% endif %}。鮮度: {{ r.freshness }}{% if r.quote %}<br><q>{{ r.quote }}</q>{% endif %}</li>
+{% endfor %}
+</ol>
+</section>
+{% endif %}
+{% endmacro %}

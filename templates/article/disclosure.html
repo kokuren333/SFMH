@@ -1,0 +1,20 @@
+<section class="card disclosure-panel" id="disclosure" data-panel="disclosure">
+<h2>この記事の作り方（開示）</h2>
+<dl class="facts">
+{% if panel.present.a %}<div class="fact" data-disclosure="a"><dt>処理した型</dt><dd>{{ panel.a }}{% if panel.a_note %}。{{ panel.a_note }}{% endif %}</dd></div>{% endif %}
+{% if panel.present.b %}<div class="fact" data-disclosure="b"><dt>採用しなかったモジュール・省略した項目</dt><dd>
+{% if panel.b_modules or panel.b_slots %}<ul>
+{% for r in panel.b_modules %}<li>モジュール「{{ r.label }}」: {{ r.reason }}</li>
+{% endfor %}
+{% for r in panel.b_slots %}<li data-omitted-slot="{{ r.label }}">省略したスロット「{{ r.label }}」: {{ r.reason }}</li>
+{% endfor %}
+</ul>{% else %}なし{% endif %}
+</dd></div>{% endif %}
+{% if panel.present.c %}<div class="fact" data-disclosure="c"><dt>対立見解・反証の探索</dt><dd>{{ panel.c }}</dd></div>{% endif %}
+{% if panel.present.d %}<div class="fact" data-disclosure="d"><dt>調査の規模</dt><dd>検索 {{ panel.d.searches }} 回・取得 {{ panel.d.fetches }} 件。未取得の一次情報 {{ panel.d.unreached }} 件。結論は{{ panel.d.secondary }}。</dd></div>{% endif %}
+{% if panel.present.e %}<div class="fact" data-disclosure="e"><dt>害の十分性チェック</dt><dd><ul>
+{% for i in panel.e %}<li>{{ i.label }}: {{ i.status }}{% if i.note %}（{{ i.note }}）{% endif %}</li>
+{% endfor %}
+</ul></dd></div>{% endif %}
+</dl>
+</section>

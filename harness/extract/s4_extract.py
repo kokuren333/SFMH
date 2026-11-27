@@ -1,0 +1,614 @@
+"""S4: extract claims, verbatim snippets, entities and aliases into the job's CKG diff.
+
+Input (only these, never S3's output JSON details):
+- `ckg_diff/source_version/*.json` (and the `source` records they point to),
+- S1's output (`type`, `entities`, `pico`) when present,
+- source texts from `services.cache.get_text(sv_id)`.
+
+Flow
+1. Phase A (parallel per source version, threads): split text into chunks,
+   first extraction (role `extract`), snippet existence check with one
+   re-quote request, structural checks, then double extraction of decisive
+   key numbers (role `second_extract`, different family, never shown the first
+   value). Results are pure data and are memoised per source version
+   (`extract.<sv>`, `double.<sv>`), with `ctx.checkpoint("mid")` in between.
+2. Phase B (serial, main thread): locate snippets mechanically, resolve
+   entities / append aliases, apply D-10, build claim records and write them.
+
+`ctx.memo` runs its function under a lock, so model work is done outside it
+(threads) and only stored through it; `_memo_get` probes for an existing memo.
+"""
+
+from __future__ import annotations
+
+import copy
+import json
+import tomllib
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from typing import Any
+
+from harness import util
+from harness.ckg import CKGView, DiffWriter, RecordInvalid, validate_record
+from harness.ckg.diff import resolve_now
+from harness.errors import PermanentError, SchemaError
+from harness.extract import double as dbl
+from harness.extract.chunking import DEFAULT_MAX_CHARS, split_text
+from harness.extract.entities import EntityResolver
+from harness.extract.locate import locate
+
+STAGE = "S4"
+SCHEMA_DIR = Path(__file__).resolve().parent / "schemas"
+CHECKLIST_PATH = util.ROOT / "prompts" / "misread_checklist.toml"
+MISREAD_KEYS = ("subgroup", "analysis_set", "superiority", "noninferiority_margin",
+                "relative_or_absolute", "endpoint_kind", "prespecified", "interim")
+EVIDENCE_REQUIRED = {"conclusion", "key_number", "harm", "contraindication", "regulatory_jp", "dosage",
+                     "insurance", "recommendation", "criteria_item"}
+JAPAN_TAGGED = {"recommendation", "dosage", "key_number"}
+JAPAN_BASIS = {"regulatory_jp", "dosage", "insurance"}
+SECONDARY_SOURCE_TYPES = {"review", "society_commentary", "textbook"}
+_ATTRIBUTION = ("によれば", "によると", "の記載", "と報告", "とされ", "と記載", "で報告", "は報告")
+
+
+class ExtractConfigError(PermanentError):
+    """S4 cannot run with this configuration (e.g. same family for both extractions)."""
+
+
+def load_schema(name: str) -> dict:
+    return util.read_json(SCHEMA_DIR / f"{name}.json")
+
+
+def load_checklist(path: Path | str = CHECKLIST_PATH) -> list[dict]:
+    """The fixed misread checklist (R-9-3). Its fields must cover claim.misread exactly."""
+    with Path(path).open("rb") as fh:
+        items = tomllib.load(fh)["items"]
+    fields = [f for it in items for f in it["fields"]]
+    if len(items) < 7 or sorted(fields) != sorted(MISREAD_KEYS):
+        raise ExtractConfigError("misread_checklist.toml does not cover claim.misread")
+    return items
+
+
+def check_families(config: dict) -> None:
+    models = config["models"]
+    fam = {}
+    for role in ("extract", "second_extract"):
+        alias = models["roles"][role]
+        fam[role] = models["families"][alias]["family"].strip().casefold()
+    if fam["extract"] == fam["second_extract"]:
+        raise ExtractConfigError("extract and second_extract must use different model families (R-9-5)")
+
+
+# ---------------------------------------------------------------------------
+# memo helpers
+# ---------------------------------------------------------------------------
+
+class _Missing(Exception):
+    pass
+
+
+def _raise_missing():
+    raise _Missing()
+
+
+def _memo_get(ctx, key: str) -> tuple[bool, Any]:
+    try:
+        return True, ctx.memo(key, _raise_missing)
+    except _Missing:
+        return False, None
+
+
+def _bump(counter: dict, key: str, n: int = 1) -> None:
+    counter[key] = counter.get(key, 0) + n
+
+
+# ---------------------------------------------------------------------------
+# Phase A: model work (pure data)
+# ---------------------------------------------------------------------------
+
+class Extractor:
+    def __init__(self, models: Any, *, job_id: str | None, max_chars: int, now: Any = None):
+        self.models = models
+        self.job_id = job_id
+        self.max_chars = max_chars
+        self.now = now
+        self.schema = load_schema("extract_claims")
+        self.second_schema = load_schema("extract_second")
+        self.requote_schema = load_schema("extract_requote")
+
+    def chunks(self, text: str):
+        return split_text(text, max_chars=self.max_chars)
+
+    # -- first extraction ------------------------------------------------------
+    def extract_source(self, sv: dict, source: dict, text: str, s1: dict) -> dict:
+        out = {"sv_id": sv["id"], "source_id": source["id"], "status": "ok", "claims": [],
+               "discarded": {}, "discards": [], "chunk_errors": [], "chunks": 0}
+        chunks = self.chunks(text)
+        out["chunks"] = len(chunks)
+        meta = json.dumps({
+            "題名": source.get("title"), "発行主体": source.get("publisher"),
+            "種類": source.get("source_type"), "ティア": source.get("tier"),
+            "法域": source.get("jurisdiction"), "言語": source.get("language"),
+            "版": sv.get("version_label"), "発行日": sv.get("published_date"),
+        }, ensure_ascii=False, indent=2)
+        subject = json.dumps(_subject_view(s1), ensure_ascii=False, indent=2)
+        seen: dict[str, str] = {}      # dedupe key -> surviving claim id (chunk overlap)
+        for chunk in chunks:
+            try:
+                res = self.models.call("extract", "extract_claims", input_text=chunk.text,
+                                       schema=self.schema, job_id=self.job_id, stage=STAGE,
+                                       variables={"source_meta": meta, "subject": subject,
+                                                  "chunk_label": chunk.label})
+            except SchemaError as exc:
+                out["chunk_errors"].append({"chunk": chunk.index, "error": str(exc)[:200]})
+                continue
+            out.setdefault("model", {"model_id": res.model_id, "family": res.family,
+                                     "prompt_version": res.prompt_version})
+            raw_claims = list(res.output.get("claims") or [])
+            verified = self._verify_snippets(raw_claims, chunk, text)
+            at = resolve_now(self.now)
+            local_ids: dict[int, str] = {}
+            kept = []
+            for i, claim in enumerate(raw_claims):
+                snippets, had_snippets = verified[i]
+                reason = None
+                if had_snippets and not snippets:
+                    reason = "snippet_not_found"
+                elif not snippets and claim.get("claim_type") in EVIDENCE_REQUIRED:
+                    reason = "no_evidence"
+                else:
+                    reason = _payload_problem(claim)
+                if reason:
+                    _bump(out["discarded"], reason)
+                    out["discards"].append({"reason": reason, "text": (claim.get("text") or "")[:120],
+                                            "chunk": chunk.index})
+                    continue
+                key = util.sha256_json([util.normalize_for_match(claim.get("text") or ""),
+                                        claim.get("claim_type"),
+                                        sorted(util.normalize_for_match(s["text"]) for s in snippets)])
+                if key in seen:
+                    local_ids[i] = seen[key]
+                    _bump(out["discarded"], "duplicate")
+                    continue
+                cid = util.new_id("claim")
+                seen[key] = cid
+                local_ids[i] = cid
+                kept.append((i, cid, claim, snippets))
+            for i, cid, claim, snippets in kept:
+                ja = claim.get("japan_applicability") or None
+                basis = []
+                if ja:
+                    basis = [local_ids[b] for b in ja.get("basis_claim_indexes") or []
+                             if isinstance(b, int) and b in local_ids and local_ids[b] != cid]
+                out["claims"].append({
+                    "id": cid, "chunk": chunk.index, "claim": claim, "snippets": snippets,
+                    "basis_ids": sorted(set(basis)),
+                    "provenance": {"model": res.model_id, "job_id": self.job_id, "stage": STAGE,
+                                   "at": at, "prompt_version": res.prompt_version or None},
+                    "family": res.family,
+                })
+        return out
+
+    def _verify_snippets(self, claims: list[dict], chunk, text: str) -> dict[int, tuple[list, bool]]:
+        """Snippet existence check (R-5-1) with exactly one re-quote request per failed snippet."""
+        result: dict[int, tuple[list, bool]] = {}
+        failed = []   # (request index, claim index, snippet index)
+        for i, claim in enumerate(claims):
+            snippets = [dict(s) for s in claim.get("snippets") or [] if (s.get("text") or "").strip()]
+            result[i] = (snippets, bool(snippets))
+            for j, s in enumerate(snippets):
+                if not util.snippet_exists(s["text"], text):
+                    failed.append((len(failed), i, j))
+        if failed:
+            requests = [{"index": k, "claim": claims[i].get("text"),
+                         "failed_quote": result[i][0][j]["text"]} for k, i, j in failed]
+            fixed: dict[int, str] = {}
+            try:
+                res = self.models.call("extract", "extract_requote", input_text=chunk.text,
+                                       schema=self.requote_schema, job_id=self.job_id, stage=STAGE,
+                                       variables={"requests": json.dumps(requests, ensure_ascii=False,
+                                                                         indent=2)})
+                for q in res.output.get("quotes") or []:
+                    if isinstance(q.get("index"), int) and q.get("text"):
+                        fixed[q["index"]] = q["text"]
+            except SchemaError:
+                pass
+            for k, i, j in failed:
+                new = fixed.get(k)
+                snippet = result[i][0][j]
+                if new and util.snippet_exists(new, text):
+                    snippet["text"] = new
+                else:
+                    snippet["text"] = None     # fabricated or unquotable: never enters the diff
+        for i, (snippets, had) in result.items():
+            result[i] = ([s for s in snippets if s["text"] and util.snippet_exists(s["text"], text)], had)
+        return result
+
+    # -- second extraction ----------------------------------------------------
+    def double_extract(self, extract: dict, text: str) -> dict:
+        out: dict[str, dict] = {}
+        targets = [c for c in extract.get("claims", [])
+                   if c["claim"].get("claim_type") == "key_number" and c["claim"].get("decisive")
+                   and c["claim"].get("numeric")]
+        if not targets:
+            return out
+        chunks = self.chunks(text)
+        for cand in targets:
+            claim = cand["claim"]
+            numeric = claim["numeric"]
+            target = dbl.target_description(numeric, extra_population=claim.get("population"))
+            chunk = chunks[cand["chunk"]] if cand["chunk"] < len(chunks) else chunks[-1]
+            try:
+                res = self.models.call("second_extract", "extract_second", input_text=chunk.text,
+                                       schema=self.second_schema, job_id=self.job_id, stage=STAGE,
+                                       variables={"target": target})
+            except SchemaError as exc:
+                out[cand["id"]] = {"status": "disagree", "adopted": None, "second_value": None,
+                                   "fields": [], "model": None,
+                                   "note": f"第2抽出が失敗（{str(exc)[:120]}）。機械照合で決着せず"}
+                continue
+            first_family = (cand.get("family") or "").casefold()
+            if first_family and first_family != "fake" and first_family == (res.family or "").casefold():
+                raise ExtractConfigError("second extraction ran on the same model family as the first")
+            evidence = [s["text"] for s in cand["snippets"]]
+            snip = res.output.get("snippet")
+            verified = bool(snip) and util.snippet_exists(snip, text)
+            if verified:
+                evidence.append(snip)
+            outcome = dbl.compare(dbl.first_values(numeric), res.output, evidence)
+            outcome["model"] = res.model_id
+            outcome["second_snippet_verified"] = verified
+            out[cand["id"]] = outcome
+        return out
+
+
+def _subject_view(s1: dict) -> dict:
+    ents = []
+    for e in s1.get("entities") or []:
+        if isinstance(e, dict):
+            ents.append({k: e.get(k) for k in ("name_ja", "name_en", "name", "entity_type", "role") if e.get(k)})
+        elif isinstance(e, str):
+            ents.append({"name": e})
+    return {"型": s1.get("type"), "実体": ents, "PICO": s1.get("pico")}
+
+
+def _blank(v: Any) -> bool:
+    return v is None or (isinstance(v, str) and not v.strip())
+
+
+def _payload_problem(claim: dict) -> str | None:
+    if _blank(claim.get("text")):
+        return "invalid"
+    ct = claim.get("claim_type")
+    if ct == "key_number":
+        num, mis = claim.get("numeric"), claim.get("misread")
+        if not num or _blank(num.get("measure")) or _blank(num.get("value")):
+            return "incomplete_payload"
+        if not mis or any(_blank(mis.get(k)) for k in MISREAD_KEYS):
+            return "misread_incomplete"
+    if ct == "recommendation":
+        rec = claim.get("recommendation")
+        if not rec or _blank(rec.get("target_name")) or _blank(rec.get("intervention_name")):
+            return "incomplete_payload"
+    if ct == "criteria_item":
+        crit = claim.get("criteria_item")
+        if not crit or _blank(crit.get("group")) or _blank(crit.get("logic")):
+            return "incomplete_payload"
+    return None
+
+
+# ---------------------------------------------------------------------------
+# Phase B: records
+# ---------------------------------------------------------------------------
+
+def _is_secondary(source: dict, claim: dict) -> bool:
+    return (source.get("tier") == "B" or source.get("source_type") in SECONDARY_SOURCE_TYPES
+            or bool(claim.get("secondary_report")))
+
+
+def _certainty(raw: dict, source: dict) -> dict:
+    level = raw.get("level") or "not_rated"
+    origin = raw.get("origin") or "harness"
+    note = raw.get("note")
+    stype = source.get("source_type")
+    allowed = (origin == "guideline" and stype == "guideline") or \
+              (origin == "sr" and stype in ("sr_ma", "guideline")) or origin == "harness"
+    if not allowed:
+        note = ((note + " ") if note else "") + f"（由来 {origin} は出典の種類 {stype} と合わないため harness 評価として記録）"
+        origin = "harness"
+    return {"level": level, "origin": origin, "note": note}
+
+
+def _numeric(raw: dict) -> dict:
+    arms = []
+    for a in raw.get("arms") or []:
+        if _blank(a.get("label")):
+            continue
+        ev, tot = a.get("events"), a.get("total")
+        arms.append({"label": a["label"].strip(),
+                     "events": ev if isinstance(ev, int) and ev >= 0 else None,
+                     "total": tot if isinstance(tot, int) and tot >= 0 else None,
+                     "rate": a.get("rate")})
+    return {"measure": raw["measure"].strip(), "value": raw["value"],
+            "ci_low": raw.get("ci_low"), "ci_high": raw.get("ci_high"), "ci_level": raw.get("ci_level"),
+            "unit": raw.get("unit"), "follow_up": raw.get("follow_up"), "arms": arms,
+            "population": raw.get("population")}
+
+
+class RecordBuilder:
+    def __init__(self, *, view: CKGView, writer: DiffWriter, resolver: EntityResolver,
+                 s1_subjects: list[dict]):
+        self.view = view
+        self.writer = writer
+        self.resolver = resolver
+        self.s1_subjects = s1_subjects
+
+    def build(self, sv: dict, source: dict, text: str, extract: dict, doubles: dict,
+              counts: dict, discards: list) -> tuple[list[dict], dict]:
+        """Write snippets/entities/claims for one source version. Returns (claims, double tally)."""
+        tally = {"agree": 0, "machine_resolved": 0, "disagree": 0}
+        built: list[tuple[dict, list[dict], dict]] = []
+        for cand in extract.get("claims", []):
+            raw = cand["claim"]
+            snippets = []
+            for s in cand["snippets"]:
+                sid = util.new_id("snippet", sv["id"], s["text"])
+                snippets.append(self.view.get("snippet", sid) or {
+                    "id": sid, "record_type": "snippet", "schema_version": 1,
+                    "source_version_id": sv["id"],
+                    "locator": locate(s["text"], text, snippet_type=s.get("snippet_type") or "body",
+                                      hint=s.get("locator_hint")),
+                    "text": s["text"], "snippet_type": s.get("snippet_type") or "body",
+                    "hash": util.sha256_text(s["text"])})
+            entities, names = [], {}
+            for ent in raw.get("entities") or []:
+                try:
+                    eid = self.resolver.resolve(ent, source_id=source["id"])
+                except ValueError:
+                    continue
+                pair = {"entity_id": eid, "role": ent.get("role") or "mention"}
+                if pair not in entities:
+                    entities.append(pair)
+                for n in (ent.get("name_ja"), ent.get("name_en"),
+                          *[a.get("text") for a in ent.get("aliases") or []]):
+                    if n:
+                        names.setdefault(util.normalize_for_search(n), eid)
+            if not entities:
+                entities = [{"entity_id": e, "role": "subject"} for e in self.s1_subjects]
+            if not entities:
+                _bump(counts, "no_entity")
+                discards.append({"reason": "no_entity", "text": raw["text"][:120]})
+                continue
+            record = self._claim(cand, raw, source, snippets, entities, names, doubles, tally)
+            if record is None:
+                _bump(counts, "incomplete_payload")
+                discards.append({"reason": "incomplete_payload", "text": raw["text"][:120]})
+                continue
+            built.append((record, snippets, cand))
+
+        kept = {r["id"]: r for r, _, _ in built}
+        written = []
+        for record, snippets, cand in built:
+            self._japan(record, cand, kept)
+            try:
+                validate_record(record, "claim")
+                for s in snippets:
+                    validate_record(s, "snippet")
+            except RecordInvalid as exc:
+                _bump(counts, "schema_invalid")
+                discards.append({"reason": "schema_invalid", "text": record["text"][:120],
+                                 "detail": str(exc)[:200]})
+                continue
+            for s in snippets:
+                if self.view.get("snippet", s["id"]) is None or self.writer.get("snippet", s["id"]):
+                    self.writer.add(s)
+            self.writer.add(record)
+            written.append(record)
+        return written, tally
+
+    def _claim(self, cand, raw, source, snippets, entities, names, doubles, tally) -> dict | None:
+        ct = raw["claim_type"]
+        text = raw["text"].strip()
+        certainty = _certainty(raw.get("certainty") or {}, source)
+        if _is_secondary(source, raw):
+            if not any(p in text for p in _ATTRIBUTION):
+                label = source.get("title") or source.get("publisher") or "二次情報"
+                text = f"『{label}』によれば、{text}"
+            certainty["note"] = ((certainty["note"] + " ") if certainty.get("note") else "") + \
+                "二次情報（" + (source.get("title") or source["id"]) + "）の記載に基づく（R-6-19）"
+        record = {
+            "id": cand["id"], "record_type": "claim", "schema_version": 1,
+            "text": text, "claim_type": ct, "entities": entities,
+            "evidence": [s["id"] for s in snippets], "certainty": certainty,
+            "jurisdiction": raw.get("jurisdiction") or source.get("jurisdiction") or "OTHER",
+            "population": (raw.get("population") or "").strip() or "該当なし",
+            "decisive": bool(raw.get("decisive")) and ct == "key_number",
+            "severe": bool(raw.get("severe")),
+            "provenance": cand["provenance"], "review_state": None, "status": "active",
+            "superseded_by": None, "relations": [],
+        }
+        mis = raw.get("misread")
+        if mis and all(not _blank(mis.get(k)) for k in MISREAD_KEYS):
+            record["misread"] = {k: mis[k].strip() for k in MISREAD_KEYS}
+        if raw.get("numeric") and not _blank(raw["numeric"].get("measure")) \
+                and not _blank(raw["numeric"].get("value")):
+            record["numeric"] = _numeric(raw["numeric"])
+        if ct == "key_number":
+            if "numeric" not in record or "misread" not in record:
+                return None
+            if record["decisive"]:
+                d = doubles.get(cand["id"]) or {
+                    "status": "disagree", "adopted": None, "second_value": None, "model": None,
+                    "note": "第2抽出の結果がない。機械照合で決着せず"}
+                if d.get("adopted") == "second" and d.get("second_value"):
+                    for f in dbl.NUMERIC_FIELDS:
+                        record["numeric"][f] = d["second_value"].get(f)
+                record["double_extraction"] = {"status": d["status"], "second_value": d.get("second_value"),
+                                               "model": d.get("model"), "note": d.get("note")}
+                tally[d["status"]] = tally.get(d["status"], 0) + 1
+            else:
+                record["double_extraction"] = {"status": "not_applicable", "second_value": None,
+                                               "model": None, "note": None}
+        if ct == "recommendation":
+            rec = raw["recommendation"]
+            target = names.get(util.normalize_for_search(rec["target_name"]))
+            interv = names.get(util.normalize_for_search(rec["intervention_name"]))
+            if not target or not interv:
+                return None
+            record["recommendation"] = {"target_entity_id": target, "intervention_entity_id": interv,
+                                        "direction": rec.get("direction") or "not_stated",
+                                        "strength": rec.get("strength"), "issuer": rec.get("issuer")}
+        if raw.get("criteria_item"):
+            c = raw["criteria_item"]
+            if not _blank(c.get("group")) and not _blank(c.get("logic")):
+                order = c.get("order") if isinstance(c.get("order"), int) and c["order"] >= 0 else 0
+                record["criteria_item"] = {"group": c["group"].strip(), "order": order,
+                                           "logic": c["logic"].strip()}
+        if ct == "criteria_item" and "criteria_item" not in record:
+            return None
+        return record
+
+    def _japan(self, record: dict, cand: dict, kept: dict) -> None:
+        """R-6-20〜22: tag foreign-origin usage claims; never guess (default unverified)."""
+        if record["jurisdiction"] == "JP":
+            return
+        raw = (cand["claim"].get("japan_applicability") or {})
+        if record["claim_type"] not in JAPAN_TAGGED and not raw:
+            return
+        value = raw.get("value") or "unverified"
+        basis = [b for b in cand.get("basis_ids", [])
+                 if b in kept and kept[b]["claim_type"] in JAPAN_BASIS]
+        if value == "unverified" or not basis:
+            record["japan_applicability"] = {"value": "unverified", "basis_claim_ids": []}
+        else:
+            record["japan_applicability"] = {"value": value, "basis_claim_ids": basis}
+
+
+# ---------------------------------------------------------------------------
+# stage entry point
+# ---------------------------------------------------------------------------
+
+def _s1_output(ctx) -> dict:
+    try:
+        return ctx.outputs("S1") or {}
+    except (KeyError, FileNotFoundError):
+        return {}
+
+
+def list_source_versions(workspace: Path) -> list[dict]:
+    d = Path(workspace) / "ckg_diff" / "source_version"
+    out = []
+    if d.is_dir():
+        for path in sorted(d.glob("sv_*.json")):
+            rec = util.read_json(path)
+            if rec.get("record_type") == "source_version":
+                out.append(rec)
+    return out
+
+
+def run(ctx, *, now: Any = None, max_chars: int | None = None) -> dict:
+    services = ctx.services
+    config = services.config
+    check_families(config)
+    load_checklist()
+    if services.models is None or services.cache is None or services.ckg is None:
+        raise PermanentError("S4 needs services.models, services.cache and services.ckg")
+    now = now if now is not None else services.extra.get("now")
+    max_chars = max_chars or services.extra.get("extract_max_chars") or DEFAULT_MAX_CHARS
+    job_id = ctx.job_id if util.is_valid_id(str(ctx.job_id), "job") else None
+    workspace = Path(ctx.workspace)
+    s1 = _s1_output(ctx)
+
+    view = CKGView(services.ckg, workspace / "ckg_diff")
+    svs = list_source_versions(workspace)
+    sources = {sv["id"]: view.get("source", sv["source_id"]) for sv in svs}
+    texts: dict[str, str | None] = {}
+    report: dict[str, dict] = {}
+    pending = []
+    extracts: dict[str, dict] = {}
+    doubles: dict[str, dict] = {}
+    for sv in svs:
+        src = sources[sv["id"]]
+        status = None
+        if src is None:
+            status = "no_source"
+        elif src.get("tier") == "X":
+            status = "tier_x"     # R-6-3: never evidence
+        else:
+            texts[sv["id"]] = services.cache.get_text(sv["id"])
+            if not texts[sv["id"]]:
+                status = "no_text"
+        if status:
+            report[sv["id"]] = {"status": status, "chunks": 0, "claims": 0, "discarded": {}, "chunk_errors": 0}
+            continue
+        have_e, ex = _memo_get(ctx, f"extract.{sv['id']}")
+        have_d, db = _memo_get(ctx, f"double.{sv['id']}")
+        if have_e:
+            extracts[sv["id"]] = ex
+        if have_d:
+            doubles[sv["id"]] = db
+        if not (have_e and have_d):
+            pending.append(sv)
+
+    extractor = Extractor(services.models, job_id=job_id, max_chars=max_chars, now=now)
+
+    def work(sv: dict):
+        ex = extracts.get(sv["id"])
+        if ex is None:
+            ex = extractor.extract_source(sv, sources[sv["id"]], texts[sv["id"]], s1)
+        return ex, extractor.double_extract(ex, texts[sv["id"]])
+
+    errors = []
+    if pending:
+        workers = max(1, int(config["models"].get("max_parallel_per_job", 1)))
+        with ThreadPoolExecutor(max_workers=min(workers, len(pending))) as pool:
+            futures = [(sv, pool.submit(work, sv)) for sv in pending]
+            for sv, fut in futures:
+                try:
+                    ex, db = fut.result()
+                except BaseException as exc:   # keep finished work memoised, then re-raise
+                    errors.append(exc)
+                    continue
+                extracts[sv["id"]] = ctx.memo(f"extract.{sv['id']}", lambda ex=ex: ex)
+                ctx.checkpoint("mid")
+                doubles[sv["id"]] = ctx.memo(f"double.{sv['id']}", lambda db=db: db)
+                ctx.checkpoint("mid")
+    if errors:
+        raise errors[0]
+
+    writer = DiffWriter(workspace, base=services.ckg, now=now)
+    s1_subjects = [e.get("entity_id") for e in s1.get("entities") or []
+                   if isinstance(e, dict) and e.get("entity_id") and e.get("role", "subject") == "subject"
+                   and view.get("entity", e["entity_id"]) is not None]
+    resolver = EntityResolver(view, writer, job_id=job_id, now=now,
+                              preferred=[e for e in s1.get("entities") or [] if isinstance(e, dict)])
+    builder = RecordBuilder(view=view, writer=writer, resolver=resolver, s1_subjects=s1_subjects)
+    totals = {"agree": 0, "machine_resolved": 0, "disagree": 0}
+    discarded_total: dict[str, int] = {}
+    discards = []
+    claim_ids = []
+    for sv in svs:
+        if sv["id"] in report:
+            continue
+        ex = extracts[sv["id"]]
+        counts = dict(ex.get("discarded") or {})
+        sv_discards = [dict(d, sv_id=sv["id"]) for d in ex.get("discards") or []]
+        claims, tally = builder.build(sv, sources[sv["id"]], texts[sv["id"]], ex,
+                                      doubles.get(sv["id"]) or {}, counts, sv_discards)
+        for k, v in tally.items():
+            totals[k] = totals.get(k, 0) + v
+        for k, v in counts.items():
+            _bump(discarded_total, k, v)
+        discards += [dict(d, sv_id=sv["id"]) for d in sv_discards]
+        claim_ids += [c["id"] for c in claims]
+        report[sv["id"]] = {"status": "ok", "chunks": ex.get("chunks", 0), "claims": len(claims),
+                            "discarded": counts, "chunk_errors": len(ex.get("chunk_errors") or [])}
+
+    return {
+        "source_versions": report,
+        "claims_total": len(claim_ids),
+        "claim_ids": sorted(claim_ids),
+        "discarded_total": discarded_total,
+        "discards": discards,
+        "double_extraction": {**totals, "total": sum(totals.values())},
+        "entities": {"new": resolver.new_count, "aliases_added": resolver.aliases_added},
+    }

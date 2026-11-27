@@ -1,0 +1,77 @@
+{
+  "description": "WP-M1-05 second extraction (role second_extract). Never receives the first value.",
+  "additionalProperties": false,
+  "properties": {
+    "analysis_set": {
+      "enum": [
+        "ITT",
+        "mITT",
+        "PP",
+        "as_treated",
+        "safety",
+        "other",
+        "not_reported",
+        "not_applicable"
+      ],
+      "type": "string"
+    },
+    "ci_high": {
+      "type": [
+        "number",
+        "null"
+      ]
+    },
+    "ci_level": {
+      "type": [
+        "number",
+        "null"
+      ]
+    },
+    "ci_low": {
+      "type": [
+        "number",
+        "null"
+      ]
+    },
+    "found": {
+      "type": "boolean"
+    },
+    "measure": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "snippet": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "unit": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "value": {
+      "type": [
+        "number",
+        "string",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "found",
+    "measure",
+    "value",
+    "ci_low",
+    "ci_high",
+    "ci_level",
+    "unit",
+    "analysis_set",
+    "snippet"
+  ],
+  "type": "object"
+}

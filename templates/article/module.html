@@ -1,0 +1,12 @@
+{% import "_macros.html" as m %}
+<nav class="breadcrumbs" aria-label="パンくず"><a href="../">{{ article_title }}</a> › {{ title }}</nav>
+<h1>{{ title }}</h1>
+<div class="module-page" data-module="{{ module_id }}">
+{{ m.blocks(blocks) }}
+{{ machine }}
+</div>
+{{ m.references(refs, "この頁の出典") }}
+<section class="sibling-pages" aria-labelledby="sib-h">
+<h2 id="sib-h">この記事のほかのページ</h2>
+<nav aria-label="この記事のほかのページ"><ul class="chips"><li><a class="chip" href="../">記事トップに戻る</a></li>{% for s in siblings %}<li><a class="chip" href="{{ s.href }}">{{ s.title }}</a></li>{% endfor %}</ul></nav>
+</section>

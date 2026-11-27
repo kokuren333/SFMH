@@ -1,0 +1,62 @@
+{% import "_macros.html" as m %}
+<h1>{{ title }}</h1>
+<div class="page-lead article-meta" data-meta="header">
+<p>主要出典: {% for s in header.sources %}{{ s.label }}（{{ s.freshness }}）{% if not loop.last %}／{% endif %}{% else %}不明{% endfor %}</p>
+<p>最終改訂: {{ header.updated }}・鮮度: <span data-freshness="article">{{ header.freshness }}</span></p>
+</div>
+{% include "conclusion.html" %}
+{% if present.glossary %}
+<section class="text-block glossary" id="glossary" data-slot="glossary">
+<h2>{{ slot_titles.glossary }}</h2>
+<dl class="facts">
+{% for g in glossary %}<div class="fact" data-term="{{ g.term }}"><dt>{{ g.term }}{% if g.reading %}（{{ g.reading }}）{% endif %}</dt><dd>{{ g.definition }}{{ g.cites }}</dd></div>
+{% endfor %}
+</dl>
+</section>
+{% endif %}
+{% if present.summary %}
+<section class="text-block prose" id="summary" data-slot="summary">
+<h2>{{ slot_titles.summary }}</h2>
+{{ m.blocks(slots.summary) }}
+</section>
+{% endif %}
+{% if present.key_numbers %}
+<section class="text-block key-numbers-slot" id="key-numbers" data-slot="key_numbers">
+<h2>{{ slot_titles.key_numbers }}</h2>
+{{ m.blocks(slots.key_numbers) }}
+</section>
+{% endif %}
+{% if present.japan_box %}
+<section class="card japan-box" id="japan" data-slot="japan_box">
+<h2>{{ slot_titles.japan_box }}</h2>
+{{ m.blocks(slots.japan_box) }}
+</section>
+{% endif %}
+<section class="text-block caveats" id="caveats" data-slot="caveats">
+<h2>{{ slot_titles.caveats }}</h2>
+{{ m.blocks(slots.caveats) }}
+{% for c in caveat_items %}
+{% if c.kind == "disagree" %}
+<p class="caveat-disagree" data-caveat="disagree" data-claim-id="{{ c.claim.id }}">【二重抽出の不一致】{{ c.claim.text }}{{ c.cites }} — 第1抽出: {{ c.first }}／第2抽出: {{ c.second }}。値が一致しないため本文には数値を載せていません。</p>
+{% elif c.kind == "harm" %}
+<div class="harm-insufficient" data-caveat="harm-insufficient"><p><strong>害の情報は不足</strong>しています。未確認: {% for u in c.unmet %}{{ u.id }} {{ u.label }}{% if u.note %}（{{ u.note }}）{% endif %}{% if not loop.last %}、{% endif %}{% endfor %}</p></div>
+{% elif c.kind == "unreached" %}
+<p data-caveat="unreached">届かなかった一次情報が {{ c.count }} 件あります{% if c.has_module %}（<a href="unreached/">未取得の一次情報</a>）{% endif %}。</p>
+{% elif c.kind == "secondary" %}
+<p data-caveat="secondary">結論は二次情報に基づきます。</p>
+{% endif %}
+{% endfor %}
+{% if not slots.caveats and not caveat_items %}<p data-caveat="none">特記なし</p>{% endif %}
+</section>
+{% if present.cards %}
+<section class="essence" id="cards" data-slot="cards">
+<h2>{{ slot_titles.cards }}</h2>
+<nav aria-label="詳細ページ"><ul class="nav-cards">
+{% for c in cards %}<li><a class="nav-card" href="{{ c.href }}"><span class="nav-card__title">{{ c.title }}</span><span class="nav-card__desc">{{ c.desc }}</span></a></li>
+{% endfor %}
+</ul></nav>
+</section>
+{% endif %}
+{{ m.references(refs, slot_titles.sources) }}
+{% if not refs %}<section class="text-block refs" id="sources" data-slot="sources"><h2>{{ slot_titles.sources }}</h2><p>引用した出典はありません。</p></section>{% endif %}
+{% include "disclosure.html" %}

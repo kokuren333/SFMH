@@ -1,0 +1,126 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "sfmh/draft.schema.json",
+  "title": "SFMH structured draft body (REQ 7.3, R-7-9..R-7-11; docs/M1_CONTRACTS.md 3 draft.body)",
+  "description": "Body of the CKG `draft` record. The writer model produces `top` (and `modules`), never HTML. Numbers in text are written as references {{num:<claim_id>:<path>}} and filled in by the renderer. `conclusion_caveats`, `technical_terms` and `meta` are assembled by S7, not by the model.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["format", "article_type", "top", "modules"],
+  "properties": {
+    "format": {"const": 1},
+    "article_type": {"type": "string", "minLength": 1},
+    "top": {"$ref": "#/$defs/top"},
+    "modules": {
+      "type": "object",
+      "additionalProperties": {"$ref": "#/$defs/module"}
+    },
+    "technical_terms": {
+      "description": "Words the writer marked as technical terms (R-7-3 / MC-13).",
+      "type": "array",
+      "items": {"type": "string", "minLength": 1}
+    },
+    "conclusion_caveats": {"$ref": "#/$defs/conclusion_caveats"},
+    "meta": {
+      "type": "object",
+      "properties": {
+        "prompt_versions": {"type": "object", "additionalProperties": {"type": "string"}},
+        "advice_applied": {"type": "boolean"},
+        "repairs_applied": {"type": "array", "items": {"type": "string"}}
+      }
+    }
+  },
+  "$defs": {
+    "claim_id": {"type": "string", "pattern": "^clm_[0-9a-f]{16}$"},
+    "claim_ids": {"type": "array", "items": {"$ref": "#/$defs/claim_id"}},
+    "blocks": {"type": "array", "items": {"$ref": "#/$defs/block"}},
+    "block": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type"],
+      "properties": {
+        "type": {"enum": ["claim", "prose", "table", "figure"]},
+        "text": {"type": "string"},
+        "claim_ids": {"$ref": "#/$defs/claim_ids"},
+        "absolute_claim_ids": {
+          "description": "key_numbers only: claims giving the absolute measure for a relative one (R-7-7).",
+          "$ref": "#/$defs/claim_ids"
+        },
+        "absolute_unavailable": {
+          "description": "key_numbers only: the original source states no absolute value (rendered as 「絶対値は原典に記載なし」).",
+          "type": "boolean"
+        },
+        "terms": {"type": "array", "items": {"type": "string", "minLength": 1}},
+        "caption": {"type": "string"},
+        "columns": {"type": "array", "items": {"type": "string"}},
+        "rows": {"type": "array", "items": {"type": "array", "items": {"type": "string"}}},
+        "figure": {"enum": ["effect_chart", "criteria_flowchart", "guideline_compare"]},
+        "title": {"type": "string"}
+      },
+      "allOf": [
+        {
+          "if": {"properties": {"type": {"const": "claim"}}, "required": ["type"]},
+          "then": {"required": ["text", "claim_ids"], "properties": {"text": {"minLength": 1}, "claim_ids": {"minItems": 1}}}
+        },
+        {
+          "if": {"properties": {"type": {"const": "prose"}}, "required": ["type"]},
+          "then": {"required": ["text"], "properties": {"text": {"minLength": 1}}}
+        },
+        {
+          "if": {"properties": {"type": {"const": "table"}}, "required": ["type"]},
+          "then": {"required": ["columns", "rows"]}
+        },
+        {
+          "if": {"properties": {"type": {"const": "figure"}}, "required": ["type"]},
+          "then": {"required": ["figure", "claim_ids"], "properties": {"claim_ids": {"minItems": 1}}}
+        }
+      ]
+    },
+    "glossary_item": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["term", "definition"],
+      "properties": {
+        "term": {"type": "string", "minLength": 1},
+        "reading": {"type": "string"},
+        "definition": {"type": "string", "minLength": 1},
+        "claim_ids": {"$ref": "#/$defs/claim_ids"}
+      }
+    },
+    "top": {
+      "description": "The 8 fixed slots of the article top, REQ 7.2 (order and names fixed).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["conclusion", "glossary", "summary", "key_numbers", "japan_box", "caveats", "cards", "sources"],
+      "properties": {
+        "conclusion": {"$ref": "#/$defs/blocks"},
+        "glossary": {"type": "array", "items": {"$ref": "#/$defs/glossary_item"}},
+        "summary": {"$ref": "#/$defs/blocks"},
+        "key_numbers": {"$ref": "#/$defs/blocks"},
+        "japan_box": {"$ref": "#/$defs/blocks"},
+        "caveats": {"$ref": "#/$defs/blocks"},
+        "cards": {"description": "Assembled by the renderer from the page list; leave empty.", "$ref": "#/$defs/blocks"},
+        "sources": {"description": "Assembled by the renderer from citations; leave empty.", "$ref": "#/$defs/blocks"}
+      }
+    },
+    "module": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["title", "blocks"],
+      "properties": {
+        "title": {"type": "string", "minLength": 1},
+        "blocks": {"$ref": "#/$defs/blocks"}
+      }
+    },
+    "conclusion_caveats": {
+      "description": "Minimum caveats of the conclusion box (R-7-6). Each value is text, 「該当なし」 or 「不明」; never empty.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["population", "japan_status", "version_year"],
+      "properties": {
+        "population": {"type": "string", "minLength": 1},
+        "japan_status": {"type": "string", "minLength": 1},
+        "version_year": {"type": "string", "minLength": 1}
+      }
+    }
+  }
+}

@@ -1,0 +1,32 @@
+{
+  "description": "WP-M1-05 snippet re-quote (role extract): verbatim quote or null.",
+  "additionalProperties": false,
+  "properties": {
+    "quotes": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "index": {
+            "type": "integer"
+          },
+          "text": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "index",
+          "text"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    }
+  },
+  "required": [
+    "quotes"
+  ],
+  "type": "object"
+}

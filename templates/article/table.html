@@ -1,0 +1,10 @@
+<div class="table-frame">
+<table{% if table.cls %} class="{{ table.cls }}"{% endif %}>
+{% if table.caption %}<caption>{{ table.caption }}</caption>{% endif %}
+<thead><tr>{% for c in table.columns %}<th scope="col">{{ c }}</th>{% endfor %}</tr></thead>
+<tbody>
+{% for row in table.rows %}<tr>{% for cell in row %}<td>{{ cell }}</td>{% endfor %}</tr>
+{% endfor %}
+</tbody>
+</table>
+</div>

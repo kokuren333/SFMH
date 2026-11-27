@@ -1,0 +1,85 @@
+# Test-only type definition in the templates/types/*.toml shape (WP-M1-04).
+id = "cq"
+name = "クリニカルクエスチョン"
+status = "official"
+has_pico = true
+includes_intervention = true
+
+[[slots]]
+id = "conclusion"
+requirement = "required"
+
+[[slots]]
+id = "glossary"
+requirement = "conditional"
+
+[[slots]]
+id = "summary"
+requirement = "required"
+
+[[slots]]
+id = "key_numbers"
+requirement = "required"
+
+[[slots]]
+id = "japan_box"
+requirement = "required"
+
+[[slots]]
+id = "uncertainty"
+requirement = "required"
+
+[[slots]]
+id = "detail_cards"
+requirement = "conditional"
+
+[[slots]]
+id = "sources"
+requirement = "required"
+
+[[modules]]
+id = "pico"
+use = "standard"
+
+[[modules]]
+id = "trials"
+use = "standard"
+
+[[modules]]
+id = "effect"
+use = "standard"
+
+[[modules]]
+id = "certainty"
+use = "standard"
+
+[[modules]]
+id = "harm"
+use = "standard"
+
+[[modules]]
+id = "japan"
+use = "standard"
+
+[[modules]]
+id = "gl_compare"
+use = "standard"
+
+[[modules]]
+id = "counter"
+use = "standard"
+
+[[modules]]
+id = "evidence_timeline"
+use = "conditional"
+condition = "改訂が複数ある"
+
+[[modules]]
+id = "dose"
+use = "conditional"
+condition = "用量が論点"
+
+[[modules]]
+id = "appraisal"
+use = "conditional"
+condition = "試験の吟味が論点"
