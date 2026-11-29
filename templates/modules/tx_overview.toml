@@ -1,0 +1,16 @@
+# モジュール定義（書式は ddx.toml の先頭の注記を参照）。
+id = "tx_overview"
+title = "治療の概観"
+desc = "治療選択肢の全体像"
+needs = "治療（薬剤・手技）を介入の役割で持つ claim"
+render = "tx_overview"
+output = "表（治療ごとの行。国内と海外の資料を別の列に並べる）"
+guide = """治療の選択肢ごとの記載は、このあと機械が国内と海外の列に分けて表にします。表の前には、選択肢の全体像（どんな種類の治療があるか）を短い文で示してください。推奨の向きや強さは claim に書かれたものだけを使ってください。"""
+
+[[inputs]]
+name = "options"
+label = "治療（薬剤・手技）に紐づく claim"
+entity_types = ["drug", "procedure"]
+entity_roles = ["intervention"]
+required = true
+min = 1

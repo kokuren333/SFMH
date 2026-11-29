@@ -8,6 +8,12 @@ to the job's CKG diff.
 
 * Tier X hits are recorded as "question triggers" only and never fetched.
 * Tier "needs_review" hits are recorded for the reviewer and not fetched (R-6-5).
+  Publisher rules come from `services.extra["tier_rules"]`, then the publisher
+  kinds of `[sources.publisher_kinds]` in the configuration, then the built-in
+  core (D-90; `harness.sources.tiers`).
+* A fetch that returned a failure page with HTTP 2xx (error page, cookie or
+  JavaScript requirement; `[fetch.failure_page]`) counts as a failed fetch and
+  is never adopted; the reason is kept in `dropped` / `unreached` (D-91).
 * Every search/fetch is metered by the BudgetLedger (purpose-tagged). When the
   service meters itself (real WP-M1-03 services), S3 does not meter twice.
   Budget exhaustion is recorded as a truncation, not a stage failure.
@@ -15,6 +21,13 @@ to the job's CKG diff.
   restart after a crash does not repeat them.
 * When S5 returned to S3 with named shortfalls, only those shortfall queries
   are searched; earlier results are carried over.
+* Steps run in the type's sequence (R-6-9; e.g. drug starts at step 5).
+* Follow-up searches planned with `when = "jp_guideline_collected"` run only
+  after a Japanese guideline was adopted, with its title filled in (LEDGER §5
+  PL-1: related chapters / Q&A). Otherwise they are logged as skipped.
+* Off-topic hits the question did not ask for (S2's `scope`: keywords such as
+  insurance facility standards, per-source-type caps) are dropped before
+  fetching (LEDGER §5 PL-0 C).
 """
 
 from __future__ import annotations
@@ -26,7 +39,8 @@ from harness import util
 from harness.errors import BudgetExceeded, PermanentError
 from harness.sources.biblio import titles_match
 from harness.sources.cache import normalize_url
-from harness.sources.tiers import DOMAIN_RULES, classify_tier
+from harness.sources import failure_page
+from harness.sources.tiers import DOMAIN_RULES, classify_tier, rules_from_config
 
 from . import common
 
@@ -61,7 +75,17 @@ class Collector:
             raise PermanentError("S3 needs a searcher and a fetcher")
         self.biblio, self.cache = services.biblio, services.cache
         self.ledger = common.ledger(services)
-        self.rules = tuple(services.extra.get("tier_rules", ())) + DOMAIN_RULES
+        # THIN_FIX (D-101): a redo from S3 of a job opened under the old (smaller) limits gets
+        # the configured ones; BudgetLedger.open only ever raises limits and keeps the usage.
+        try:
+            state = self.ledger.report(ctx.job_id)
+        except (OSError, ValueError, KeyError):
+            state = None
+        if state:
+            self.ledger.open(ctx.job_id, state["type_id"], state["includes_intervention"])
+        config = getattr(services, "config", None) or {}
+        self.rules = tuple(services.extra.get("tier_rules", ())) + rules_from_config(config) + DOMAIN_RULES
+        self.failure_rules = failure_page.rules_from_config(config)
         self.view = common.ckg_view(ctx)
         self.writer = common.diff_writer(ctx)
         self.per_query = defn["research"]["fetch_per_query"]
@@ -76,10 +100,16 @@ class Collector:
         self.counter_searched = bool(carry.get("counter_searched"))
         self.seen = set(self.collected) | set(self.unreached) | set(self.triggers) | set(self.needs_review)
         self.seen |= {d["url"] for d in self.dropped if d.get("url")}
+        scope = s2.get("scope") or {}
+        self.off_topic = list(scope.get("off_topic_keywords") or [])
+        self.type_limits = dict(scope.get("source_type_limits") or {})
         self.latest_guideline_year = max(
             [c.get("published_year") or 0 for c in self.collected.values() if c["source_type"] == "guideline"]
             or [0]) or None
         self._source_index = None
+        self._pending: list[dict] = []
+        from .s2_plan import template_values
+        self.values = template_values(s1, ctx.input.get("text", ""))
 
     # -- budget -------------------------------------------------------------
     def _meter(self, kind: str, purpose: str) -> None:
@@ -96,13 +126,41 @@ class Collector:
         return {"status": "ok", "hits": [
             {"title": h.title, "url": h.url, "snippet": h.snippet, "source_hint": h.source_hint} for h in hits]}
 
+    def jp_guideline(self) -> dict | None:
+        found = [c for c in self.collected.values()
+                 if c["source_type"] == "guideline" and c.get("jurisdiction") == "JP"]
+        return sorted(found, key=lambda c: (c["step"], c["url"]))[0] if found else None
+
+    def resolve_follow(self, step: int, q: dict) -> dict | None:
+        """A follow-up query made concrete, or None when its condition does not hold (logged)."""
+        if q.get("when") != "jp_guideline_collected":
+            return q
+        guideline = self.jp_guideline()
+        if guideline is None:
+            self.steps_log.append({"step": step, "round": self.round, "query": q["query"],
+                                   "purpose": q["purpose"], "counter": False, "origin": q.get("origin"),
+                                   "status": "skipped_no_jp_guideline", "reason": q.get("reason", ""),
+                                   "hits": 0, "fetched": [], "triggers": [], "not_selected": []})
+            return None
+        title = " ".join(str(guideline["title"]).split())[:40]
+        values = dict(self.values, guideline=title)
+        return dict(q, query=common.fill(q.get("template") or q["query"], values),
+                    guideline_url=guideline["url"])
+
     def run_query(self, step: int, q: dict) -> dict:
+        q = self.resolve_follow(step, q)
+        if q is None:
+            return {}
         key = common.short_key(self.round, step, q["query"], q["purpose"])
         res = self.ctx.memo(f"search-{key}", lambda: self._search(q["query"], q["purpose"]))
         log = {"step": step, "round": self.round, "query": q["query"], "purpose": q["purpose"],
                "counter": bool(q.get("counter")), "origin": q.get("origin", "plan"),
                "status": res["status"], "hits": len(res["hits"]), "fetched": [], "triggers": [],
                "not_selected": []}
+        if q.get("reason"):
+            log["reason"] = q["reason"]
+        if q.get("item"):
+            log["item"] = q["item"]      # THIN_FIX: which shortfall the search served (S5's record)
         if res["status"] == "budget_exhausted":
             self.truncated.append({"kind": "search", "purpose": q["purpose"], "query": q["query"],
                                    "step": step, "round": self.round})
@@ -111,10 +169,12 @@ class Collector:
         if q.get("counter"):
             self.counter_searched = True
         candidates = []
+        self._pending = candidates
         for index, hit in enumerate(res["hits"]):
             cand = self._screen(step, q, hit, index, log)
             if cand is not None:
                 candidates.append(cand)
+        self._pending = []
         selected = self._select(key, q, candidates)
         chosen = {c["url"] for c in selected}
         log["not_selected"] = [c["url"] for c in candidates if c["url"] not in chosen]
@@ -166,6 +226,11 @@ class Collector:
                                   "query": q["query"], "reason": "tier_x"}
             log["triggers"].append(url)
             return None
+        off_topic = self._off_topic(record, source_type)
+        if off_topic:
+            self.dropped.append({"url": url, "reason": off_topic, "step": step, "title": record["title"]})
+            log.setdefault("off_topic", []).append(url)
+            return None
         if tier not in ("A", "B"):
             self.needs_review[url] = {"url": url, "title": record["title"], "step": step,
                                       "source_type": source_type, "reason": "tier_needs_review"}
@@ -174,6 +239,20 @@ class Collector:
             source_type = "other"
         record.update(source_type=source_type, tier=tier)
         return record
+
+    def _off_topic(self, record: dict, source_type: str) -> str | None:
+        """Reason to skip a hit outside the question's scope (S2 scope; empty when asked)."""
+        text = f"{record['title']} {record['snippet']} {record['url']}"
+        for keyword in self.off_topic:
+            if keyword.casefold() in text.casefold():
+                return f"off_topic:{keyword}"
+        limit = self.type_limits.get(source_type)
+        if limit is not None:
+            taken = sum(1 for c in self.collected.values() if c["source_type"] == source_type)
+            taken += sum(1 for c in self._pending if c.get("source_type") == source_type)
+            if taken >= limit:
+                return f"off_topic_limit:{source_type}"
+        return None
 
     def _verify_paper(self, record: dict) -> dict:
         """MC-1 brought forward: PMID/DOI must resolve and the title must match."""
@@ -215,7 +294,8 @@ class Collector:
                                         "step_label": _step_label(self.defn, ranked[0]["step"])})
             return [s["index"] for s in res.output["selected"]]
 
-        picked = self.ctx.memo(f"select-{key}", call)
+        # THIN_FIX: the cap is part of the key, so a redo with a larger cap selects again.
+        picked = self.ctx.memo(f"select-{key}-{self.per_query}", call)
         out = []
         for i in picked:
             if isinstance(i, int) and 0 <= i < len(ranked) and ranked[i] not in out:
@@ -241,11 +321,21 @@ class Collector:
             r = self.fetcher.fetch(url, job_id=self.ctx.job_id, stage=self.ctx.stage, purpose=purpose)
         except BudgetExceeded as exc:
             return {"status": "budget_exhausted", "detail": str(exc)}
+        detail = getattr(r, "detail", "") or ""
+        if r.ok:
+            # D-91: checked here too, for fetchers (or caches) that pass a failure page as ok.
+            found = failure_page.detect(r.text, self.failure_rules)
+            if found is not None:
+                return {"status": "failed", "ok": False, "http_status": r.status, "source_version_id": None,
+                        "reason": found["reason"], "detail": failure_page.detail_of(found),
+                        "content_type": r.content_type, "from_cache": bool(r.from_cache or cached),
+                        "content_hash": None, "published_date": None, "version_label": "",
+                        "retrieved_at": None, "text_year": None}
         meta = (self.cache.get_meta(r.source_version_id) if (r.ok and self.cache is not None
                                                              and r.source_version_id) else None) or {}
         content_hash = meta.get("content_hash") or (util.sha256_text(r.text) if r.ok else None)
         return {"status": "ok" if r.ok else "failed", "ok": r.ok, "http_status": r.status,
-                "source_version_id": r.source_version_id, "reason": r.reason,
+                "source_version_id": r.source_version_id, "reason": r.reason, "detail": detail,
                 "content_type": r.content_type, "from_cache": bool(r.from_cache or cached),
                 "content_hash": content_hash, "published_date": meta.get("published_date") or None,
                 "version_label": meta.get("version_label") or "",
@@ -305,8 +395,10 @@ class Collector:
             reason = fetched["reason"] or "error"
             why = self._promising(step, q, cand, year) if reason in common.UNREACHED_REASONS else None
             if why is None:
-                self.dropped.append({"url": url, "reason": f"fetch_{reason}", "step": step,
-                                     "title": cand["title"]})
+                drop = {"url": url, "reason": f"fetch_{reason}", "step": step, "title": cand["title"]}
+                if fetched.get("detail"):
+                    drop["detail"] = fetched["detail"]
+                self.dropped.append(drop)
                 return f"failed:{reason}"
             self._write_source(self._source_record(cand, source_id, common.REACHABILITY[reason]))
             unr_id = self.ctx.memo(f"unrid-{common.short_key(url)}", lambda: util.new_id("unreached_source"))
@@ -316,6 +408,8 @@ class Collector:
             self.unreached[url] = {"url": url, "source_id": source_id, "unreached_id": unr_id,
                                    "reason": reason, "why_promising": why, "step": step,
                                    "source_type": cand["source_type"], "title": cand["title"]}
+            if fetched.get("detail"):
+                self.unreached[url]["detail"] = fetched["detail"]
             return f"unreached:{reason}"
 
         self._write_source(self._source_record(cand, source_id, "open"))
@@ -398,15 +492,19 @@ def run(ctx) -> dict:
     collector = Collector(ctx, s1, s2, defn, round_no, previous if returning else None)
 
     if shortfalls:
-        # R-6-2 / R-6-15: only the named shortfalls are searched.
-        order = defn["research"]["order"]
+        # R-6-2 / R-6-15: only the named shortfalls are searched (THIN_FIX D-101: and the steps of
+        # the type left unsearched; a step the plan did not have keeps its own number).
+        order = list(s2.get("order") or defn["research"]["order"])
+        order += [st for st in defn["research"]["order"] if st not in order
+                  and any(item.get("step") == st for item in shortfalls)]
+        order = [st for st in defn["research"]["order"] if st in order] or order
         by_step: dict[int, list[dict]] = {}
         for item in shortfalls:
             step = item.get("step") if item.get("step") in order else order[-1]
             by_step.setdefault(step, []).append({
                 "query": item["query"], "purpose": item.get("purpose", "efficacy"),
                 "counter": bool(item.get("counter")), "origin": "shortfall", "item": item.get("item", "")})
-        plan = [{"step": s, "queries": by_step[s]} for s in sorted(by_step)]
+        plan = [{"step": s, "queries": by_step[s]} for s in order if s in by_step]
     else:
         plan = s2["steps"]
 

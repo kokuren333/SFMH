@@ -24,12 +24,20 @@ def validate_config(config):
     """
     lines = []
 
+    def value_of(value):
+        # Arrays of tables (e.g. [[fetch.failure_page.rules]]) become arrays of inline tables.
+        if isinstance(value, dict):
+            return "{" + ", ".join(json.dumps(k) + " = " + value_of(v) for k, v in value.items()) + "}"
+        if isinstance(value, (list, tuple)):
+            return "[" + ", ".join(value_of(v) for v in value) + "]"
+        return json.dumps(value, ensure_ascii=False)
+
     def emit(table, path=()):
         if path:
             lines.append("[" + ".".join(json.dumps(k) for k in path) + "]")
         for key, value in table.items():
             if not isinstance(value, dict):
-                lines.append(json.dumps(key) + " = " + json.dumps(value, ensure_ascii=False))
+                lines.append(json.dumps(key) + " = " + value_of(value))
         for key, value in table.items():
             if isinstance(value, dict):
                 emit(value, path + (key,))

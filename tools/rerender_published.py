@@ -9,9 +9,17 @@ then verifies that the remote main matches the local HEAD.
 
 A pending S11 batch blocks this tool: finish or recover it first.
 
-Usage: python -I tools/rerender_published.py [--dry-run] [--slug SLUG ...]
+``--stage DIR`` builds into a staging copy instead (WS-6): the site checkout is
+copied to DIR/site (without .git), the private manifest and the snapshots are
+copied under DIR, and the build runs there. Nothing in data/site_build or the
+site checkout changes and git is not called (no commit, no push), so the next
+regular publish (S11, or this tool without ``--stage``) is unaffected; it
+re-renders from the CKG again and publishes the same pages.
+
+Usage: python -I tools/rerender_published.py [--dry-run] [--slug SLUG ...] [--stage DIR]
 """
 import argparse
+import shutil
 import sys
 import tempfile
 from dataclasses import asdict
@@ -58,6 +66,8 @@ def main(argv=None):
     parser.add_argument("--slug", action="append", default=[])
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--message", default="Re-render published articles (template/CSS update)")
+    parser.add_argument("--stage", default=None,
+                        help="build into this staging directory; no git, private state untouched")
     args = parser.parse_args(argv)
     config = load_config(Path(args.config))
     data = Path(args.data_dir).resolve()
@@ -71,6 +81,8 @@ def main(argv=None):
         if (private_dir / "publish_pending.json").exists():
             print("a pending S11 batch exists; recover it first", file=sys.stderr)
             return 2
+        if args.stage:
+            return _stage(Path(args.stage).resolve(), repo, private_dir, store, config, set(args.slug))
         git = GitOps(repo, timeout=120)
         if not git.clean():
             print("site checkout is not clean", file=sys.stderr)
@@ -110,6 +122,42 @@ def main(argv=None):
         remote = git.remote_head()
         print(f"commit={head} remote={remote} push_confirmed={remote == head}")
         return 0 if remote == head else 1
+
+
+def _stage(stage, repo, private_dir, store, config, slugs):
+    """Build the re-rendered pages into ``stage`` (copies only; see the module docstring)."""
+    if stage.is_relative_to(util.ROOT) or stage.is_relative_to(repo):
+        print("the staging directory must be outside the harness and the site checkout", file=sys.stderr)
+        return 2
+    site, registry = stage / "site", stage / "rendered"
+    if site.exists():
+        shutil.rmtree(site)
+    shutil.copytree(repo, site, ignore=shutil.ignore_patterns(".git"))
+    registry.mkdir(parents=True, exist_ok=True)
+    corpus = {}
+    for snap in sorted((private_dir / "rendered").glob("*.json")):
+        corpus[snap.stem] = RenderedArticle(**util.read_json(snap))
+    rendered = _render_all(store, config, slugs)
+    for art in rendered:
+        old = corpus[art.slug].pages if art.slug in corpus else {}
+        changed = sorted(p for p in set(old) | set(art.pages) if old.get(p) != art.pages.get(p))
+        print(f"{art.slug}: pages={len(art.pages)} changed_vs_snapshot={changed}")
+        corpus[art.slug] = art
+    for slug, art in corpus.items():
+        util.atomic_write_json(registry / f"{slug}.json", asdict(art))
+    manifest_path = stage / "manifest.json"
+    src_manifest = private_dir / "manifest.json"
+    if src_manifest.exists():
+        # The manifest names its output directory; point the copy at the staging site.
+        manifest = util.read_json(src_manifest)
+        manifest["out_dir"] = str(site)
+        util.atomic_write_json(manifest_path, manifest)
+    report = build(site, corpus.values(), config, manifest_path, full=True)
+    print(f"stage={stage} build ok={report.ok} written={report.written_count} seconds={report.seconds:.2f}")
+    if not report.ok:
+        print("; ".join(report.errors[:10]), file=sys.stderr)
+        return 1
+    return 0
 
 
 if __name__ == "__main__":

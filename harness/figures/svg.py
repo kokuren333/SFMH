@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from decimal import Decimal, InvalidOperation
 from html import escape
 import math
@@ -17,12 +17,21 @@ class Figure:
 
     ``table_html`` always includes a details alternative. For a comparison,
     ``svg`` is empty and ``table_html`` also contains the primary HTML table.
+
+    D-72: ``omitted`` lists the observations left out of the drawing (machine
+    readable: claim ID, field, value, reason); their claims stay in the table
+    in the source wording. ``drawn`` is False when nothing could be drawn: the
+    renderer then shows ``primary_table`` (the same table, not folded) instead
+    of a figure without points.
     """
 
     kind: str
     svg: str
     table_html: str
     claim_ids: list[str]
+    omitted: list[dict] = field(default_factory=list)
+    drawn: bool = True
+    primary_table: str = ""
 
 
 WIDTH = 280
@@ -52,6 +61,28 @@ def number(value: object) -> Decimal:
     if not result.is_finite():
         raise ValueError("Expected a finite numeric scalar")
     return result
+
+
+def is_number(value: object) -> bool:
+    """True when ``number`` reads the value (a finite numeric scalar)."""
+    try:
+        number(value)
+    except ValueError:
+        return False
+    return True
+
+
+def omission(claim: dict, field_path: str, reason: str) -> dict:
+    """D-72: machine-readable record of an observation left out of a drawing."""
+    node: object = claim
+    try:
+        for part in field_path.split("."):
+            node = node[int(part)] if isinstance(node, list) else node[part]
+    except (KeyError, IndexError, TypeError, ValueError):
+        node = None
+    return {"claim_id": claim.get("id"), "field": field_path,
+            "value": node if isinstance(node, (str, int, float)) and not isinstance(node, bool) else None,
+            "reason": reason}
 
 
 def number_text(value: object) -> str:

@@ -1,0 +1,1420 @@
+{
+  "set": "SFMH pixel assets — Circuit White",
+  "palette": [
+    {
+      "symbol": ".",
+      "hex": "#00000000",
+      "name": "transparent"
+    },
+    {
+      "symbol": "W",
+      "hex": "#FFFFFF",
+      "name": "white"
+    },
+    {
+      "symbol": "B",
+      "hex": "#EEF6F8",
+      "name": "board"
+    },
+    {
+      "symbol": "A",
+      "hex": "#E6F4F5",
+      "name": "aqua-surface"
+    },
+    {
+      "symbol": "s",
+      "hex": "#BFEFF9",
+      "name": "trace-soft"
+    },
+    {
+      "symbol": "p",
+      "hex": "#B9DDE6",
+      "name": "pad-shade"
+    },
+    {
+      "symbol": "t",
+      "hex": "#19C3E6",
+      "name": "trace"
+    },
+    {
+      "symbol": "d",
+      "hex": "#0A86A8",
+      "name": "trace-deep"
+    },
+    {
+      "symbol": "T",
+      "hex": "#0F6E73",
+      "name": "deep-teal"
+    },
+    {
+      "symbol": "k",
+      "hex": "#43606E",
+      "name": "ink-soft"
+    },
+    {
+      "symbol": "K",
+      "hex": "#0B2A3A",
+      "name": "ink"
+    },
+    {
+      "symbol": "R",
+      "hex": "#C62828",
+      "name": "warning-red"
+    },
+    {
+      "symbol": "r",
+      "hex": "#FDECEC",
+      "name": "warning-pale"
+    }
+  ],
+  "rules": [
+    "image-rendering: pixelated; integer scale only (R-13-5)",
+    "decoration and wayfinding only; never inside article body or data figures (R-13-4)",
+    "badges always paired with an HTML text label (R-13-7)",
+    "red (#C62828/#FDECEC) only in warning assets (R-13-10)"
+  ],
+  "assets": [
+    {
+      "name": "logo-header",
+      "file": "png/logo-header.png",
+      "group": "logo",
+      "width": 72,
+      "height": 20,
+      "use": "ヘッダーの横長ロゴ（チップ＋SFMH 文字）。alt にサイト名を入れる",
+      "display_scales": [
+        1,
+        2
+      ],
+      "method": "cybersprite",
+      "method_detail": "grid authored in src/assets.py; painted with CyberSprite op draw_rows, validated and exported (indexed PNG) by CyberSprite",
+      "cybersprite_project": "src/csprite/logo-header.csprite",
+      "validation": {
+        "ok": true,
+        "error": 0,
+        "warning": 0,
+        "info": 2
+      },
+      "bytes": 322
+    },
+    {
+      "name": "logo-mark",
+      "file": "png/logo-mark.png",
+      "group": "logo",
+      "width": 20,
+      "height": 20,
+      "use": "ロゴのチップ部分のみ（狭い画面のヘッダー、フッター）",
+      "display_scales": [
+        1,
+        2
+      ],
+      "method": "cybersprite",
+      "method_detail": "grid authored in src/assets.py; painted with CyberSprite op draw_rows, validated and exported (indexed PNG) by CyberSprite",
+      "cybersprite_project": "src/csprite/logo-mark.csprite",
+      "validation": {
+        "ok": true,
+        "error": 0,
+        "warning": 0,
+        "info": 2
+      },
+      "bytes": 194
+    },
+    {
+      "name": "logo-square-48",
+      "file": "png/logo-square-48.png",
+      "group": "logo",
+      "width": 48,
+      "height": 48,
+      "use": "正方形ロゴ（about ページ、OGP 素材の元、apple-touch 用に拡大）",
+      "display_scales": [
+        1,
+        2,
+        4
+      ],
+      "method": "cybersprite",
+      "method_detail": "grid authored in src/assets.py; painted with CyberSprite op draw_rows, validated and exported (indexed PNG) by CyberSprite",
+      "cybersprite_project": "src/csprite/logo-square-48.csprite",
+      "validation": {
+        "ok": true,
+        "error": 0,
+        "warning": 0,
+        "info": 2
+      },
+      "bytes": 297
+    },
+    {
+      "name": "favicon-16",
+      "file": "png/favicon-16.png",
+      "group": "favicon",
+      "width": 16,
+      "height": 16,
+      "use": "ファビコン 16×16（favicon.ico にも同梱）",
+      "display_scales": [
+        1
+      ],
+      "method": "cybersprite",
+      "method_detail": "grid authored in src/assets.py; painted with CyberSprite op draw_rows, validated and exported (indexed PNG) by CyberSprite",
+      "cybersprite_project": "src/csprite/favicon-16.csprite",
+      "validation": {
+        "ok": true,
+        "error": 0,
+        "warning": 0,
+        "info": 2
+      },
+      "bytes": 190
+    },
+    {
+      "name": "favicon-32",
+      "file": "png/favicon-32.png",
+      "group": "favicon",
+      "width": 32,
+      "height": 32,
+      "use": "ファビコン 32×32 / 正方形ロゴ小（favicon.ico にも同梱）",
+      "display_scales": [
+        1,
+        2
+      ],
+      "method": "cybersprite",
+      "method_detail": "grid authored in src/assets.py; painted with CyberSprite op draw_rows, validated and exported (indexed PNG) by CyberSprite",
+      "cybersprite_project": "src/csprite/favicon-32.csprite",
+      "validation": {
+        "ok": true,
+        "error": 0,
+        "warning": 0,
+        "info": 1
+      },
+      "bytes": 222
+    },
+    {
+      "name": "icon-search",
+      "file": "png/icon-search.png",
+      "group": "icon",
+      "width": 16,
+      "height": 16,
+      "use": "検索（ヘッダー検索、検索ページ見出し）",
+      "display_scales": [
+        1,
+        2
+      ],
+      "method": "cybersprite",
+      "method_detail": "grid authored in src/assets.py; painted with CyberSprite op draw_rows, validated and exported (indexed PNG) by CyberSprite",
+      "cybersprite_project": "src/csprite/icon-search.csprite",
+      "validation": {
+        "ok": true,
+        "error": 0,
+        "warning": 0,
+        "info": 1
+      },
+      "bytes": 173
+    },
+    {
+      "name": "icon-related",
+      "file": "png/icon-related.png",
+      "group": "icon",
+      "width": 16,
+      "height": 16,
+      "use": "関連記事（関連カード群の見出し）",
+      "display_scales": [
+        1,
+        2
+      ],
+      "method": "cybersprite",
+      "method_detail": "grid authored in src/assets.py; painted with CyberSprite op draw_rows, validated and exported (indexed PNG) by CyberSprite",
+      "cybersprite_project": "src/csprite/icon-related.csprite",
+      "validation": {
+        "ok": true,
+        "error": 0,
+        "warning": 0,
+        "info": 2
+      },
+      "bytes": 179
+    },
+    {
+      "name": "icon-source",
+      "file": "png/icon-source.png",
+      "group": "icon",
+      "width": 16,
+      "height": 16,
+      "use": "出典・引用（出典一覧、section-cites）",
+      "display_scales": [
+        1,
+        2
+      ],
+      "method": "cybersprite",
+      "method_detail": "grid authored in src/assets.py; painted with CyberSprite op draw_rows, validated and exported (indexed PNG) by CyberSprite",
+      "cybersprite_project": "src/csprite/icon-source.csprite",
+      "validation": {
+        "ok": true,
+        "error": 0,
+        "warning": 0,
+        "info": 2
+      },
+      "bytes": 181
+    },
+    {
+      "name": "icon-glossary",
+      "file": "png/icon-glossary.png",
+      "group": "icon",
+      "width": 16,
+      "height": 16,
+      "use": "用語集",
+      "display_scales": [
+        1,
+        2
+      ],
+      "method": "cybersprite",
+      "method_detail": "grid authored in src/assets.py; painted with CyberSprite op draw_rows, validated and exported (indexed PNG) by CyberSprite",
+      "cybersprite_project": "src/csprite/icon-glossary.csprite",
+      "validation": {
+        "ok": true,
+        "error": 0,
+        "warning": 0,
+        "info": 1
+      },
+      "bytes": 178
+    },
+    {
+      "name": "icon-version",
+      "file": "png/icon-version.png",
+      "group": "icon",
+      "width": 16,
+      "height": 16,
+      "use": "版・改訂（版の後継、改訂番号）",
+      "display_scales": [
+        1,
+        2
+      ],
+      "method": "cybersprite",
+      "method_detail": "grid authored in src/assets.py; painted with CyberSprite op draw_rows, validated and exported (indexed PNG) by CyberSprite",
+      "cybersprite_project": "src/csprite/icon-version.csprite",
+      "validation": {
+        "ok": true,
+        "error": 0,
+        "warning": 0,
+        "info": 1
+      },
+      "bytes": 187
+    },
+    {
+      "name": "icon-history",
+      "file": "png/icon-history.png",
+      "group": "icon",
+      "width": 16,
+      "height": 16,
+      "use": "版履歴・最近の改訂",
+      "display_scales": [
+        1,
+        2
+      ],
+      "method": "cybersprite",
+      "method_detail": "grid authored in src/assets.py; painted with CyberSprite op draw_rows, validated and exported (indexed PNG) by CyberSprite",
+      "cybersprite_project": "src/csprite/icon-history.csprite",
+      "validation": {
+        "ok": true,
+        "error": 0,
+        "warning": 0,
+        "info": 2
+      },
+      "bytes": 184
+    },
+    {
+      "name": "icon-back-to-top",
+      "file": "png/icon-back-to-top.png",
+      "group": "icon",
+      "width": 16,
+      "height": 16,
+      "use": "ページ先頭へ戻る",
+      "display_scales": [
+        1,
+        2
+      ],
+      "method": "cybersprite",
+      "method_detail": "grid authored in src/assets.py; painted with CyberSprite op draw_rows, validated and exported (indexed PNG) by CyberSprite",
+      "cybersprite_project": "src/csprite/icon-back-to-top.csprite",
+      "validation": {
+        "ok": true,
+        "error": 0,
+        "warning": 0,
+        "info": 1
+      },
+      "bytes": 169
+    },
+    {
+      "name": "icon-external",
+      "file": "png/icon-external.png",
+      "group": "icon",
+      "width": 16,
+      "height": 16,
+      "use": "外部リンク（出典の外部 URL）",
+      "display_scales": [
+        1,
+        2
+      ],
+      "method": "cybersprite",
+      "method_detail": "grid authored in src/assets.py; painted with CyberSprite op draw_rows, validated and exported (indexed PNG) by CyberSprite",
+      "cybersprite_project": "src/csprite/icon-external.csprite",
+      "validation": {
+        "ok": true,
+        "error": 0,
+        "warning": 0,
+        "info": 1
+      },
+      "bytes": 170
+    },
+    {
+      "name": "icon-list",
+      "file": "png/icon-list.png",
+      "group": "icon",
+      "width": 16,
+      "height": 16,
+      "use": "記事一覧・目次",
+      "display_scales": [
+        1,
+        2
+      ],
+      "method": "cybersprite",
+      "method_detail": "grid authored in src/assets.py; painted with CyberSprite op draw_rows, validated and exported (indexed PNG) by CyberSprite",
+      "cybersprite_project": "src/csprite/icon-list.csprite",
+      "validation": {
+        "ok": true,
+        "error": 0,
+        "warning": 0,
+        "info": 2
+      },
+      "bytes": 157
+    },
+    {
+      "name": "icon-home",
+      "file": "png/icon-home.png",
+      "group": "icon",
+      "width": 16,
+      "height": 16,
+      "use": "トップ（サイトホーム）",
+      "display_scales": [
+        1,
+        2
+      ],
+      "method": "cybersprite",
+      "method_detail": "grid authored in src/assets.py; painted with CyberSprite op draw_rows, validated and exported (indexed PNG) by CyberSprite",
+      "cybersprite_project": "src/csprite/icon-home.csprite",
+      "validation": {
+        "ok": true,
+        "error": 0,
+        "warning": 0,
+        "info": 1
+      },
+      "bytes": 173
+    },
+    {
+      "name": "icon-japan",
+      "file": "png/icon-japan.png",
+      "group": "icon",
+      "width": 16,
+      "height": 16,
+      "use": "日本の扱い（日本適用・管轄の見出し）",
+      "display_scales": [
+        1,
+        2
+      ],
+      "method": "cybersprite",
+      "method_detail": "grid authored in src/assets.py; painted with CyberSprite op draw_rows, validated and exported (indexed PNG) by CyberSprite",
+      "cybersprite_project": "src/csprite/icon-japan.csprite",
+      "validation": {
+        "ok": true,
+        "error": 0,
+        "warning": 0,
+        "info": 1
+      },
+      "bytes": 165
+    },
+    {
+      "name": "icon-about",
+      "file": "png/icon-about.png",
+      "group": "icon",
+      "width": 16,
+      "height": 16,
+      "use": "このサイトについて",
+      "display_scales": [
+        1,
+        2
+      ],
+      "method": "cybersprite",
+      "method_detail": "grid authored in src/assets.py; painted with CyberSprite op draw_rows, validated and exported (indexed PNG) by CyberSprite",
+      "cybersprite_project": "src/csprite/icon-about.csprite",
+      "validation": {
+        "ok": true,
+        "error": 0,
+        "warning": 0,
+        "info": 2
+      },
+      "bytes": 174
+    },
+    {
+      "name": "icon-menu",
+      "file": "png/icon-menu.png",
+      "group": "icon",
+      "width": 16,
+      "height": 16,
+      "use": "メニュー（モバイルの開閉）",
+      "display_scales": [
+        1,
+        2
+      ],
+      "method": "cybersprite",
+      "method_detail": "grid authored in src/assets.py; painted with CyberSprite op draw_rows, validated and exported (indexed PNG) by CyberSprite",
+      "cybersprite_project": "src/csprite/icon-menu.csprite",
+      "validation": {
+        "ok": true,
+        "error": 0,
+        "warning": 0,
+        "info": 1
+      },
+      "bytes": 142
+    },
+    {
+      "name": "icon-backlink",
+      "file": "png/icon-backlink.png",
+      "group": "icon",
+      "width": 16,
+      "height": 16,
+      "use": "バックリンク（この記事を参照している記事）",
+      "display_scales": [
+        1,
+        2
+      ],
+      "method": "cybersprite",
+      "method_detail": "grid authored in src/assets.py; painted with CyberSprite op draw_rows, validated and exported (indexed PNG) by CyberSprite",
+      "cybersprite_project": "src/csprite/icon-backlink.csprite",
+      "validation": {
+        "ok": true,
+        "error": 0,
+        "warning": 0,
+        "info": 1
+      },
+      "bytes": 179
+    },
+    {
+      "name": "icon-calendar",
+      "file": "png/icon-calendar.png",
+      "group": "icon",
+      "width": 16,
+      "height": 16,
+      "use": "日付（最終改訂日・取得日）",
+      "display_scales": [
+        1,
+        2
+      ],
+      "method": "cybersprite",
+      "method_detail": "grid authored in src/assets.py; painted with CyberSprite op draw_rows, validated and exported (indexed PNG) by CyberSprite",
+      "cybersprite_project": "src/csprite/icon-calendar.csprite",
+      "validation": {
+        "ok": true,
+        "error": 0,
+        "warning": 0,
+        "info": 2
+      },
+      "bytes": 172
+    },
+    {
+      "name": "icon-chevron-right",
+      "file": "png/icon-chevron-right.png",
+      "group": "icon",
+      "width": 16,
+      "height": 16,
+      "use": "カード導線の矢印（詳しく読む）",
+      "display_scales": [
+        1,
+        2
+      ],
+      "method": "cybersprite",
+      "method_detail": "grid authored in src/assets.py; painted with CyberSprite op draw_rows, validated and exported (indexed PNG) by CyberSprite",
+      "cybersprite_project": "src/csprite/icon-chevron-right.csprite",
+      "validation": {
+        "ok": true,
+        "error": 0,
+        "warning": 0,
+        "info": 1
+      },
+      "bytes": 147
+    },
+    {
+      "name": "icon-new",
+      "file": "png/icon-new.png",
+      "group": "icon",
+      "width": 16,
+      "height": 16,
+      "use": "新着・最近の改訂",
+      "display_scales": [
+        1,
+        2
+      ],
+      "method": "cybersprite",
+      "method_detail": "grid authored in src/assets.py; painted with CyberSprite op draw_rows, validated and exported (indexed PNG) by CyberSprite",
+      "cybersprite_project": "src/csprite/icon-new.csprite",
+      "validation": {
+        "ok": true,
+        "error": 0,
+        "warning": 0,
+        "info": 2
+      },
+      "bytes": 171
+    },
+    {
+      "name": "icon-hub",
+      "file": "png/icon-hub.png",
+      "group": "icon",
+      "width": 16,
+      "height": 16,
+      "use": "ハブから探す（ハブ記事）",
+      "display_scales": [
+        1,
+        2
+      ],
+      "method": "cybersprite",
+      "method_detail": "grid authored in src/assets.py; painted with CyberSprite op draw_rows, validated and exported (indexed PNG) by CyberSprite",
+      "cybersprite_project": "src/csprite/icon-hub.csprite",
+      "validation": {
+        "ok": true,
+        "error": 0,
+        "warning": 0,
+        "info": 1
+      },
+      "bytes": 187
+    },
+    {
+      "name": "icon-type",
+      "file": "png/icon-type.png",
+      "group": "icon",
+      "width": 16,
+      "height": 16,
+      "use": "型から探す",
+      "display_scales": [
+        1,
+        2
+      ],
+      "method": "cybersprite",
+      "method_detail": "grid authored in src/assets.py; painted with CyberSprite op draw_rows, validated and exported (indexed PNG) by CyberSprite",
+      "cybersprite_project": "src/csprite/icon-type.csprite",
+      "validation": {
+        "ok": true,
+        "error": 0,
+        "warning": 0,
+        "info": 2
+      },
+      "bytes": 176
+    },
+    {
+      "name": "icon-method",
+      "file": "png/icon-method.png",
+      "group": "icon",
+      "width": 16,
+      "height": 16,
+      "use": "この記事の作り方（開示パネル）",
+      "display_scales": [
+        1,
+        2
+      ],
+      "method": "cybersprite",
+      "method_detail": "grid authored in src/assets.py; painted with CyberSprite op draw_rows, validated and exported (indexed PNG) by CyberSprite",
+      "cybersprite_project": "src/csprite/icon-method.csprite",
+      "validation": {
+        "ok": true,
+        "error": 0,
+        "warning": 0,
+        "info": 1
+      },
+      "bytes": 189
+    },
+    {
+      "name": "type-cq",
+      "file": "png/type-cq.png",
+      "group": "type",
+      "width": 16,
+      "height": 16,
+      "use": "記事の型アイコン: 臨床疑問（cq）。型ラベル文字と併記",
+      "display_scales": [
+        1,
+        2
+      ],
+      "method": "cybersprite",
+      "method_detail": "grid authored in src/assets.py; painted with CyberSprite op draw_rows, validated and exported (indexed PNG) by CyberSprite",
+      "cybersprite_project": "src/csprite/type-cq.csprite",
+      "validation": {
+        "ok": true,
+        "error": 0,
+        "warning": 0,
+        "info": 2
+      },
+      "bytes": 180
+    },
+    {
+      "name": "type-paper",
+      "file": "png/type-paper.png",
+      "group": "type",
+      "width": 16,
+      "height": 16,
+      "use": "記事の型アイコン: 論文（paper）。型ラベル文字と併記",
+      "display_scales": [
+        1,
+        2
+      ],
+      "method": "cybersprite",
+      "method_detail": "grid authored in src/assets.py; painted with CyberSprite op draw_rows, validated and exported (indexed PNG) by CyberSprite",
+      "cybersprite_project": "src/csprite/type-paper.csprite",
+      "validation": {
+        "ok": true,
+        "error": 0,
+        "warning": 0,
+        "info": 2
+      },
+      "bytes": 186
+    },
+    {
+      "name": "type-term",
+      "file": "png/type-term.png",
+      "group": "type",
+      "width": 16,
+      "height": 16,
+      "use": "記事の型アイコン: 用語（term）。型ラベル文字と併記",
+      "display_scales": [
+        1,
+        2
+      ],
+      "method": "cybersprite",
+      "method_detail": "grid authored in src/assets.py; painted with CyberSprite op draw_rows, validated and exported (indexed PNG) by CyberSprite",
+      "cybersprite_project": "src/csprite/type-term.csprite",
+      "validation": {
+        "ok": true,
+        "error": 0,
+        "warning": 0,
+        "info": 2
+      },
+      "bytes": 174
+    },
+    {
+      "name": "type-daily",
+      "file": "png/type-daily.png",
+      "group": "type",
+      "width": 16,
+      "height": 16,
+      "use": "記事の型アイコン: 日常の疑問（daily）。型ラベル文字と併記",
+      "display_scales": [
+        1,
+        2
+      ],
+      "method": "cybersprite",
+      "method_detail": "grid authored in src/assets.py; painted with CyberSprite op draw_rows, validated and exported (indexed PNG) by CyberSprite",
+      "cybersprite_project": "src/csprite/type-daily.csprite",
+      "validation": {
+        "ok": true,
+        "error": 0,
+        "warning": 0,
+        "info": 2
+      },
+      "bytes": 187
+    },
+    {
+      "name": "type-criteria",
+      "file": "png/type-criteria.png",
+      "group": "type",
+      "width": 16,
+      "height": 16,
+      "use": "記事の型アイコン: 診断基準（criteria）。型ラベル文字と併記",
+      "display_scales": [
+        1,
+        2
+      ],
+      "method": "cybersprite",
+      "method_detail": "grid authored in src/assets.py; painted with CyberSprite op draw_rows, validated and exported (indexed PNG) by CyberSprite",
+      "cybersprite_project": "src/csprite/type-criteria.csprite",
+      "validation": {
+        "ok": true,
+        "error": 0,
+        "warning": 0,
+        "info": 2
+      },
+      "bytes": 171
+    },
+    {
+      "name": "type-drug",
+      "file": "png/type-drug.png",
+      "group": "type",
+      "width": 16,
+      "height": 16,
+      "use": "記事の型アイコン: 薬剤（drug）。型ラベル文字と併記",
+      "display_scales": [
+        1,
+        2
+      ],
+      "method": "cybersprite",
+      "method_detail": "grid authored in src/assets.py; painted with CyberSprite op draw_rows, validated and exported (indexed PNG) by CyberSprite",
+      "cybersprite_project": "src/csprite/type-drug.csprite",
+      "validation": {
+        "ok": true,
+        "error": 0,
+        "warning": 0,
+        "info": 2
+      },
+      "bytes": 192
+    },
+    {
+      "name": "type-test",
+      "file": "png/type-test.png",
+      "group": "type",
+      "width": 16,
+      "height": 16,
+      "use": "記事の型アイコン: 検査（test）。型ラベル文字と併記",
+      "display_scales": [
+        1,
+        2
+      ],
+      "method": "cybersprite",
+      "method_detail": "grid authored in src/assets.py; painted with CyberSprite op draw_rows, validated and exported (indexed PNG) by CyberSprite",
+      "cybersprite_project": "src/csprite/type-test.csprite",
+      "validation": {
+        "ok": true,
+        "error": 0,
+        "warning": 0,
+        "info": 2
+      },
+      "bytes": 191
+    },
+    {
+      "name": "type-disease",
+      "file": "png/type-disease.png",
+      "group": "type",
+      "width": 16,
+      "height": 16,
+      "use": "記事の型アイコン: 疾患（disease）。型ラベル文字と併記",
+      "display_scales": [
+        1,
+        2
+      ],
+      "method": "cybersprite",
+      "method_detail": "grid authored in src/assets.py; painted with CyberSprite op draw_rows, validated and exported (indexed PNG) by CyberSprite",
+      "cybersprite_project": "src/csprite/type-disease.csprite",
+      "validation": {
+        "ok": true,
+        "error": 0,
+        "warning": 0,
+        "info": 2
+      },
+      "bytes": 189
+    },
+    {
+      "name": "type-provisional",
+      "file": "png/type-provisional.png",
+      "group": "type",
+      "width": 16,
+      "height": 16,
+      "use": "記事の型アイコン: 仮型（新設された型。点線枠）。型ラベル文字と併記",
+      "display_scales": [
+        1,
+        2
+      ],
+      "method": "cybersprite",
+      "method_detail": "grid authored in src/assets.py; painted with CyberSprite op draw_rows, validated and exported (indexed PNG) by CyberSprite",
+      "cybersprite_project": "src/csprite/type-provisional.csprite",
+      "validation": {
+        "ok": true,
+        "error": 0,
+        "warning": 0,
+        "info": 1
+      },
+      "bytes": 177
+    },
+    {
+      "name": "badge-certainty-high",
+      "file": "png/badge-certainty-high.png",
+      "group": "badge",
+      "width": 12,
+      "height": 12,
+      "use": "確実性: 高（3 本とも塗り）＋文字ラベル",
+      "display_scales": [
+        1,
+        2
+      ],
+      "method": "cybersprite",
+      "method_detail": "grid authored in src/assets.py; painted with CyberSprite op draw_rows, validated and exported (indexed PNG) by CyberSprite",
+      "cybersprite_project": "src/csprite/badge-certainty-high.csprite",
+      "validation": {
+        "ok": true,
+        "error": 0,
+        "warning": 0,
+        "info": 1
+      },
+      "bytes": 145
+    },
+    {
+      "name": "badge-certainty-moderate",
+      "file": "png/badge-certainty-moderate.png",
+      "group": "badge",
+      "width": 12,
+      "height": 12,
+      "use": "確実性: 中（2 本塗り）＋文字ラベル",
+      "display_scales": [
+        1,
+        2
+      ],
+      "method": "cybersprite",
+      "method_detail": "grid authored in src/assets.py; painted with CyberSprite op draw_rows, validated and exported (indexed PNG) by CyberSprite",
+      "cybersprite_project": "src/csprite/badge-certainty-moderate.csprite",
+      "validation": {
+        "ok": true,
+        "error": 0,
+        "warning": 0,
+        "info": 1
+      },
+      "bytes": 151
+    },
+    {
+      "name": "badge-certainty-low",
+      "file": "png/badge-certainty-low.png",
+      "group": "badge",
+      "width": 12,
+      "height": 12,
+      "use": "確実性: 低（1 本塗り）＋文字ラベル",
+      "display_scales": [
+        1,
+        2
+      ],
+      "method": "cybersprite",
+      "method_detail": "grid authored in src/assets.py; painted with CyberSprite op draw_rows, validated and exported (indexed PNG) by CyberSprite",
+      "cybersprite_project": "src/csprite/badge-certainty-low.csprite",
+      "validation": {
+        "ok": true,
+        "error": 0,
+        "warning": 0,
+        "info": 1
+      },
+      "bytes": 156
+    },
+    {
+      "name": "badge-certainty-very-low",
+      "file": "png/badge-certainty-very-low.png",
+      "group": "badge",
+      "width": 12,
+      "height": 12,
+      "use": "確実性: 非常に低（3 本とも枠のみ）＋文字ラベル",
+      "display_scales": [
+        1,
+        2
+      ],
+      "method": "cybersprite",
+      "method_detail": "grid authored in src/assets.py; painted with CyberSprite op draw_rows, validated and exported (indexed PNG) by CyberSprite",
+      "cybersprite_project": "src/csprite/badge-certainty-very-low.csprite",
+      "validation": {
+        "ok": true,
+        "error": 0,
+        "warning": 0,
+        "info": 1
+      },
+      "bytes": 157
+    },
+    {
+      "name": "badge-certainty-none",
+      "file": "png/badge-certainty-none.png",
+      "group": "badge",
+      "width": 12,
+      "height": 12,
+      "use": "確実性: 評価なし（点線の円に横棒）＋文字ラベル",
+      "display_scales": [
+        1,
+        2
+      ],
+      "method": "cybersprite",
+      "method_detail": "grid authored in src/assets.py; painted with CyberSprite op draw_rows, validated and exported (indexed PNG) by CyberSprite",
+      "cybersprite_project": "src/csprite/badge-certainty-none.csprite",
+      "validation": {
+        "ok": true,
+        "error": 0,
+        "warning": 0,
+        "info": 1
+      },
+      "bytes": 161
+    },
+    {
+      "name": "badge-japan-direct",
+      "file": "png/badge-japan-direct.png",
+      "group": "badge",
+      "width": 12,
+      "height": 12,
+      "use": "日本適用: そのまま使える（塗りの円＋チェック）＋文字ラベル",
+      "display_scales": [
+        1,
+        2
+      ],
+      "method": "cybersprite",
+      "method_detail": "grid authored in src/assets.py; painted with CyberSprite op draw_rows, validated and exported (indexed PNG) by CyberSprite",
+      "cybersprite_project": "src/csprite/badge-japan-direct.csprite",
+      "validation": {
+        "ok": true,
+        "error": 0,
+        "warning": 0,
+        "info": 1
+      },
+      "bytes": 175
+    },
+    {
+      "name": "badge-japan-conditional",
+      "file": "png/badge-japan-conditional.png",
+      "group": "badge",
+      "width": 12,
+      "height": 12,
+      "use": "日本適用: 条件付き（輪＋チェック）＋文字ラベル",
+      "display_scales": [
+        1,
+        2
+      ],
+      "method": "cybersprite",
+      "method_detail": "grid authored in src/assets.py; painted with CyberSprite op draw_rows, validated and exported (indexed PNG) by CyberSprite",
+      "cybersprite_project": "src/csprite/badge-japan-conditional.csprite",
+      "validation": {
+        "ok": true,
+        "error": 0,
+        "warning": 0,
+        "info": 1
+      },
+      "bytes": 171
+    },
+    {
+      "name": "badge-japan-unapproved",
+      "file": "png/badge-japan-unapproved.png",
+      "group": "badge",
+      "width": 12,
+      "height": 12,
+      "use": "日本適用: 未承認・適応外（輪＋斜線）＋文字ラベル",
+      "display_scales": [
+        1,
+        2
+      ],
+      "method": "cybersprite",
+      "method_detail": "grid authored in src/assets.py; painted with CyberSprite op draw_rows, validated and exported (indexed PNG) by CyberSprite",
+      "cybersprite_project": "src/csprite/badge-japan-unapproved.csprite",
+      "validation": {
+        "ok": true,
+        "error": 0,
+        "warning": 0,
+        "info": 1
+      },
+      "bytes": 173
+    },
+    {
+      "name": "badge-japan-unknown",
+      "file": "png/badge-japan-unknown.png",
+      "group": "badge",
+      "width": 12,
+      "height": 12,
+      "use": "日本適用: 未確認＝既定（点線の輪＋？）＋文字ラベル",
+      "display_scales": [
+        1,
+        2
+      ],
+      "method": "cybersprite",
+      "method_detail": "grid authored in src/assets.py; painted with CyberSprite op draw_rows, validated and exported (indexed PNG) by CyberSprite",
+      "cybersprite_project": "src/csprite/badge-japan-unknown.csprite",
+      "validation": {
+        "ok": true,
+        "error": 0,
+        "warning": 0,
+        "info": 2
+      },
+      "bytes": 165
+    },
+    {
+      "name": "badge-fresh-latest",
+      "file": "png/badge-fresh-latest.png",
+      "group": "badge",
+      "width": 12,
+      "height": 12,
+      "use": "鮮度: 最新確認済み（若葉）＋文字ラベル（確認日を併記）",
+      "display_scales": [
+        1,
+        2
+      ],
+      "method": "cybersprite",
+      "method_detail": "grid authored in src/assets.py; painted with CyberSprite op draw_rows, validated and exported (indexed PNG) by CyberSprite",
+      "cybersprite_project": "src/csprite/badge-fresh-latest.csprite",
+      "validation": {
+        "ok": true,
+        "error": 0,
+        "warning": 0,
+        "info": 1
+      },
+      "bytes": 166
+    },
+    {
+      "name": "badge-fresh-newer",
+      "file": "png/badge-fresh-newer.png",
+      "group": "badge",
+      "width": 12,
+      "height": 12,
+      "use": "鮮度: 新版あり（更新の矢印）＋文字ラベル",
+      "display_scales": [
+        1,
+        2
+      ],
+      "method": "cybersprite",
+      "method_detail": "grid authored in src/assets.py; painted with CyberSprite op draw_rows, validated and exported (indexed PNG) by CyberSprite",
+      "cybersprite_project": "src/csprite/badge-fresh-newer.csprite",
+      "validation": {
+        "ok": true,
+        "error": 0,
+        "warning": 0,
+        "info": 1
+      },
+      "bytes": 166
+    },
+    {
+      "name": "badge-fresh-unknown",
+      "file": "png/badge-fresh-unknown.png",
+      "group": "badge",
+      "width": 12,
+      "height": 12,
+      "use": "鮮度: 鮮度不明（砂時計）＋文字ラベル（理由を併記）",
+      "display_scales": [
+        1,
+        2
+      ],
+      "method": "cybersprite",
+      "method_detail": "grid authored in src/assets.py; painted with CyberSprite op draw_rows, validated and exported (indexed PNG) by CyberSprite",
+      "cybersprite_project": "src/csprite/badge-fresh-unknown.csprite",
+      "validation": {
+        "ok": true,
+        "error": 0,
+        "warning": 0,
+        "info": 1
+      },
+      "bytes": 172
+    },
+    {
+      "name": "badge-edge-contrast",
+      "file": "png/badge-edge-contrast.png",
+      "group": "badge",
+      "width": 12,
+      "height": 12,
+      "use": "関連の辺: 対照（逆向きの矢印）＋文字ラベル",
+      "display_scales": [
+        1,
+        2
+      ],
+      "method": "cybersprite",
+      "method_detail": "grid authored in src/assets.py; painted with CyberSprite op draw_rows, validated and exported (indexed PNG) by CyberSprite",
+      "cybersprite_project": "src/csprite/badge-edge-contrast.csprite",
+      "validation": {
+        "ok": true,
+        "error": 0,
+        "warning": 0,
+        "info": 1
+      },
+      "bytes": 158
+    },
+    {
+      "name": "badge-edge-successor",
+      "file": "png/badge-edge-successor.png",
+      "group": "badge",
+      "width": 12,
+      "height": 12,
+      "use": "関連の辺: 版の後継（二重の山形。旧＝灰、新＝ティール）＋文字ラベル",
+      "display_scales": [
+        1,
+        2
+      ],
+      "method": "cybersprite",
+      "method_detail": "grid authored in src/assets.py; painted with CyberSprite op draw_rows, validated and exported (indexed PNG) by CyberSprite",
+      "cybersprite_project": "src/csprite/badge-edge-successor.csprite",
+      "validation": {
+        "ok": true,
+        "error": 0,
+        "warning": 0,
+        "info": 1
+      },
+      "bytes": 146
+    },
+    {
+      "name": "badge-edge-prerequisite",
+      "file": "png/badge-edge-prerequisite.png",
+      "group": "badge",
+      "width": 12,
+      "height": 12,
+      "use": "関連の辺: 前提→応用（階段）＋文字ラベル",
+      "display_scales": [
+        1,
+        2
+      ],
+      "method": "cybersprite",
+      "method_detail": "grid authored in src/assets.py; painted with CyberSprite op draw_rows, validated and exported (indexed PNG) by CyberSprite",
+      "cybersprite_project": "src/csprite/badge-edge-prerequisite.csprite",
+      "validation": {
+        "ok": true,
+        "error": 0,
+        "warning": 0,
+        "info": 2
+      },
+      "bytes": 156
+    },
+    {
+      "name": "badge-edge-shared-evidence",
+      "file": "png/badge-edge-shared-evidence.png",
+      "group": "badge",
+      "width": 12,
+      "height": 12,
+      "use": "関連の辺: 根拠の共有（出典の紙）＋文字ラベル",
+      "display_scales": [
+        1,
+        2
+      ],
+      "method": "cybersprite",
+      "method_detail": "grid authored in src/assets.py; painted with CyberSprite op draw_rows, validated and exported (indexed PNG) by CyberSprite",
+      "cybersprite_project": "src/csprite/badge-edge-shared-evidence.csprite",
+      "validation": {
+        "ok": true,
+        "error": 0,
+        "warning": 0,
+        "info": 2
+      },
+      "bytes": 166
+    },
+    {
+      "name": "badge-edge-shared-entity",
+      "file": "png/badge-edge-shared-entity.png",
+      "group": "badge",
+      "width": 12,
+      "height": 12,
+      "use": "関連の辺: 実体の共有（重なる 2 つの輪）＋文字ラベル",
+      "display_scales": [
+        1,
+        2
+      ],
+      "method": "cybersprite",
+      "method_detail": "grid authored in src/assets.py; painted with CyberSprite op draw_rows, validated and exported (indexed PNG) by CyberSprite",
+      "cybersprite_project": "src/csprite/badge-edge-shared-entity.csprite",
+      "validation": {
+        "ok": true,
+        "error": 0,
+        "warning": 0,
+        "info": 1
+      },
+      "bytes": 167
+    },
+    {
+      "name": "badge-warning-harm",
+      "file": "png/badge-warning-harm.png",
+      "group": "warning",
+      "width": 12,
+      "height": 12,
+      "use": "害・警告（重大な副作用、ゲート関連の注意）。赤は警告専用。文字ラベル必須",
+      "display_scales": [
+        1,
+        2
+      ],
+      "method": "cybersprite",
+      "method_detail": "grid authored in src/assets.py; painted with CyberSprite op draw_rows, validated and exported (indexed PNG) by CyberSprite",
+      "cybersprite_project": "src/csprite/badge-warning-harm.csprite",
+      "validation": {
+        "ok": true,
+        "error": 0,
+        "warning": 0,
+        "info": 1
+      },
+      "bytes": 167
+    },
+    {
+      "name": "badge-warning-gap",
+      "file": "png/badge-warning-gap.png",
+      "group": "warning",
+      "width": 12,
+      "height": 12,
+      "use": "害の情報不足（淡色の三角＋！。害は塗りの三角）。赤は警告専用。文字ラベル必須",
+      "display_scales": [
+        1,
+        2
+      ],
+      "method": "cybersprite",
+      "method_detail": "grid authored in src/assets.py; painted with CyberSprite op draw_rows, validated and exported (indexed PNG) by CyberSprite",
+      "cybersprite_project": "src/csprite/badge-warning-gap.csprite",
+      "validation": {
+        "ok": true,
+        "error": 0,
+        "warning": 0,
+        "info": 1
+      },
+      "bytes": 168
+    },
+    {
+      "name": "badge-warning-contraindication",
+      "file": "png/badge-warning-contraindication.png",
+      "group": "warning",
+      "width": 12,
+      "height": 12,
+      "use": "禁忌（赤い円に白の横棒）。赤は警告専用。文字ラベル必須",
+      "display_scales": [
+        1,
+        2
+      ],
+      "method": "cybersprite",
+      "method_detail": "grid authored in src/assets.py; painted with CyberSprite op draw_rows, validated and exported (indexed PNG) by CyberSprite",
+      "cybersprite_project": "src/csprite/badge-warning-contraindication.csprite",
+      "validation": {
+        "ok": true,
+        "error": 0,
+        "warning": 0,
+        "info": 1
+      },
+      "bytes": 163
+    },
+    {
+      "name": "motif-header-strip",
+      "file": "png/motif-header-strip.png",
+      "group": "motif",
+      "width": 32,
+      "height": 8,
+      "use": "ヘッダー下の細帯。横方向に繰り返し（background-repeat: repeat-x）",
+      "display_scales": [
+        1,
+        2
+      ],
+      "method": "cybersprite",
+      "method_detail": "grid authored in src/assets.py; painted with CyberSprite op draw_rows, validated and exported (indexed PNG) by CyberSprite",
+      "cybersprite_project": "src/csprite/motif-header-strip.csprite",
+      "validation": {
+        "ok": true,
+        "error": 0,
+        "warning": 0,
+        "info": 2
+      },
+      "bytes": 174
+    },
+    {
+      "name": "motif-divider",
+      "file": "png/motif-divider.png",
+      "group": "motif",
+      "width": 64,
+      "height": 7,
+      "use": "節の区切り飾り（中央配置、本文領域の外）",
+      "display_scales": [
+        1,
+        2
+      ],
+      "method": "cybersprite",
+      "method_detail": "grid authored in src/assets.py; painted with CyberSprite op draw_rows, validated and exported (indexed PNG) by CyberSprite",
+      "cybersprite_project": "src/csprite/motif-divider.csprite",
+      "validation": {
+        "ok": true,
+        "error": 0,
+        "warning": 0,
+        "info": 2
+      },
+      "bytes": 183
+    },
+    {
+      "name": "motif-board-tile",
+      "file": "png/motif-board-tile.png",
+      "group": "motif",
+      "width": 16,
+      "height": 16,
+      "use": "基板の地紋タイル（縦横繰り返し。フッター・空状態の背景など、本文の下には敷かない）",
+      "display_scales": [
+        1,
+        2
+      ],
+      "method": "cybersprite",
+      "method_detail": "grid authored in src/assets.py; painted with CyberSprite op draw_rows, validated and exported (indexed PNG) by CyberSprite",
+      "cybersprite_project": "src/csprite/motif-board-tile.csprite",
+      "validation": {
+        "ok": true,
+        "error": 0,
+        "warning": 0,
+        "info": 2
+      },
+      "bytes": 177
+    },
+    {
+      "name": "empty-search",
+      "file": "png/empty-search.png",
+      "group": "empty",
+      "width": 64,
+      "height": 48,
+      "use": "空状態: 検索 0 件（文言は HTML 側）",
+      "display_scales": [
+        1,
+        2
+      ],
+      "method": "cybersprite",
+      "method_detail": "grid authored in src/assets.py; painted with CyberSprite op draw_rows, validated and exported (indexed PNG) by CyberSprite",
+      "cybersprite_project": "src/csprite/empty-search.csprite",
+      "validation": {
+        "ok": true,
+        "error": 0,
+        "warning": 0,
+        "info": 2
+      },
+      "bytes": 348
+    },
+    {
+      "name": "empty-404",
+      "file": "png/empty-404.png",
+      "group": "empty",
+      "width": 64,
+      "height": 48,
+      "use": "空状態: 404 ページが見つからない（文言は HTML 側）",
+      "display_scales": [
+        1,
+        2
+      ],
+      "method": "cybersprite",
+      "method_detail": "grid authored in src/assets.py; painted with CyberSprite op draw_rows, validated and exported (indexed PNG) by CyberSprite",
+      "cybersprite_project": "src/csprite/empty-404.csprite",
+      "validation": {
+        "ok": true,
+        "error": 0,
+        "warning": 0,
+        "info": 2
+      },
+      "bytes": 327
+    },
+    {
+      "name": "empty-articles",
+      "file": "png/empty-articles.png",
+      "group": "empty",
+      "width": 64,
+      "height": 48,
+      "use": "空状態: 記事なし（ハブ・一覧が空のとき。文言は HTML 側）",
+      "display_scales": [
+        1,
+        2
+      ],
+      "method": "cybersprite",
+      "method_detail": "grid authored in src/assets.py; painted with CyberSprite op draw_rows, validated and exported (indexed PNG) by CyberSprite",
+      "cybersprite_project": "src/csprite/empty-articles.csprite",
+      "validation": {
+        "ok": true,
+        "error": 0,
+        "warning": 0,
+        "info": 2
+      },
+      "bytes": 345
+    },
+    {
+      "name": "favicon",
+      "file": "png/favicon.ico",
+      "group": "favicon",
+      "width": 48,
+      "height": 48,
+      "sizes": [
+        16,
+        32,
+        48
+      ],
+      "use": "マルチサイズ favicon.ico（16=favicon-16, 32=favicon-32, 48=logo-square-48）",
+      "display_scales": [
+        1
+      ],
+      "method": "code",
+      "method_detail": "Pillow packs the CyberSprite-exported PNGs into ICO (src/build.py make_ico)",
+      "bytes": 604
+    }
+  ],
+  "total_bytes": 11732,
+  "budget_bytes": 307200,
+  "within_budget": true
+}

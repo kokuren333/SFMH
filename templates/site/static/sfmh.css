@@ -1127,6 +1127,10 @@ h2.fc-title { font-size: var(--fs-h2); }
 .conclusion-box { background: var(--color-soft-surface); border: 2px solid var(--color-accent); border-radius: var(--radius); padding: var(--space-m); margin-block: var(--space-m); }
 .conclusion-box__secondary { font-size: var(--fs-small); margin-block-start: var(--space-s); }
 .disclosure-panel { border: 1px solid var(--color-border); border-radius: var(--radius); padding: var(--space-s) var(--space-m); margin-block: var(--space-l); font-size: var(--fs-small); background: var(--color-surface); }
+/* WS-6: the record of disagreeing numbers is back matter (folded, neutral colors; no warning color). */
+.number-record { border: 1px solid var(--color-border); border-radius: var(--radius); padding: var(--space-s) var(--space-m); margin-block: var(--space-l) 0; font-size: var(--fs-small); background: var(--color-surface); }
+.number-record > summary { cursor: pointer; }
+.number-record li { margin-block: 4px; overflow-wrap: anywhere; }
 .glossary dt { font-weight: var(--fw-bold); margin-block-start: var(--space-s); }
 .glossary dd { margin-inline-start: var(--space-m); }
 .key-numbers-slot, .japan-box, .caveats { margin-block: var(--space-m); }
@@ -1143,7 +1147,6 @@ h2.fc-title { font-size: var(--fs-h2); }
 .num--error { color: var(--color-warning); }
 .claim { margin-block: var(--space-s); }
 .claim-tags { font-size: var(--fs-small); color: var(--color-sub); margin-inline-start: 0.4em; }
-.caveat-disagree { border-inline-start: 4px solid var(--color-warning); padding-inline-start: var(--space-s); }
 .japan-box { border: 1px solid var(--color-accent); border-radius: var(--radius); padding: var(--space-s) var(--space-m); }
 .refs { font-size: var(--fs-small); padding-inline-start: 1.5em; }
 .refs li { margin-block: 4px; overflow-wrap: anywhere; }
@@ -1189,3 +1192,9 @@ table.data-table, .data-table caption, .data-table tbody, .data-table tr { displ
   .data-table tr > :first-child { min-width: 8em; position: static; }
   .data-table td[data-label]:not([data-label=""])::before { content: none; display: none; }
 }
+
+/* WP-M2-02: detail-page modules (ddx, tx_overview, dose, appraisal) and figure citations */
+.claim-list, .misread-list { margin: 0; padding-inline-start: 1.2em; }
+.claim-list > li + li, .misread-list > li + li { margin-block-start: 4px; }
+.appraisal-flags { margin: 0 0 4px; font-weight: 700; }
+.fig-cites { margin-block-start: var(--space-s); color: var(--color-sub); font-size: var(--fs-small); }

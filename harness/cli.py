@@ -64,7 +64,7 @@ def build_parser():
         _options(child, suppress=True)
         if name == "submit":
             child.add_argument("text")
-            child.add_argument("--type", choices=("cq", "criteria"))
+            child.add_argument("--type")  # M2: 型の登録簿で確かめる（jobs/intake.validate → types.registered_types）
             child.add_argument("--slug")
         elif name == "status":
             child.add_argument("job_id", nargs="?")
@@ -155,3 +155,58 @@ def main(argv=None, *, services=None, pipeline=None):
         return 1
     except KeyboardInterrupt:
         return 130
+
+
+# ---- WP-M2-06: reception-check (dry-run of the reception judgement; never creates jobs) ----
+
+def _reception_check_parser(parser):
+    parser.add_argument("event", help="received event JSON file (REQ §3.2), or - for stdin")
+    parser.add_argument("--record", action="store_true",
+                        help="store the decision (message ID, decision, time) and log it; default is a dry run")
+
+
+def _reception_check(args, services, db):
+    from harness.reception.classify import receive, store_for
+    from harness.reception.events import load_event, parse_event
+    from harness.reception.policy import load_policy
+
+    if args.event == "-":
+        try:
+            event = parse_event(json.loads(sys.stdin.read()))
+        except json.JSONDecodeError as exc:
+            raise ValueError("event: invalid JSON") from exc
+    else:
+        event = load_event(args.event)
+    policy = load_policy(services.config, services.data_dir)
+    # Dry run reads existing records (to report "already_processed") but writes nothing.
+    result = receive(event, policy, store=store_for(policy), record=args.record)
+    return result.to_dict()
+
+
+register_command("reception-check", _reception_check_parser, _reception_check)
+
+
+# ---- WP-M2-05: intake-submit (submit with the duplicate check, refresh and message-ID idempotency) ----
+
+def _intake_submit_parser(parser):
+    parser.add_argument("text")
+    parser.add_argument("--type")
+    parser.add_argument("--slug")
+    parser.add_argument("--message-id", dest="message_id",
+                        help="entry message ID; the same ID never creates a second job (R-3-6)")
+
+
+def _intake_submit(args, services, db):
+    from pathlib import Path
+    from harness.ckg import CKGStore
+    from harness.jobs.intake import submit_checked
+
+    # The canonical CKG is only read (published articles with the same key): no recovery here.
+    ckg = services.ckg or CKGStore(Path(services.data_dir) / "ckg", recover=False)
+    out = submit_checked(db, args.text, type=args.type, slug=args.slug, message_id=args.message_id,
+                         ckg=ckg, config=services.config)
+    return {**{k: v for k, v in out.items() if k != "job"},
+            "job": _job_json(out["job"]) if out["job"] else None}
+
+
+register_command("intake-submit", _intake_submit_parser, _intake_submit)

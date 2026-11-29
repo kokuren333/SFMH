@@ -10,7 +10,9 @@ No clock, no randomness, sorted iteration only.
 from __future__ import annotations
 
 import importlib
+import logging
 import re
+from decimal import Decimal, InvalidOperation
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
@@ -25,7 +27,11 @@ from . import disclosure as D
 from . import draft as DR
 from . import modules as M
 
-RENDERER_VERSION = "write-render/2"
+RENDERER_VERSION = "write-render/3"
+# WS-6: a withheld (disagreeing) number in the text says only that it is not shown and why, in
+# reader terms; the record with both extracted values is at the end of the top page.
+WITHHELD_TEXT = "数値は資料の読み取りが一致しなかったため載せていません"
+RECORD_ANCHOR = "number-record"
 TEMPLATE_DIR = util.ROOT / "templates" / "article"
 # Patched in tests to exercise the fallback while harness.figures is absent.
 FIGURES_MODULE = "harness.figures"
@@ -35,6 +41,11 @@ DECISIVE_TYPES = ("conclusion", "recommendation")
 # characters after the number (D-68).
 CITE_UNIT_SPAN = 8
 _CITE_BOUNDARY = re.compile(r"[、。，,）)」』］\]；;：:！？!?\s]")
+# D-72: exceptions of one figure that come from the shape of its claims' values (a value that is
+# not a number, a missing or mistyped field). Such a figure is replaced by its fallback table and
+# recorded in the render diagnostics; the article, S8 and the gate rules are unaffected.
+FIGURE_SHAPE_ERRORS = (ValueError, TypeError, KeyError, IndexError, AttributeError, ArithmeticError)
+log = logging.getLogger(__name__)
 
 
 def numeric_table(block: dict) -> bool:
@@ -58,6 +69,21 @@ def _templates_hash(template_dir: str) -> str:
     for path in sorted(Path(template_dir).glob("*.html")):
         parts.append(path.name + "\x1f" + util.sha256_bytes(path.read_bytes()))
     return util.sha256_text("\n".join(parts))
+
+
+def _table_figure(title: str, table: Markup, claim_ids: list[str]) -> Markup:
+    """D-72: a figure shown as its table only (nothing drawable, or the drawing failed). Built
+    here rather than in figure.html so that the templates (and every input hash) stay as they are."""
+    return (Markup('<figure class="fig fig--table" data-figure-table-only="true" data-claim-ids="{0}">\n'
+                   '<figcaption>{1}</figcaption>\n').format(",".join(claim_ids), title)
+            + table + Markup("\n</figure>\n"))
+
+
+def _finite_number(value: Any) -> bool:
+    try:
+        return Decimal(str(value).strip()).is_finite()
+    except (InvalidOperation, ValueError):
+        return False
 
 
 def _num_attr(value: Any) -> str:
@@ -110,6 +136,14 @@ class RenderContext:
         self.quote_max = int(q) if isinstance(q, int) and q > 0 else 200
         self.disagree: list[dict] = []
         self.problems: list[str] = []
+        # D-72: machine-readable render diagnostics (figures replaced by a table, points left out).
+        self.diagnostics: list[dict] = []
+        self.page = ""
+        self.in_figure_table = False
+        # WS-6 (G2 の 10, core-maker-info-after): the record of disagreeing numbers is a back-matter
+        # part of the top page; the text only says the number is not shown and points there.
+        self.on_top = False
+        self._recorded: set | None = None
 
     # -- records -----------------------------------------------------------
     def claim(self, cid: str) -> dict | None:
@@ -140,7 +174,8 @@ class RenderContext:
         return Markup(self.template(name).render(**context))
 
     # -- citations ---------------------------------------------------------
-    def start_page(self, *, defer: bool = False) -> None:
+    def start_page(self, *, defer: bool = False, top: bool = False) -> None:
+        self.on_top = top
         self.page_cites = set()
         self.page_quotes = {}
         self.defer = defer
@@ -210,9 +245,10 @@ class RenderContext:
             return Markup('<span class="num num--error" data-claim-id="{0}" data-field="{1}" '
                           'data-error="unknown-claim">?</span>').format(cid, path)
         if D.is_disagree(claim):
-            return Markup('<span class="num num--withheld" data-claim-id="{0}" data-field="{1}" '
-                          'data-withheld="disagree">（数値は二重抽出で不一致のため非表示。留保を参照）</span>'
-                          ).format(cid, path)
+            ref = self.withheld_ref(cid)
+            return (Markup('<span class="num num--withheld" data-claim-id="{0}" data-field="{1}" '
+                           'data-withheld="disagree">（{2}</span>').format(cid, path, WITHHELD_TEXT)
+                    + (Markup("。") + ref + Markup("を参照）") if ref else Markup("）")))
         if path == "numeric.ci":
             # Two elements so that figure/number checks see plain payload fields (MC-2, MC-11).
             try:
@@ -226,6 +262,12 @@ class RenderContext:
         except DR.NumRefError:
             return Markup('<span class="num num--error" data-claim-id="{0}" data-field="{1}" '
                           'data-error="bad-path">?</span>').format(cid, path)
+        if self.in_figure_table and isinstance(value, str) and not _finite_number(value) \
+                and ".value_part." not in path:
+            # D-72: inside a figure (MC-11 reads scalars there) a value that is not a number is
+            # shown in the source wording without numeric provenance; MC-2 still checks it
+            # against the snippets from the claim payload.
+            return Markup('<span class="num-text" data-claim-id="{0}">{1}</span>').format(cid, shown)
         return Markup('<span class="num" data-claim-id="{0}" data-field="{1}" data-value="{2}">{3}</span>'
                       ).format(cid, path, _num_attr(value), shown)
 
@@ -264,6 +306,21 @@ class RenderContext:
             k += 1
         return out + pending
 
+    def recorded_disagree(self) -> set:
+        """Disagreeing claims used on the top page: they are listed in its number record."""
+        if self._recorded is None:
+            self._recorded = {c["id"] for c in self.claims(DR.claim_ids_in(self.body, "top"))
+                              if D.is_disagree(c)}
+        return self._recorded
+
+    def withheld_ref(self, cid: str) -> Markup:
+        """Short link to the number record (top page: its end; detail pages: the top page's end)."""
+        if cid not in self.recorded_disagree():
+            return Markup("")
+        if self.on_top:
+            return Markup('<a class="withheld-ref" href="#{0}">ページ末尾の記録</a>').format(RECORD_ANCHOR)
+        return Markup('<a class="withheld-ref" href="../#{0}">記事トップの末尾の記録</a>').format(RECORD_ANCHOR)
+
     def number_claims(self, text: str) -> list[str]:
         return list(dict.fromkeys(m.group(1) for m in DR.NUM_REF_RE.finditer(text or "")))
 
@@ -276,22 +333,67 @@ class RenderContext:
             fn = getattr(module, kind, None)
         except ImportError:
             fn = None
+        claim_ids = [c["id"] for c in claims]
         if fn is not None and claims:
-            if kind == "effect_chart":
-                fig = fn(claims, title=title, entity_names=self.entity_names(claims),
-                         text_verified=self.text_value_in_evidence)
-            elif kind == "criteria_flowchart":
-                fig = fn(claims, title=title)
-            else:
-                fig = fn(claims, title=title, source_labels=self.source_labels(claims),
-                         entity_names=self.entity_names(claims))
+            try:
+                fig = self._draw(fn, kind, claims, title)
+            except FIGURE_SHAPE_ERRORS as exc:
+                # D-72 safety net: never a guessed number; the claims stay in the fallback table.
+                self.diagnose("figure_replaced_by_table", kind, title, claim_ids,
+                              reason="figure_error", error=f"{type(exc).__name__}: {exc}")
+                log.warning("figure %s on %s replaced by its table: %s: %s",
+                            kind, self.page, type(exc).__name__, exc)
+                return self._fallback(kind, claims, title, table_only=True)
+            omitted = list(getattr(fig, "omitted", None) or [])
+            if omitted:
+                self.diagnose("figure_points_omitted", kind, title, claim_ids, omitted=omitted)
             self.figures_used = True
+            if getattr(fig, "drawn", True) is False:
+                # D-72: no drawable point -> no figure; the figure's own table, shown open.
+                self.diagnose("figure_replaced_by_table", kind, title, claim_ids, reason="no_drawable_point")
+                return _table_figure(title, Markup(getattr(fig, "primary_table", "") or fig.table_html),
+                                     claim_ids)
             return self.render("figure.html", title=title, svg=Markup(fig.svg),
                                table=Markup(fig.table_html), fallback=False,
-                               claim_ids=",".join(c["id"] for c in claims))
-        table = M.fallback_table(kind, claims, self)
+                               claim_ids=",".join(claim_ids))
+        return self._fallback(kind, claims, title)
+
+    def diagnose(self, kind: str, figure: str, title: str, claim_ids: list[str], **extra) -> None:
+        self.diagnostics.append({"kind": kind, "page": self.page, "figure": figure, "title": title,
+                                 "claim_ids": list(claim_ids), **extra})
+
+    def _fallback(self, kind: str, claims: list[dict], title: str, *, table_only: bool = False) -> Markup:
+        self.in_figure_table = True
+        try:
+            table = M.fallback_table(kind, claims, self)
+        except FIGURE_SHAPE_ERRORS as exc:
+            if not table_only:
+                raise
+            # D-72: the fallback table itself cannot read the claims; their text is listed instead.
+            self.diagnose("figure_table_replaced_by_claim_list", kind, title, [c["id"] for c in claims],
+                          error=f"{type(exc).__name__}: {exc}")
+            table = M._claim_list(claims, self)
+        finally:
+            self.in_figure_table = False
+        if table_only:
+            return _table_figure(title, table, [c["id"] for c in claims])
         return self.render("figure.html", title=title, svg=Markup(""), table=table, fallback=True,
                            claim_ids=",".join(c["id"] for c in claims))
+
+    def _draw(self, fn, kind: str, claims: list[dict], title: str):
+        if kind == "effect_chart":
+            return fn(claims, title=title, entity_names=self.entity_names(claims),
+                      text_verified=self.text_value_in_evidence)
+        if kind == "criteria_flowchart":
+            return fn(claims, title=title)
+        if kind == "evidence_timeline":  # WP-M2-02
+            names = self.entity_names(claims)
+            return fn(claims, title=title, entity_names=names,
+                      entity_types={e: (self.ckg.get("entity", e) or {}).get("entity_type", "") for e in names})
+        if kind in M.M2_FIGURES:  # WP-M2-02
+            return fn(claims, title=title, entity_names=self.entity_names(claims))
+        return fn(claims, title=title, source_labels=self.source_labels(claims),
+                  entity_names=self.entity_names(claims))
 
     def text_value_in_evidence(self, claim: dict) -> bool:
         """Every number of a text value occurs in one evidence snippet (D-67: a text value is
@@ -488,16 +590,25 @@ def omitted_slots(article: dict, body: dict, type_def: dict | None) -> list[str]
     return out
 
 
-def _caveat_items(rc: RenderContext, used_top: list[dict]) -> list[dict]:
+def _number_record(rc: RenderContext, used_top: list[dict]) -> list[dict]:
+    """Disagreeing double-extracted numbers of the top page, with both values (D-10). Shown in a
+    back-matter part before the disclosure panel, not in the caveats chapter (WS-6, G2 の 10)."""
     items = []
     seen = set()
     for c in used_top:
         if D.is_disagree(c) and c["id"] not in seen:
             seen.add(c["id"])
-            items.append({"kind": "disagree", "claim": c,
+            items.append({"claim": c,
                           "first": M.value_text(c.get("numeric") or {}),
                           "second": M.value_text((c.get("double_extraction") or {}).get("second_value") or {}),
-                          "cites": rc.cite([c["id"]])})
+                          "cites": rc.cite([c["id"]], individual=True)})
+    return items
+
+
+def _caveat_items(rc: RenderContext, used_top: list[dict]) -> list[dict]:
+    """Caveats the reader needs: harm information gaps, unreached primary sources, a conclusion
+    based on secondary sources. (The disagreeing numbers are in the number record.)"""
+    items = []
     unmet = D.harm_unmet(rc.article.get("disclosure") or {})
     if unmet:
         items.append({"kind": "harm", "unmet": [
@@ -513,7 +624,8 @@ def _caveat_items(rc: RenderContext, used_top: list[dict]) -> list[dict]:
 
 
 def _render_top(rc: RenderContext) -> str:
-    rc.start_page(defer=True)
+    rc.start_page(defer=True, top=True)
+    rc.page = "index.html"
     body, article = rc.body, rc.article
     top = body.get("top", {})
     used_ids = DR.claim_ids_in(body, "top")
@@ -597,13 +709,19 @@ def _render_top(rc: RenderContext) -> str:
                 for g in top.get("glossary", []) or []]
     glossary_cites = rc.end_section("glossary")
 
+    # The record of disagreeing numbers: back matter, before the disclosure panel (WS-6).
+    rc.begin_section()
+    number_record = _number_record(rc, used_top)
+    rc.end_section("number_record")
+
     omitted = omitted_slots(article, body, rc.type_def)
     refs = rc.references()
     panel = disclosure_view(article, omitted)
     return str(rc.render(
         "top.html", title=article.get("title", ""), header=header, conclusion=conclusion,
         glossary=glossary, glossary_cites=glossary_cites, chapters=chapters, cards=cards,
-        present=present, slot_titles=DR.SLOT_TITLES, refs=refs, panel=panel))
+        present=present, slot_titles=DR.SLOT_TITLES, refs=refs, panel=panel,
+        number_record=number_record, record_anchor=RECORD_ANCHOR))
 
 
 def disclosure_view(article: dict, omitted: list[str]) -> dict:
@@ -657,6 +775,7 @@ def disclosure_view(article: dict, omitted: list[str]) -> dict:
 
 def _render_module(rc: RenderContext, mid: str) -> str:
     rc.start_page()
+    rc.page = f"{M.module_dir(mid)}/index.html"
     body = rc.body
     mod = body.get("modules", {}).get(mid) or {}
     blocks = rc.blocks(mod.get("blocks"))
@@ -705,7 +824,9 @@ def index_entries(article: dict, ckg: Any) -> list[dict]:
 
 
 def render_article(article: dict, draft: dict, ckg_view: Any, config: dict, *,
-                   type_def: dict | None = None) -> RenderedArticle:
+                   type_def: dict | None = None, diagnostics: list | None = None) -> RenderedArticle:
+    """``diagnostics``: when a list is given, the render diagnostics (D-72: figures replaced by a
+    table, points left out of a figure) are appended to it. They do not change the pages."""
     body = _body_of(draft)
     rc = RenderContext(article, body, ckg_view, config, type_def)
     pages = {"index.html": _render_top(rc)}
@@ -713,6 +834,8 @@ def render_article(article: dict, draft: dict, ckg_view: Any, config: dict, *,
         if mid == "top":
             continue
         pages[f"{M.module_dir(mid)}/index.html"] = _render_module(rc, mid)
+    if diagnostics is not None:
+        diagnostics.extend(rc.diagnostics)
     entries = index_entries(article, rc.ckg)
     used = {f"{rt}/{rid}": rec for (rt, rid), rec in sorted(rc.ckg.used.items())}
     input_hash = util.sha256_json({

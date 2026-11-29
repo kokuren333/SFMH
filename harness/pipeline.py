@@ -57,7 +57,10 @@ def _lazy(module: str, attr: str = "run"):
 
 
 def build_pipeline(services=None):
-    return [
+    # WP-M2-05: S1 is followed by the duplicate check and lane re-assignment;
+    # later stages are skipped when S1 merged the job (harness.jobs.dedupe).
+    from harness.jobs.dedupe import wire
+    return wire([
         ("S0", _lazy("harness.jobs.intake")),
         ("S1", _lazy("harness.research.s1_classify")),
         ("S2", _lazy("harness.research.s2_plan")),
@@ -71,4 +74,4 @@ def build_pipeline(services=None):
         ("S10", _lazy("harness.site.s10_build")),
         ("S11", _lazy("harness.publish.s11_publish")),
         ("S12", _lazy("harness.jobs.report")),
-    ]
+    ])

@@ -1,0 +1,22 @@
+# モジュール定義（書式は ddx.toml の先頭の注記を参照）。
+id = "appraisal"
+title = "批判的吟味"
+desc = "数字ごとの誤読パターンの確認と、限界"
+needs = "キーナンバーの claim と、その限界を述べる claim（qualifies の関係を持つ claim）"
+render = "appraisal"
+output = "表（数字ごとに誤読パターン欄の確認結果と、その数字に付いた限界）"
+guide = """数字ごとの誤読パターンの確認と限界は、このあと機械が表にします。表の前には、読むときに気をつける点を短い文で示してください。claim にない限界を足さないでください。"""
+
+[[inputs]]
+name = "numbers"
+label = "キーナンバー（誤読パターン欄つき）"
+claim_types = ["key_number"]
+required = true
+min = 1
+
+[[inputs]]
+name = "limits"
+label = "限界を述べる claim（qualifies の関係）"
+relation_types = ["qualifies"]
+required = true
+min = 1

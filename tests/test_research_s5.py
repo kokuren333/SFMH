@@ -29,7 +29,8 @@ class S5Base(unittest.TestCase):
 
 class CqSufficiencyTests(S5Base):
     def test_full_table_passes_without_return(self):
-        ctx = self.cq_until_s4(h.cq_services(self.dir, sufficiency=[H3_PASS], now=RECENT))
+        # D-92: H1 wants the insert's contraindication and severe harm of the drug (as MC-16)
+        ctx = self.cq_until_s4(h.cq_services(self.dir, sufficiency=[H3_PASS], now=RECENT), with_label_contra=True)
         out = ctx.run("S5", s5_sufficiency.run)
         table = {r["id"]: r for r in out["table"]}
         self.assertEqual(list(table), ["E1", "E2", "E3", "H1", "H2", "H3"])
@@ -47,7 +48,7 @@ class CqSufficiencyTests(S5Base):
         self.assertEqual(call["variables"]["items"], "H3")
 
     def test_named_shortfall_returns_to_s3_which_searches_only_that(self):
-        services = h.cq_services(self.dir, sufficiency=[H3_PASS, H3_PASS], now=RECENT)
+        services = h.cq_services(self.dir, sufficiency=[H3_PASS] * 4, now=RECENT)
         ctx = self.cq_until_s4(services, with_jp=False)          # no Japanese position claim
         out = ctx.run("S5", s5_sufficiency.run)
         self.assertEqual(out["_goto"], "S3")
@@ -70,12 +71,28 @@ class CqSufficiencyTests(S5Base):
         later = [c["url"] for c in services.fetcher.calls if c["url"] in before_fetch]
         self.assertEqual(len(later), len(before_fetch))
         self.assertEqual(s3["shortfalls_addressed"][0]["item"], "E2")
-        # next S5 sees round 1 and does not ask the same query again
-        ctx.run("S4", lambda c: h.fake_s4_cq(c, with_jp=False))
-        again = ctx.run("S5", s5_sufficiency.run)
-        self.assertEqual(again["s3_round"], 1)
-        self.assertNotIn("_goto", again)
-        self.assertEqual(next(r for r in again["table"] if r["id"] == "E2")["status"], "fail")
+        # THIN_FIX (D-101): the next S5 does not ask the same query again; it names the item's
+        # alternatives in order (one per round), and research on E2 ends when they ran out.
+        asked = [named[0]["query"]]
+        for round_no in (1, 2, 3):
+            ctx.run("S4", lambda c: h.fake_s4_cq(c, with_jp=False))
+            again = ctx.run("S5", s5_sufficiency.run)
+            self.assertEqual(again["s3_round"], round_no)
+            e2_named = [s for s in again["shortfalls"] if s["item"] == "E2"]
+            if round_no < 3:
+                self.assertEqual(again["_goto"], "S3")
+                self.assertEqual(len(e2_named), 1)
+                self.assertNotIn(e2_named[0]["query"], asked)
+                asked.append(e2_named[0]["query"])
+                ctx.run("S3", s3_collect.run)
+            else:
+                self.assertNotIn("_goto", again)
+                self.assertEqual(again["research_end"], "exhausted")
+                row = next(r for r in again["table"] if r["id"] == "E2")
+                self.assertEqual(row["status"], "fail")
+                self.assertEqual([r["query"] for r in row["search_record"] if r["query"] in asked], asked)
+                self.assertIn("問いが尽きた", row["note"])
+        self.assertEqual(len(asked), 3)                            # query + 2 alt_queries
 
     def test_old_guideline_is_a_named_deepening_reason(self):
         ctx = self.cq_until_s4(h.cq_services(self.dir, sufficiency=[H3_PASS]))   # today = 2026
@@ -140,14 +157,19 @@ class CriteriaSufficiencyTests(S5Base):
     def test_criteria_table(self):
         ctx, out = self.run_criteria(h.cr_services(self.dir, now=RECENT))
         table = {r["id"]: r for r in out["table"]}
-        self.assertEqual(list(table), ["C1", "C2", "C3", "H1", "H2", "H3"])
-        self.assertEqual([table[c]["status"] for c in ("C1", "C2", "C3")], ["pass"] * 3)
+        self.assertEqual(list(table), ["C1", "C2", "C3", "C4", "C5", "C9", "H1", "H2", "H3"])
+        self.assertEqual([table[c]["status"] for c in ("C1", "C2", "C3", "C4", "C5")], ["pass"] * 5)
         self.assertEqual({table[x]["status"] for x in ("H1", "H2", "H3")}, {"not_applicable"})
         self.assertTrue(out["harm_not_applicable"])
         self.assertIsNone(out["harm_shortfall_note"])
         self.assertIn("日本の資料には記載なし", table["C2"]["note"])
-        self.assertNotIn("_goto", out)
-        collected = {c["url"]: c for c in ctx.outputs("S3")["collected"]}
+        # THIN_FIX (D-103): the international item and the original rest on the same paper, so the
+        # floor (4 conditions, a source each) is short and names a search for each sharing line.
+        self.assertEqual(table["C9"]["status"], "fail")
+        self.assertIn("同じ出典で兼ねている条件", table["C9"]["shortfall"])
+        self.assertEqual(out["_goto"], "S3")
+        self.assertEqual({s["item"] for s in out["shortfalls"]}, {"C9"})
+        collected = {c["url"]: c for c in util.read_json(ctx.workspace / "stages/S3/output.json")["collected"]}
         self.assertEqual(collected[data.U_MDS]["tier"], "A")         # verified paper -> tier A
 
     def test_items_not_from_table_go_to_model(self):
@@ -161,7 +183,14 @@ class CriteriaSufficiencyTests(S5Base):
     def test_missing_japanese_relation_is_named(self):
         _, out = self.run_criteria(h.cr_services(self.dir, now=RECENT), with_jp=False)
         self.assertEqual(out["_goto"], "S3")
-        self.assertEqual([s["item"] for s in out["shortfalls"]], ["C2"])
+        # THIN_FIX (D-103): C2 is named with its own search; the floor waits for it (no search of its own
+        # for the unmet condition) but also names the lines of the conditions sharing a source.
+        c2 = [s for s in out["shortfalls"] if s["item"] == "C2"]
+        self.assertEqual(len(c2), 1)
+        self.assertEqual(c2[0]["step"], 1)
+        self.assertTrue(set(s["item"] for s in out["shortfalls"]) <= {"C2", "C9"})
+        c9 = next(r for r in out["table"] if r["id"] == "C9")
+        self.assertIn("未達の条件: C2", c9["shortfall"])
 
 
 if __name__ == "__main__":

@@ -41,7 +41,7 @@ class DatabaseTests(unittest.TestCase):
         for text, expected in cases:
             job = submit(self.db, text)
             self.assertEqual(json.loads(job["input"])["input_kind"], expected)
-        for kwargs in ({"text": " "}, {"text": "x", "type": "drug"},
+        for kwargs in ({"text": " "}, {"text": "x", "type": "no_such_type"},
                        {"text": "x", "slug": "../bad"}, {"text": "https://"}):
             with self.assertRaises(ValueError):
                 submit(self.db, **kwargs)

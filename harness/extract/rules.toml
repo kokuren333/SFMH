@@ -1,0 +1,149 @@
+# S4 抽出の機械規則の値（WP-M2-10）。コードに埋め込まず、ここに置く。
+# 暫定（Q 番号未割当。統括の判断待ち）と書いた値は、実測なしで置いた仮の値。
+
+# ---------------------------------------------------------------------------
+# 二重抽出の照合（D-10、harness/extract/double.py）
+# ---------------------------------------------------------------------------
+[reconcile]
+# 数字の直後に単位があるとみなす隙間（空白の文字数）
+unit_gap = 2
+# 数字の前で比較演算子（≥・at least など）を探す文字数
+operator_before = 14
+# 数字の後ろで比較演算子（以上・or more など）を探す文字数（間に単位が入ってよい）
+operator_after = 14
+# 数字と後置の演算子の間に入ってよい単位の文字数
+operator_unit_gap = 6
+
+# 記号の比較演算子（NFKC の後で照合する）。"=" は演算子なしと同じ扱い。
+[reconcile.operator_symbols]
+"<=" = "<="
+"=<" = "<="
+"≤" = "<="
+"≦" = "<="
+">=" = ">="
+"=>" = ">="
+"≥" = ">="
+"≧" = ">="
+"<" = "<"
+">" = ">"
+
+# 数字の前に置く語
+[reconcile.operator_prefix_words]
+"at least" = ">="
+"no less than" = ">="
+"not less than" = ">="
+"more than" = ">"
+"greater than" = ">"
+"exceeding" = ">"
+"over" = ">"
+"above" = ">"
+"less than" = "<"
+"fewer than" = "<"
+"below" = "<"
+"under" = "<"
+"at most" = "<="
+"no more than" = "<="
+"not more than" = "<="
+"up to" = "<="
+
+# 数字（と単位）の後ろに置く語
+[reconcile.operator_suffix_words]
+"以上" = ">="
+"以下" = "<="
+"未満" = "<"
+"を超える" = ">"
+"超える" = ">"
+"超" = ">"
+"より大きい" = ">"
+"より小さい" = "<"
+"or more" = ">="
+"or greater" = ">="
+"or higher" = ">="
+"or above" = ">="
+"and above" = ">="
+"and over" = ">="
+"or less" = "<="
+"or fewer" = "<="
+"or lower" = "<="
+"or below" = "<="
+"and below" = "<="
+
+# ---------------------------------------------------------------------------
+# 結論・決定的の印の上限（harness/extract/caps.py）
+# 超えた分は conclusion を demote_conclusion_to の種類に、決定的を false に戻す。
+# ---------------------------------------------------------------------------
+[caps]
+conclusion_per_source = 3      # 暫定（Q 番号未割当。統括の判断待ち）
+conclusion_per_job = 6         # 暫定（同上）
+decisive_per_source = 4        # 暫定（同上）
+decisive_per_job = 8           # 暫定（同上）
+demote_conclusion_to = "background"
+
+# ---------------------------------------------------------------------------
+# 別名の追加の機械検査（harness/extract/aliases.py）
+# ---------------------------------------------------------------------------
+[aliases]
+# 別の実体の名前・別名と一致する別名は足さない
+reject_other_entity_name = true
+# 略称（abbr）が自分の名前の一部（前置きの語など）で、名前全体の略ではないものは足さない
+reject_abbr_part_of_own_name = true
+# 英字の略称の文字が英語名の文字の部分列にならない（例: pramipexole に 6-OHDA）ものは足さない
+reject_abbr_not_from_english_name = true
+# 種別と文字の種類が合わない（en に日本語、reading に漢字・英字）ものは足さない
+reject_type_script_mismatch = true
+
+# ---------------------------------------------------------------------------
+# 途中経過の人数（D-67 の残件 (3)、harness/extract/flow.py）
+# ---------------------------------------------------------------------------
+[flow]
+# 人数の単位（数字の直後。空白を許す）
+count_units = ["例", "人", "名", "patients", "participants", "subjects", "individuals", "people"]
+# 途中経過の語（割付・登録・脱落・解析など）。正規表現、大文字小文字を区別しない。
+# 解析集団の名前だけ（ITT・PP・FAS）は、事象数の文に付くことが多いので入れない。
+stage_words = [
+  "withdr[ae]w\\w*", "withdrawn", "withdrawals?", "drop[- ]?outs?", "dropped out", "discontinu\\w*",
+  "lost to follow[- ]?up", "excluded", "did not complete", "randomi[sz]ed", "enrolled", "allocated",
+  "analy[sz]ed", "completed",
+  "脱落", "治療中止", "投与中止", "中止例", "中止した", "追跡不能", "追跡できな", "除外", "解析対象",
+  "割り?付け?", "無作為化", "登録", "組み入れ", "完了",
+]
+# 途中経過の語と人数の距離（同じ文の中の文字数）
+window = 40
+# 1 claim に機械で足す人数の上限
+max_per_claim = 6
+# 段落・表の範囲の上限（文字数）。表は表題（表 N／Table N）から次の表題・ページの目印まで。
+paragraph_max_chars = 2000
+table_max_chars = 3000
+# 足すスニペットの長さの上限（文字数。超える文は人数の前後で切る）
+snippet_max_chars = 240
+
+# ---------------------------------------------------------------------------
+# 実体の統合の判定（WP-M2-10b、harness/extract/merge_rules.py の alias_merge_allowed）
+# 明らかな食い違いがあるときは既存の実体に統合せず、新しい実体を作って
+# same_as_candidates に候補として残す。正しい統合（日英・略称・商品名・旧称）は変えない。
+# ---------------------------------------------------------------------------
+[merge]
+# 種別（entity_type）が違えば統合しない
+refuse_type_mismatch = true
+# 両側に英語名があり、正規化しても一致しない（どちらかが他方の文字の部分列でもない）なら統合しない
+refuse_name_en_mismatch = true
+# 主名が一致せず、一致したのが提案の別名だけで、その別名がどれも検査で落ちるなら統合しない
+refuse_bad_alias_only = true
+# 提案の主名と一致した別名がともに塩・水和物の語を持ち、語幹が違う（塩酸プラミペキソール／塩酸ロピニロール）
+refuse_salt_stem_mismatch = true
+# 英語名の部分列とみなす短い側の最小文字数（L-dopa と levodopa など）。暫定（Q 番号未割当。統括の判断待ち）
+en_subsequence_min_len = 3
+# 英語名の比較で除く語（塩・水和物）
+en_ignore_words = [
+  "hydrochloride", "dihydrochloride", "hcl", "hydrate", "monohydrate", "dihydrate", "trihydrate",
+  "sodium", "potassium", "calcium", "magnesium", "mesylate", "mesilate", "dimesylate", "maleate",
+  "sulfate", "sulphate", "tartrate", "bitartrate", "citrate", "fumarate", "succinate", "besylate",
+  "besilate", "acetate", "hydrobromide", "bromide", "chloride", "phosphate", "salt",
+]
+# 日本語名の塩・水和物の語（前後どちらに付いても除く。照合は normalize_for_search の後）
+ja_salt_affixes = [
+  "塩酸塩水和物", "塩酸塩", "塩酸", "水和物", "メシル酸塩", "メシル酸", "マレイン酸塩", "マレイン酸",
+  "硫酸塩", "硫酸", "酒石酸塩", "酒石酸", "クエン酸塩", "クエン酸", "フマル酸塩", "フマル酸",
+  "コハク酸塩", "コハク酸", "臭化水素酸塩", "臭化水素酸", "リン酸塩", "リン酸", "酢酸塩", "酢酸",
+  "ナトリウム", "カリウム", "カルシウム",
+]

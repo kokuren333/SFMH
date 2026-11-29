@@ -10,6 +10,7 @@ CheckResult. Every check returns ``{"id", "passed", "details": [str]}``.
 from __future__ import annotations
 
 import re
+import unicodedata
 from typing import Any, Iterable
 
 from harness import util
@@ -74,6 +75,7 @@ def check_required_slots(article: dict, body: dict, type_def: dict | None) -> di
 def check_unsourced_claims(body: dict, ckg: Any) -> dict:
     """MC-4: claim blocks have claim IDs that exist; prose has no numbers or recommendations."""
     details = []
+    names = draft_spaced_names(body, ckg)
     for page, slot, i, block in DR.iter_blocks(body):
         where = _where(page, slot, i)
         kind = block.get("type")
@@ -91,7 +93,7 @@ def check_unsourced_claims(body: dict, ckg: Any) -> dict:
             text = block.get("text") or ""
             if DR.ANY_REF_RE.search(text):
                 details.append(f"{where}: 説明ブロックに数値参照がある（数値は主張ブロックに書く）")
-            nums = util.numbers_in(strip_edition_years(DR.strip_refs(text)))
+            nums = util.numbers_in(strip_identifier_numbers(strip_edition_years(DR.strip_refs(text)), names))
             if nums:
                 details.append(f"{where}: 説明ブロックに数値 {', '.join(nums)}")
             words = [w for w in RECOMMENDATION_WORDS if w in text]
@@ -145,16 +147,133 @@ def strip_edition_years(text: str) -> str:
     return _EDITION_YEAR.sub("", text)
 
 
+# WS-7 (MC-4; R-7-11 too since COND1_FIX3 D-96): the number of a name such as a trial or a molecule is not a quantity.
+# "LUMEN-1", "COVID-19", "IL-6": letters, a hyphen, then an integer. "5-FU": an integer, a
+# hyphen, then capitals. Letters directly before a number ("HbA1c", "Stage3") are already
+# outside ``util.numbers_in`` (ASCII lookbehind). Kept as quantities: a decimal or grouped
+# number ("WMD-2.52"), a unit after the number ("ABC-12 件"), and an effect-measure label
+# before the hyphen ("HR-2", "MD-1").
+_IDENT_AFTER_WORD = re.compile(r"(?<![A-Za-z])([A-Za-z][A-Za-z0-9]*)([-‐‑‒–—])(\d+)(?!\d|[.,]\d)")
+_IDENT_BEFORE_CAPS = re.compile(r"(?<![0-9A-Za-z_.\-‐‑‒–—])(\d+)([-‐‑])(?=[A-Z]{2,})")
+_QUANTITY_UNIT = re.compile(
+    r"^\s*(?:%|パーセント|割|人|名|例|件|回|倍|錠|本|枚|施設|か国|カ国|ヶ国|点|ポイント|単位|"
+    r"mg|μg|µg|g|kg|mL|ml|L|mmHg|cm|mm|日|週|か月|ヶ月|カ月|ヵ月|月|年|歳|時間|分|秒)")
+_MEASURE_LABELS = {"rr", "or", "hr", "md", "smd", "wmd", "rd", "arr", "rrr", "nnt", "nnh", "irr", "ci",
+                   "ahr", "aor", "p", "n", "i2"}
+
+
+# COND1_FIX3 (D-96): a name written with a space before its number ("ENGAGE AF-TIMI 48",
+# "DECLARE-TIMI 58"). Only a name made of capital parts joined by a hyphen ("AF-TIMI") counts
+# by its shape; a single capital word ("TIMI 48") counts only when the same draft or the
+# evidence of its claims writes it as the tail of such a hyphenated name (``spaced_names``).
+# A single capital word + space + integer is otherwise a quantity ("INR 2", "BMI 30", "NIHSS 4").
+# Kept as quantities in every case: a decimal or grouped number, a unit or a comparison / range
+# after the number ("PT-INR 2〜3", "HAS-BLED 3以上", "AF-TIMI 48 例"), names containing an
+# effect-measure, score or laboratory label ("HR 0.79", "n 48", "PT-INR 2", "HAS-BLED 3"), and
+# names with a one-letter part ("LDL-C 100", "HAM-D 20").
+_DASH = "-‐‑‒–—"
+_NAME_PART = r"[A-Z][A-Z0-9]*"
+_SPACED_NAME = re.compile(rf"(?<![A-Za-z0-9_.{_DASH}])({_NAME_PART}(?:[{_DASH}]{_NAME_PART})*) (\d+)(?![0-9]|[.,]\d)")
+_QUANTITY_FOLLOW = re.compile(
+    rf"^\s*(?:以上|以下|未満|超|を超|より|程度|前後|台|倍|〜|～|~|[{_DASH}−]\s*\d|to\s*\d|対\s*\d|[/／:：]\s*\d)", re.I)
+_NAME_EXCLUDED = _MEASURE_LABELS | {
+    "inr", "pt", "aptt", "bmi", "ldl", "hdl", "tg", "sbp", "dbp", "bp", "lvef", "ef", "egfr", "gfr", "ccr",
+    "crcl", "cr", "hba1c", "bnp", "probnp", "ntprobnp", "qt", "qtc", "ps", "nihss", "mmse", "gcs", "ecog",
+    "nyha", "asa", "meld", "sofa", "apache", "has", "bled", "hasbled", "chads", "chads2", "cha2ds2", "vasc",
+    "ckd", "grade", "stage", "class", "score", "rct", "rcts", "sr", "ma", "nnt", "iqr", "sd", "se",
+    "ck", "mb", "cd", "tsh", "ast", "alt", "psa", "crp", "wbc", "plt", "hb", "hgb", "spo2", "pao2", "fev1",
+    "fvc", "vas", "nrs", "eq", "qol", "sf", "phq", "gad", "updrs", "edss", "adas", "cog", "ham", "homa", "ir",
+    "madrs", "kccq", "ahi", "ess", "pasi", "das28", "haq", "mrc", "gold", "who", "ipss", "ecg", "ekg"}
+
+
+def _spaced_parts(name: str) -> list[str]:
+    return [p for p in re.split(f"[{_DASH}]", name) if p]
+
+
+def _spaced_is_quantity(text: str, m: re.Match) -> bool:
+    name = m.group(1)
+    parts = _spaced_parts(name)
+    if any(p.lower() in _NAME_EXCLUDED for p in parts) or "".join(parts).lower() in _NAME_EXCLUDED:
+        return True
+    # a one-letter part is a laboratory / scale suffix ("LDL-C", "HAM-D"), not a name
+    if any(len(re.sub(r"[0-9]", "", p)) < 2 for p in parts):
+        return True
+    after = text[m.end():]
+    return bool(_QUANTITY_UNIT.match(after) or _QUANTITY_FOLLOW.match(after))
+
+
+def spaced_names(texts: Iterable[str]) -> frozenset[str]:
+    """Names "<word> <integer>" attested by a hyphenated name in the texts ("AF-TIMI 48" → "TIMI 48")."""
+    out: set[str] = set()
+    for raw in texts:
+        t = unicodedata.normalize("NFKC", raw or "")
+        for m in _SPACED_NAME.finditer(t):
+            parts = _spaced_parts(m.group(1))
+            if len(parts) >= 2 and not _spaced_is_quantity(t, m):
+                out.add(f"{m.group(1)} {m.group(2)}")
+                out.add(f"{parts[-1]} {m.group(2)}")
+    return frozenset(out)
+
+
+def strip_identifier_numbers(text: str, names: Iterable[str] = ()) -> str:
+    """Text with the numbers of names (trial / molecule identifiers) removed (MC-4, R-7-11).
+
+    Only drops numbers that cannot be a quantity of the article: an integer written
+    as part of a name, no unit after it, no effect-measure label before it.
+    ``names``: spaced names attested elsewhere (``spaced_names``), so that the short
+    form "TIMI 48" of "ENGAGE AF-TIMI 48" is a name too.
+    """
+    text = unicodedata.normalize("NFKC", text or "")
+    attested = set(names or ())
+
+    def after_word(m: re.Match) -> str:
+        if m.group(1).lower() in _MEASURE_LABELS or _QUANTITY_UNIT.match(text[m.end():]):
+            return m.group(0)
+        return m.group(1) + m.group(2) + "#"
+
+    def before_caps(m: re.Match) -> str:
+        return "#" + m.group(2)
+
+    text = _IDENT_BEFORE_CAPS.sub(before_caps, _IDENT_AFTER_WORD.sub(after_word, text))
+
+    def spaced(m: re.Match) -> str:
+        if _spaced_is_quantity(text, m):
+            return m.group(0)
+        if len(_spaced_parts(m.group(1))) >= 2 or f"{m.group(1)} {m.group(2)}" in attested:
+            return m.group(1) + " #"
+        return m.group(0)
+
+    return _SPACED_NAME.sub(spaced, text)
+
+
+def draft_spaced_names(body: dict, ckg: Any) -> frozenset[str]:
+    """Spaced names attested by the draft's texts and its claims' texts and evidence snippets."""
+    texts = [DR.strip_refs(t) for _p, _s, _i, b in DR.iter_blocks(body) for t in DR.block_texts(b)]
+    if ckg is not None:
+        for cid in DR.claim_ids_in(body):
+            c = ckg.get("claim", cid)
+            if not c:
+                continue
+            texts.append(c.get("text") or "")
+            texts += [(ckg.get("snippet", sid) or {}).get("text") or "" for sid in c.get("evidence") or []]
+    return spaced_names(texts)
+
+
 def check_direct_numbers(body: dict, ckg: Any) -> dict:
-    """R-7-11: numbers written directly (not as references) must match the cited claims."""
+    """R-7-11: numbers written directly (not as references) must match the cited claims.
+
+    The number of a name ("ENGAGE AF-TIMI 48", "LUMEN-1") is not a quantity: the same
+    identifier rule as MC-4 (WS-7, COND1_FIX3 D-96) removes it first.
+    """
     details = []
+    names = draft_spaced_names(body, ckg)
     for page, slot, i, block in DR.iter_blocks(body):
         if block.get("type") not in ("claim", "table"):
             continue
         claims = [c for c in (ckg.get("claim", cid) for cid in block.get("claim_ids") or []) if c]
         allowed = _claim_values(claims, lambda sid: ckg.get("snippet", sid))
         for text in DR.block_texts(block):
-            for token in util.numbers_in(strip_edition_years(DR.strip_refs(text))):
+            for token in util.numbers_in(strip_identifier_numbers(strip_edition_years(DR.strip_refs(text)), names)):
                 try:
                     value = float(token)
                 except ValueError:
@@ -325,7 +444,8 @@ def check_harm_caveat(article: dict, rendered: Any) -> dict:
 
 
 def check_disagree(body: dict, rendered: Any, ckg: Any) -> dict:
-    """D-10: a disagreeing double-extracted number is not shown; both values are in the caveats."""
+    """D-10: a disagreeing double-extracted number is not shown; both values are disclosed on the top
+    page, in the number record at its end (WS-6: moved there from the caveats chapter; same rule)."""
     details = []
     pages = _pages(rendered)
     top = pages.get("index.html", "")
@@ -338,8 +458,8 @@ def check_disagree(body: dict, rendered: Any, ckg: Any) -> dict:
     for cid in DR.claim_ids_in(body, "top"):
         c = ckg.get("claim", cid)
         if c and D.is_disagree(c) and rendered is not None:
-            if f'data-caveat="disagree" data-claim-id="{cid}"' not in top:
-                details.append(f"二重抽出が不一致の {cid} が留保に出ていない")
+            if f'data-record="disagree" data-claim-id="{cid}"' not in top:
+                details.append(f"二重抽出が不一致の {cid} がページ末尾の数値の記録に出ていない")
     return _result("D-10", details)
 
 
@@ -379,10 +499,10 @@ def _same_quantity(a: dict, b: dict) -> bool:
 
 
 def _units(text: str, ckg: Any) -> list[list]:
-    """Sentences of a text as token lists: ``("t", text)`` and ``("n", occurrence)``.
+    """Sentences of a text as token lists: ``("t", text)``, ``("j", text)`` and ``("n", occurrence)``.
 
     Occurrences are the number references (a composite text value gives one
-    occurrence per number, joined by its own text) and the numbers written
+    occurrence per number, joined by its own text, ``"j"``) and the numbers written
     directly, except numbers qualifying time ("追跡3年で") and edition years.
     """
     tokens: list[tuple[str, Any]] = []
@@ -415,39 +535,151 @@ def _units(text: str, ckg: Any) -> list[list]:
         nums = nums or [shown]
         for k, num in enumerate(nums):
             if k:
-                tokens.append(("t", joins[k - 1]))
+                tokens.append(("j", joins[k - 1]))
             tokens.append(("n", {"cid": cid, "path": path, "num": num, "composite": composite,
                                  "internal": k > 0}))
         pos = m.end()
     plain(text[pos:])
     sentences: list[list] = [[]]
     for kind, item in tokens:
-        if kind == "t":
+        if kind in ("t", "j"):
             pieces = _SENTENCE_BREAK.split(item)
             for k, piece in enumerate(pieces):
                 if k:
                     sentences.append([])
-                sentences[-1].append(("t", piece))
+                sentences[-1].append((kind, piece))
         else:
             sentences[-1].append(("n", item))
     return sentences
+
+
+# COND1_FIX3 (D-97): the source wording written next to labelled references, as NP-1's own
+# repair asks ("原文の表記を併記する"). A bracket is *isolated* -- numbers inside it are not
+# paired with numbers outside it, and the numbers before and after it are paired across it
+# as if it were absent -- when it is
+#   (a) a source bracket: it holds the marker 「原文の表記」, or a ``numeric.source_expression``
+#       reference of a claim that the same sentence labels with other references; or
+#   (b) a transcription bracket: its text is a verbatim part of the source wording of a
+#       claim that the same sentence both labels (a reference other than the source
+#       wording) and shows in its source wording (as in (a)).
+# Inside a source bracket, the source wording itself (the reference, or the text after the
+# marker equal to the claim's source wording) is *opaque* -- its numbers are not paired with
+# each other -- only when the same sentence labels that claim with other references. A
+# source wording that is the only presentation of its claim, or that stands outside a
+# bracket, is judged as before (a composite one still fails); so is every pair outside.
+_SOURCE_MARKER = re.compile(r"原文の?表記")
+_OPEN, _CLOSE = "(", ")"  # after NFKC: （ → (, ） → )
+_SOURCE_PATH = "numeric.source_expression"
+
+
+def _match_text(text: str) -> str:
+    return util.normalize_for_match(NP._mask(NP._nfkc(text or "")))
+
+
+def _source_wording(cid: str | None, ckg: Any) -> str:
+    claim = ckg.get("claim", cid) if (ckg is not None and cid) else None
+    return str(((claim or {}).get("numeric") or {}).get("source_expression") or "")
+
+
+def _split_brackets(sentence: list) -> list:
+    out = []
+    for kind, item in sentence:
+        if kind != "t":
+            out.append((kind, item))
+            continue
+        for piece in re.split(r"([()])", item):
+            if piece in (_OPEN, _CLOSE):
+                out.append(("b", piece))
+            elif piece:
+                out.append(("t", piece))
+    return out
+
+
+def _flat(elems: list) -> str:
+    return "".join(item if kind in ("t", "j", "b") else item["num"] for kind, item in elems)
+
+
+def _isolation(elems: list, ckg: Any) -> tuple[set[int], set[int]]:
+    """Indexes of the bracket characters that are isolated, and of the opaque number occurrences."""
+    pairs, stack = {}, []
+    for k, (kind, item) in enumerate(elems):
+        if kind == "b" and item == _OPEN:
+            stack.append(k)
+        elif kind == "b" and stack:
+            pairs[stack.pop()] = k
+    if not pairs:
+        return set(), set()
+    nums = [(k, it) for k, (kind, it) in enumerate(elems) if kind == "n"]
+    labelled = {it["cid"] for _k, it in nums if it["cid"] and it["path"] != _SOURCE_PATH}
+    shown_source = {it["cid"] for _k, it in nums if it["cid"] and it["path"] == _SOURCE_PATH}
+    isolated: set[int] = set()
+    opaque: set[int] = set()
+    transcription: list[tuple[int, int, str]] = []
+    for o, c in sorted(pairs.items()):
+        refs = [(k, it) for k, it in nums if o < k < c and it["path"] == _SOURCE_PATH]
+        marker = next((k for k in range(o + 1, c)
+                       if elems[k][0] == "t" and _SOURCE_MARKER.search(elems[k][1])), None)
+        if not refs and marker is None:
+            transcription.append((o, c, _match_text(_flat(elems[o + 1:c]))))
+            continue
+        if marker is None and not any(it["cid"] in labelled for _k, it in refs):
+            continue  # an unmarked source wording of a claim the sentence does not label: as before
+        isolated.update((o, c))
+        opaque.update(k for k, it in refs if it["cid"] in labelled)
+        if marker is not None and not refs:
+            head = elems[marker][1][_SOURCE_MARKER.search(elems[marker][1]).end():]
+            written = _match_text(re.sub(r"^\s*[:：]?", "", head) + _flat(elems[marker + 1:c]))
+            for cid in sorted(labelled):
+                wording = _match_text(_source_wording(cid, ckg))
+                if written and wording and written == wording:
+                    opaque.update(k for k, _it in nums if marker < k < c)
+                    shown_source.add(cid)
+                    break
+    for o, c, written in transcription:
+        if not re.search(r"[0-9]", written):
+            continue
+        for cid in sorted(labelled & shown_source):
+            wording = _match_text(_source_wording(cid, ckg))
+            if wording and written in wording:
+                isolated.update((o, c))
+                break
+    return isolated, opaque
 
 
 def presentation_problems(text: str, ckg: Any) -> list[str]:
     """NP-1 problems of one text unit (sentence-level, deterministic)."""
     problems: list[str] = []
     for sentence in _units(text, ckg):
-        prev, joiner = None, ""
-        for k, (kind, item) in enumerate(sentence):
-            if kind == "t":
-                joiner += item
+        elems = _split_brackets(sentence)
+        isolated, opaque = _isolation(elems, ckg)
+        prev, joiner, saved = None, "", []
+        for k, (kind, item) in enumerate(elems):
+            if kind == "b" and k in isolated:
+                if item == _OPEN:
+                    saved.append((prev, joiner))
+                    prev, joiner = None, ""
+                elif saved:
+                    prev, joiner = saved.pop()
+                continue
+            if kind != "n":
+                if not (kind == "j" and k - 1 in opaque):
+                    joiner += item
+                continue
+            if k in opaque:
                 continue
             enumeration = (prev is not None and prev.get("ident") and not item["cid"]
                            and joiner.strip() in ("・", "、", "，", ",") and not NP._UNIT_RE.match(joiner))
             if enumeration:
                 item = dict(item, ident=True)
             # "54人（45%）": a count and its percentage are one quantity (the n (%) form).
-            after = "".join(p for kd, p in sentence[k + 1:k + 2] if kd == "t")
+            after = ""
+            for j in range(k + 1, len(elems)):
+                kd, piece = elems[j]
+                if kd == "n" or j in isolated:
+                    break
+                after += piece
+                if after.strip():
+                    break
             n_pct = prev is not None and NP.count_with_percent(joiner, after)
             if prev is not None and not enumeration and not n_pct and not _same_quantity(prev, item) \
                     and not NP.pair_exempt(joiner) and not NP.has_label(joiner):

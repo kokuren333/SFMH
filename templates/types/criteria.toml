@@ -106,19 +106,61 @@ harm_not_applicable_note = "診断基準は介入を扱わないため、害の�
 [[sufficiency.efficacy]]
 id = "C1"
 label = "基準の原典を取得した"
+check = "criteria_items"
+alt_queries = ["{subject_en} criteria original article", "{subject} 基準 原著"]
 
 [[sufficiency.efficacy]]
 id = "C2"
 label = "日本の診断基準・指定難病基準との関係を確認した（記載なしならその事実を uncertainty claim にする）"
+check = "jp_position"
+claim_types = ["criteria_item", "definition", "recommendation", "regulatory_jp", "insurance"]
+alt_queries = ["{subject} 日本 診療ガイドライン 基準", "{subject} 指定難病 診断基準"]
 
 [[sufficiency.efficacy]]
 id = "C3"
 label = "基準の各項目を原表から取得した"
+check = "criteria_table"
+alt_queries = ["{subject_en} criteria table", "{subject} 基準 項目 表"]
 
+# THIN_FIX（D-102・D-103、本人 2026-11-29）: 基準の原典そのもの（C5。届かなければ探した記録を残して
+# 未確認）と、国際ガイドライン・SR・妥当性の検証（C4）を足す。下限は C9（基準・日本・国際・原典の 4）。
+[[sufficiency.efficacy]]
+id = "C4"
+label = "国際ガイドライン・SR・妥当性の検証研究（日本以外、ティア A/B）が基準を扱っている"
+check = "guideline_level"
+source_types = ["guideline", "sr_ma", "review", "rct", "observational"]
+exclude_jurisdiction = "JP"
+shortfall = "国際ガイドライン・SR・検証研究で基準を扱う claim がない"
+query = "{subject_en} validation systematic review"
+alt_queries = ["{subject_en} international guideline", "{subject_en} diagnostic accuracy validation study"]
+step = 3
+
+[[sufficiency.efficacy]]
+id = "C5"
+label = "基準の原典（基準を定めた原著）を取得した（無ければ探した記録を残して未確認）"
+check = "origin_source"
+allow_unverified = true
+textbook_ok = false
+shortfall = "基準の原典（原著）を取得していない"
+query = "{subject_en} original publication"
+alt_queries = ["{subject_en} criteria original article", "{subject} 原著 論文"]
+step = 2
+
+[[sufficiency.efficacy]]
+id = "C9"
+label = "出典の下限: 条件ごとに別の出典で満たした（4＝基準の項目・日本・国際・原典）"
+check = "source_floor"
+counts = ["C1", "C2", "C4", "C5"]
+shortfall = "条件を別々の出典で満たしていない"
+query = "{subject} 解説"
+alt_queries = ["{subject_en} review"]
+step = 3
+
+# max_queries_per_step・fetch_per_query は暴走止めの値（普通の計画が届かない水準、THIN_FIX D-101）。
 [research]
 order = [1, 2, 3, 4]
-max_queries_per_step = 3
-fetch_per_query = 2
+max_queries_per_step = 6
+fetch_per_query = 4
 
 [[research.steps]]
 step = 1
@@ -156,3 +198,30 @@ summary = "基準の組み立て"
 key_numbers = "数字で見る基準の性能"
 japan_box = "日本での扱い"
 caveats = "使うときの注意と限界"
+
+# 関連章と鑑別の規則（LEDGER §5 PL-1 所見 観点 1。M2 WP-M2-01 で追加）。
+# when = "jp_guideline_collected" は、その段で日本のガイドラインを採ったときだけ S3 が辿る（{guideline} に題名が入る）。
+[[research.follow]]
+kind = "related_chapters"
+step = 1
+query = "{guideline} {disease} Q&A"
+when = "jp_guideline_collected"
+reason = "日本のガイドラインを採ったので、問いに関わる関連章（Q&A の節。例: 検査の限界）を辿る"
+
+[[research.follow]]
+kind = "ddx"
+step = 1
+query = "{disease} 鑑別診断 ガイドライン"
+reason = "鑑別疾患（ddx モジュールの入力）について、日本のガイドラインの鑑別の章を集める"
+
+[[research.follow]]
+kind = "ddx"
+step = 3
+query = "{disease} differential diagnosis criteria"
+reason = "鑑別疾患（ddx モジュールの入力）の一次資料・海外のガイドラインを集める"
+
+# 調査の範囲（LEDGER §5 PL-0 C の脱線の抑止。M2 WP-M2-01 で追加）。問いが求めないときは、保険の施設基準などを収集しない。
+[research.scope]
+off_topic_keywords = ["施設基準", "算定要件", "疑義解釈", "診療報酬点数", "点数表"]
+asked_keywords = ["保険", "診療報酬", "施設基準", "算定", "費用", "自己負担", "点数"]
+source_type_limits = { insurance = 1 }

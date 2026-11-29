@@ -147,9 +147,10 @@ class S2Tests(unittest.TestCase):
         self.assertTrue(any(q["counter"] for q in queries))
         self.assertLessEqual(len(queries), h.CONFIG["budgets"]["cq"]["searches"][0])
         # R-6-16: the harm reservation is taken at S2
+        # THIN_FIX (D-101): the limits are safety valves now (cq 70 / 280); the reservation keeps 30 %.
         state = BudgetLedger(self.dir, h.CONFIG).report(ctx.job_id)
-        self.assertEqual(state["reserved"], {"search": 5, "fetch": 6})
-        self.assertEqual(out["budget"]["search"]["efficacy_max"], 10)
+        self.assertEqual(state["reserved"], {"search": 21, "fetch": 84})
+        self.assertEqual(out["budget"]["search"]["efficacy_max"], 49)
         self.assertEqual([r["id"] for r in out["sufficiency_template"]], ["E1", "E2", "E3", "H1", "H2", "H3"])
 
     def test_bottom_up_plans_are_cut_down(self):
@@ -161,7 +162,10 @@ class S2Tests(unittest.TestCase):
         ctx.run("S1", s1_classify.run)
         out = ctx.run("S2", s2_plan.run)
         step2 = next(s for s in out["steps"] if s["step"] == 2)
-        self.assertLessEqual(sum(not q["counter"] for q in step2["queries"]), 4)
+        # THIN_FIX (D-101): the per-step cap is a safety valve (6), still far below the flood of 30.
+        self.assertLessEqual(sum(not q["counter"] for q in step2["queries"]),
+                             types.load_type("cq")["research"]["max_queries_per_step"])
+        self.assertEqual(types.load_type("cq")["research"]["max_queries_per_step"], 6)
         self.assertIn("truncated_step:2", out["plan_fixes"])
         # every step still has a top-down query (empty steps get a rule default)
         self.assertTrue(all(s["queries"] for s in out["steps"]))

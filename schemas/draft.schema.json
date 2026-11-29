@@ -25,7 +25,9 @@
       "properties": {
         "prompt_versions": {"type": "object", "additionalProperties": {"type": "string"}},
         "advice_applied": {"type": "boolean"},
-        "repairs_applied": {"type": "array", "items": {"type": "string"}}
+        "repairs_applied": {"type": "array", "items": {"type": "string"}},
+        "writing": {"type": "object", "description": "WS-6: writing_skills version and the fragments of the article-top prompt as name@sha256[:12] (no prompt body)"},
+        "repair_writing": {"type": "object", "description": "WS-6: the same for the last repair prompt, with its prompt_version"}
       }
     }
   },
@@ -53,7 +55,7 @@
         "caption": {"type": "string"},
         "columns": {"type": "array", "items": {"type": "string"}},
         "rows": {"type": "array", "items": {"type": "array", "items": {"type": "string"}}},
-        "figure": {"enum": ["effect_chart", "criteria_flowchart", "guideline_compare"]},
+        "figure": {"enum": ["effect_chart", "criteria_flowchart", "guideline_compare", "certainty_matrix", "mechanism_diagram", "course_timeline", "evidence_timeline"]},
         "title": {"type": "string"}
       },
       "allOf": [

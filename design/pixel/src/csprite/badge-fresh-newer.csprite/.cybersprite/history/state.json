@@ -1,0 +1,12 @@
+{
+  "undo_stack": [
+    0
+  ],
+  "redo_stack": [],
+  "last_saved_sha256": "8f4c4cbf1a9e9bd3889da46f52deded0d947acf40ba8d585b8ee8b0e3cda02ae",
+  "journal_position": {
+    "revision": 1,
+    "segment": "journal.jsonl",
+    "bytes": 823
+  }
+}

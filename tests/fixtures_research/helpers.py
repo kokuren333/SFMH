@@ -170,7 +170,9 @@ def claim(ctx, claim_type, text, entities, evidence, jurisdiction="INTL", **extr
     return rec
 
 
-def fake_s4_cq(ctx, *, with_label_harm=True, with_jp=True):
+def fake_s4_cq(ctx, *, with_label_harm=True, with_jp=True, with_label_contra=False):
+    """S4 stand-in for the CQ fixture. ``with_label_contra`` adds the insert's
+    contraindication claim: since D-92, H1 wants both kinds per drug, as MC-16 does."""
     from harness.research import common
     s1, s3 = ctx.outputs("S1"), ctx.outputs("S3")
     w = common.diff_writer(ctx)
@@ -202,6 +204,11 @@ def fake_s4_cq(ctx, *, with_label_harm=True, with_jp=True):
         w.add(claim(ctx, "harm", "レボドパの重大な副作用に悪性症候群がある。", ents("intervention"), [snp],
                     jurisdiction="JP", severe=True))
         written += 1
+        if with_label_contra:
+            snp = _snippet(w, sv, "【禁忌】閉塞隅角緑内障")
+            w.add(claim(ctx, "contraindication", "レボドパは閉塞隅角緑内障の患者に禁忌である。",
+                        ents("intervention"), [snp], jurisdiction="JP"))
+            written += 1
     if data.U_SR in by_url:
         sv = by_url[data.U_SR]
         snp = _snippet(w, sv, "Levodopa was associated with greater improvement in motor scores than dopamine agonists.")

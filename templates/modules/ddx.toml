@@ -1,0 +1,19 @@
+# 詳細ページのモジュール定義（REQ §7.5、R-7-16: モジュールはデータで足せる）。
+# 読み手: harness/write/modules.py の load_module_defs。
+# inputs の各組は claim の条件。claim はどれかの組に当てはまればこのモジュールで使う。
+# required = true の組がすべて min 件以上そろったときだけ採用する（足りなければ不採用＋理由 R-7-14）。
+id = "ddx"
+title = "鑑別"
+desc = "鑑別疾患と、それぞれを見分ける手がかり"
+needs = "鑑別疾患（比較の役割を持つ疾患の実体）に紐づく claim"
+render = "ddx"
+output = "表（鑑別疾患ごとの行。手がかりは claim 単位で引用）"
+guide = """鑑別疾患ごとの「見分ける手がかり」は、このあと機械が claim から表にします。表の前には、鑑別で何を見分けるのか（どの症状・所見・経過が分かれ目になるか）を短い文で示してください。表にない疾患を挙げたり、手がかりを推測で足したりしないでください。"""
+
+[[inputs]]
+name = "clue"
+label = "鑑別疾患と見分ける手がかり"
+entity_types = ["disease"]
+entity_roles = ["comparator"]
+required = true
+min = 1

@@ -9,8 +9,10 @@ from .models import BuildError
 # Data, rather than a theme heuristic: strong red denotes harm or a warning.
 WARNING_CLASSES = frozenset({
     "warning", "harm", "harm-box", "contraindication", "severe-harm",
-    "harm-insufficient", "gate-warning", "safety-warning", "caveat-disagree", "num--error",
+    "harm-insufficient", "gate-warning", "safety-warning", "num--error",
 })
+# WS-6 (G2 の 10): "caveat-disagree" left the list. The disagreement record is a process record in
+# the back matter (.number-record) and must not borrow the warning color.
 COLOR_KEYS = ("background", "surface", "text", "primary", "soft_surface", "warning")
 
 

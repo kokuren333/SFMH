@@ -107,15 +107,19 @@ class StageDoubleTests(unittest.TestCase):
         self.assertIn("第2抽出の値を採用", c["double_extraction"]["note"])
 
     def test_disagree_keeps_both(self):
-        _, _, out, c = self.run_case(itt_claim(value=0.57), second(0.58, 0.61, 0.92))
+        # D-100: both values are written in the source (ITT and PP sentences), so neither side is
+        # settled by the snippets. A first value written nowhere is discarded (number_not_in_snippet,
+        # tests/test_cond1fix3_s4_number_check.py).
+        _, _, out, c = self.run_case(itt_claim(), second(0.68, 0.54, 0.86, snippet=PP_SENTENCE))
         self.assertEqual(c["double_extraction"]["status"], "disagree")
-        self.assertEqual(c["numeric"]["value"], 0.57)
-        self.assertEqual(c["double_extraction"]["second_value"]["value"], 0.58)
+        self.assertEqual(c["numeric"]["value"], 0.75)
+        self.assertEqual(c["double_extraction"]["second_value"]["value"], 0.68)
         self.assertEqual(out["double_extraction"]["disagree"], 1)
 
     def test_pp_value_mislabelled_as_itt_is_detected(self):
         """Scripted first extraction takes the per-protocol HR and calls it ITT."""
         first = itt_claim(value=0.68, lo=0.54, hi=0.86, snippet=PP_SENTENCE, analysis_set="ITT")
+        first["numeric"]["arms"] = []   # D-100: the PP sentence gives no arm counts (the ITT ones are not in it)
         _, _, out, c = self.run_case(first, second(0.75, 0.61, 0.92, snippet=ITT_SENTENCE))
         self.assertEqual(c["double_extraction"]["status"], "disagree")
         self.assertEqual(c["double_extraction"]["second_value"]["value"], 0.75)

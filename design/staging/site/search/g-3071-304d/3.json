@@ -1,0 +1,33 @@
+{
+  "entries": {
+    "parkinson-mds-criteria": {
+      "article_type": "criteria",
+      "hub_score": 0,
+      "terms": [
+        "mds臨床診断基準ぱきんそん病",
+        "ぱきんそんびょう",
+        "ぱきんそん病",
+        "ぱきんそん病の診断基準と除外基準",
+        "ぱきんそん病診療がいどらいん2018",
+        "早期ぱきんそん病",
+        "進行期ぱきんそん病"
+      ],
+      "title": "パーキンソン病の診断基準と除外基準",
+      "url": "a/parkinson-mds-criteria/"
+    },
+    "pd-aerobic-exercise": {
+      "article_type": "cq",
+      "hub_score": 0,
+      "terms": [
+        "ぱきんそんびょう",
+        "ぱきんそん病",
+        "ぱきんそん病に運動療法は有効か",
+        "早期ぱきんそん病",
+        "進行期ぱきんそん病"
+      ],
+      "title": "パーキンソン病に運動療法は有効か",
+      "url": "a/pd-aerobic-exercise/"
+    }
+  },
+  "version": 1
+}

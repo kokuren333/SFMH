@@ -8,8 +8,8 @@ import math
 
 from harness.util import normalize_for_match
 from harness.write import numbers as NP
-from .svg import (Figure, LINE, alternative, attrs, coord, esc, number, number_text,
-                  numeric_attrs, numeric_label, numeric_text, selected,
+from .svg import (Figure, LINE, alternative, attrs, coord, esc, is_number, number, number_text,
+                  numeric_attrs, numeric_label, numeric_text, omission, selected,
                   svg_document, table, text, text_lines, wrap)
 
 
@@ -126,6 +126,17 @@ def _panel(claims: list[dict], label: str, scale: str, reference: int | None,
 
 TEXT_VALUE = "数値として描画できないため非表示"
 TEXT_VALUE_SHOWN = "文字列の値のため図には描画しない（値は表に記載）"
+# D-72: reasons recorded in ``Figure.omitted`` (machine-readable; not reader text).
+NOT_NUMERIC_QUANTITY = "quantity_value_not_numeric"
+NOT_NUMERIC_CI_LEVEL = "ci_level_not_numeric"
+_OMIT_REASON = {
+    "数値不一致のため非表示": "double_extraction_disagree",
+    "対数軸の範囲外のため非表示": "outside_log_axis",
+    "信頼区間と値の順序が不正のため非表示": "interval_order_invalid",
+    "描画範囲外のため非表示": "outside_drawable_range",
+    TEXT_VALUE: "value_not_numeric",
+    TEXT_VALUE_SHOWN: "value_not_numeric_shown_in_table",
+}
 
 
 def _text_value(c: dict) -> str | None:
@@ -145,8 +156,13 @@ def _text_value(c: dict) -> str | None:
     return "".join(out)
 
 
-def _strict_value(c: dict, value_cell: str, unit_cell: str) -> tuple[str, str]:
-    """D-67: labelled parts of a composite value, the source wording of a conversion, quantities."""
+def _strict_value(c: dict, value_cell: str, unit_cell: str,
+                  omitted: list[dict] | None = None) -> tuple[str, str]:
+    """D-67: labelled parts of a composite value, the source wording of a conversion, quantities.
+
+    D-72: a quantity whose value is not a number ("少なくとも6", "無期限") is shown in the source
+    wording, as plain text (no numeric provenance, nothing converted), and recorded in ``omitted``.
+    """
     n = c["numeric"]
     parts = NP.composite_parts(n)
     if parts:
@@ -174,7 +190,14 @@ def _strict_value(c: dict, value_cell: str, unit_cell: str) -> tuple[str, str]:
             notes = [x for x in (NP.stage_label(q.get("stage")), str(q.get("analysis_set") or "").strip()) if x]
             if str(q.get("reason") or "").strip():
                 notes.append("理由: " + str(q["reason"]).strip())
-            items.append(esc(str(q["label"]).strip() + " ") + numeric_label_path(c, f"quantities.{q['index']}.value")
+            path = f"quantities.{q['index']}.value"
+            if is_number(q["value"]):
+                shown = numeric_label_path(c, path)
+            else:
+                shown = esc(str(q["value"]).strip())
+                if omitted is not None:
+                    omitted.append(omission(c, "numeric." + path, NOT_NUMERIC_QUANTITY))
+            items.append(esc(str(q["label"]).strip() + " ") + shown
                          + esc((" " + str(q["unit"]).strip()) if q.get("unit") else "")
                          + esc(f"（{'、'.join(notes)}）" if notes else ""))
         value_cell += "<br>" + esc("内訳: ") + "／".join(items)
@@ -202,6 +225,7 @@ def effect_chart(claims: list[dict], *, title: str, entity_names: dict[str, str]
     claims = selected(claims, "key_number")
     panels = defaultdict(list)
     rows = []
+    omitted: list[dict] = []
     for c in claims:
         measure, scale, reference = _measure(c)
         n = c["numeric"]
@@ -214,21 +238,38 @@ def effect_chart(claims: list[dict], *, title: str, entity_names: dict[str, str]
             return numeric_label(c, field) if n.get(field) is not None else "記載なし"
         ci = "信頼区間の記載なし" if status == "信頼区間の記載なし" else (
             cell("ci_low") + " 〜 " + cell("ci_high"))
-        level = (numeric_label(c, "ci_level") + "%" if n.get("ci_level") is not None and "非表示" not in status else "記載なし")
+        if n.get("ci_level") is None or "非表示" in status:
+            level = "記載なし"
+        elif is_number(n["ci_level"]):
+            level = numeric_label(c, "ci_level") + "%"
+        else:  # D-72: the source wording, nothing converted
+            level = esc(str(n["ci_level"]).strip())
+            omitted.append(omission(c, "numeric.ci_level", NOT_NUMERIC_CI_LEVEL))
         value_cell, unit_cell = cell("value"), esc(unit or "記載なし")
         if status == TEXT_VALUE and isinstance(n.get("value"), str) and _text_value(c) is not None \
                 and text_verified is not None and text_verified(c):
             # D-67: a text value is not drawn, but its numbers stay in the table (not "—").
             value_cell, status = _text_value(c), TEXT_VALUE_SHOWN
-            value_cell, unit_cell = _strict_value(c, value_cell, unit_cell)
+            value_cell, unit_cell = _strict_value(c, value_cell, unit_cell, omitted)
         elif "非表示" not in status:
-            value_cell, unit_cell = _strict_value(c, value_cell, unit_cell)
+            value_cell, unit_cell = _strict_value(c, value_cell, unit_cell, omitted)
+        if "非表示" in status or status == TEXT_VALUE_SHOWN:
+            # D-72: not a point of the drawing; the claim stays in the table.
+            omitted.append(dict(omission(c, "numeric.value", _OMIT_REASON.get(status, "not_drawn")),
+                                note=status))
         rows.append([f'<span{attrs(data_claim_id=c["id"])}>{esc(_label(c, entity_names))}</span>',
                      esc(measure), value_cell, ci, level, unit_cell,
                      esc(n.get("follow_up") or "記載なし"), esc(status or "区間あり")])
     svg = "".join(_panel(group, measure + (f" [{unit}]" if unit else ""), scale, reference, entity_names, title)
                   for (measure, scale, reference, unit), group in sorted(panels.items(), key=lambda item: (item[0][0], item[0][3])))
+    primary = table(title, ["アウトカム／比較", "指標", "値", "信頼区間", "信頼水準", "単位", "追跡期間", "注記"], rows)
+    drawn = True
     if not claims:
         message = wrap("対象の key_number claim なし")
         svg = svg_document(title, 26 + LINE * len(message), text_lines(12, 26, message))
-    return Figure("effect_chart", svg, alternative(table(title, ["アウトカム／比較", "指標", "値", "信頼区間", "信頼水準", "単位", "追跡期間", "注記"], rows)), [c["id"] for c in claims])
+    elif not svg:
+        # D-72: no panel could be made (svg empty) -> no figure; the renderer shows the table.
+        # Panels without a drawable point are kept as before (existing published output).
+        drawn = False
+    return Figure("effect_chart", svg, alternative(primary), [c["id"] for c in claims],
+                  omitted=omitted, drawn=drawn, primary_table="" if drawn else primary)

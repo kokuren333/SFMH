@@ -1,0 +1,754 @@
+[
+ {
+  "job": "job_73671f1c59338d6c",
+  "subject": "NIHSS",
+  "url": "https://cde.nlm.nih.gov/formView?tinyId=XJ_O0J4ri7",
+  "old_source_type": "other",
+  "step": 0,
+  "hit": {
+   "snippet": "Defines NIHSS as the NIH Stroke Scale, a 15-item neurological examination used to assess stroke effects across consciousness, language, vision, movement, sensation, and related functions.",
+   "source_hint": "NIH/NLM Common Data Elements repository; NINDS stewarded",
+   "title": "NIH Stroke Scale (NIHSS)",
+   "url": "https://cde.nlm.nih.gov/formView?tinyId=XJ_O0J4ri7"
+  },
+  "hit_found": true,
+  "biblio_memo": {},
+  "before": "needs_review",
+  "after_d105": "needs_review",
+  "after": "needs_review",
+  "after_tier": "needs_review"
+ },
+ {
+  "job": "job_73671f1c59338d6c",
+  "subject": "NIHSS",
+  "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC9615334/",
+  "old_source_type": "guideline",
+  "step": 1,
+  "hit": {
+   "snippet": "日本脳卒中学会の2021年ガイドライン全文。NIHSSを含む脳卒中の評価・治療に関する推奨を掲載。",
+   "source_hint": "査読付きガイドライン論文（PMC全文）",
+   "title": "Japan Stroke Society Guideline 2021 for the Treatment of Stroke",
+   "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC9615334/"
+  },
+  "hit_found": true,
+  "biblio_memo": {},
+  "before": "needs_review",
+  "after_d105": "needs_review",
+  "after": "needs_review",
+  "after_tier": "needs_review"
+ },
+ {
+  "job": "job_73671f1c59338d6c",
+  "subject": "NIHSS",
+  "url": "https://www.ninds.nih.gov/health-information/stroke/assess-and-treat",
+  "old_source_type": "other",
+  "step": 0,
+  "hit": {
+   "snippet": "NINDS describes the NIH Stroke Scale as a standardized tool clinicians use to assess stroke severity and measure neurological function and deficits.",
+   "source_hint": "Official NINDS guidance",
+   "title": "Assess and Treat",
+   "url": "https://www.ninds.nih.gov/health-information/stroke/assess-and-treat"
+  },
+  "hit_found": true,
+  "biblio_memo": {},
+  "before": "needs_review",
+  "after_d105": "fetch_candidate",
+  "after": "fetch_candidate",
+  "after_tier": "B"
+ },
+ {
+  "job": "job_73671f1c59338d6c",
+  "subject": "NIHSS",
+  "url": "https://www.ninds.nih.gov/sites/default/files/2024-05/KnowStroke_NIHStrokeScale_May2024_508c.pdf",
+  "old_source_type": "other",
+  "step": 0,
+  "hit": {
+   "snippet": "Official NINDS NIH Stroke Scale booklet with instructions and scale definitions for each examination item.",
+   "source_hint": "Official NIH/NINDS scale booklet (PDF)",
+   "title": "Know Stroke: NIH Stroke Scale",
+   "url": "https://www.ninds.nih.gov/sites/default/files/2024-05/KnowStroke_NIHStrokeScale_May2024_508c.pdf"
+  },
+  "hit_found": true,
+  "biblio_memo": {},
+  "before": "needs_review",
+  "after_d105": "fetch_candidate",
+  "after": "fetch_candidate",
+  "after_tier": "B"
+ },
+ {
+  "job": "job_73671f1c59338d6c",
+  "subject": "NIHSS",
+  "url": "https://www.ninds.nih.gov/sites/default/files/documents/NIH-Stroke-Scale_updatedFeb2024_508.pdf",
+  "old_source_type": "other",
+  "step": 0,
+  "hit": {
+   "snippet": "Official NIH Stroke Scale assessment form with item instructions and score definitions.",
+   "source_hint": "NINDS official assessment form (PDF)",
+   "title": "NIH Stroke Scale",
+   "url": "https://www.ninds.nih.gov/sites/default/files/documents/NIH-Stroke-Scale_updatedFeb2024_508.pdf"
+  },
+  "hit_found": true,
+  "biblio_memo": {},
+  "before": "needs_review",
+  "after_d105": "fetch_candidate",
+  "after": "fetch_candidate",
+  "after_tier": "B"
+ },
+ {
+  "job": "job_73d20cddb1af711e",
+  "subject": "MoCA",
+  "url": "https://pubmed.ncbi.nlm.nih.gov/15817019/",
+  "old_source_type": "other",
+  "step": 0,
+  "hit": {
+   "snippet": "MoCAを軽度認知障害のスクリーニング検査として説明し、日本語版MoCA-Jにも触れています。",
+   "source_hint": "原著論文（PubMed）",
+   "title": "The Montreal Cognitive Assessment, MoCA: a brief screening tool for mild cognitive impairment",
+   "url": "https://pubmed.ncbi.nlm.nih.gov/15817019/"
+  },
+  "hit_found": true,
+  "biblio_memo": {
+   "biblio-pmid-42d553b5198c1ced": {
+    "doi": "10.1111/j.1532-5415.2005.53221.x",
+    "found": true,
+    "journal": "Journal of the American Geriatrics Society",
+    "pmid": "15817019",
+    "retracted": false,
+    "title": "The Montreal Cognitive Assessment, MoCA: a brief screening tool for mild cognitive impairment.",
+    "year": "2005"
+   }
+  },
+  "before": "needs_review",
+  "after_d105": "fetch_candidate",
+  "after": "fetch_candidate",
+  "after_tier": "B"
+ },
+ {
+  "job": "job_73d20cddb1af711e",
+  "subject": "MoCA",
+  "url": "https://pubmed.ncbi.nlm.nih.gov/20141536/",
+  "old_source_type": "other",
+  "step": 1,
+  "hit": {
+   "snippet": "MoCA-Jの日本人高齢者における信頼性と妥当性を検証した研究。",
+   "source_hint": "原著研究（PubMed掲載）",
+   "title": "Brief screening tool for mild cognitive impairment in older Japanese: validation of the Japanese version of the Montreal Cognitive Assessment.",
+   "url": "https://pubmed.ncbi.nlm.nih.gov/20141536/"
+  },
+  "hit_found": true,
+  "biblio_memo": {
+   "biblio-pmid-cfed053f357fe9a9": {
+    "doi": "10.1111/j.1447-0594.2010.00585.x",
+    "found": true,
+    "journal": "Geriatrics & gerontology international",
+    "pmid": "20141536",
+    "retracted": false,
+    "title": "Brief screening tool for mild cognitive impairment in older Japanese: validation of the Japanese version of the Montreal Cognitive Assessment.",
+    "year": "2010"
+   }
+  },
+  "before": "needs_review",
+  "after_d105": "fetch_candidate",
+  "after": "fetch_candidate",
+  "after_tier": "B"
+ },
+ {
+  "job": "job_73d20cddb1af711e",
+  "subject": "MoCA",
+  "url": "https://www.jacr.jp/cms/wp-content/uploads/2026/03/Guide20260403_comp.pdf",
+  "old_source_type": "other",
+  "step": 1,
+  "hit": {
+   "snippet": "MoCA-Jを含む認知機能スクリーニング検査の結果のみで認知症は診断できないと説明する認知機能評価資料。",
+   "source_hint": "日本リハビリテーション医学会関連ガイド資料（PDF）",
+   "title": "認知機能の評価",
+   "url": "https://www.jacr.jp/cms/wp-content/uploads/2026/03/Guide20260403_comp.pdf"
+  },
+  "hit_found": true,
+  "biblio_memo": {},
+  "before": "needs_review",
+  "after_d105": "needs_review",
+  "after": "needs_review",
+  "after_tier": "needs_review"
+ },
+ {
+  "job": "job_73d20cddb1af711e",
+  "subject": "MoCA",
+  "url": "https://www.ncgg.go.jp/hospital/iryokankei/documents/nintishomanual2025.pdf",
+  "old_source_type": "other",
+  "step": 0,
+  "hit": {
+   "snippet": "国立長寿医療研究センターのマニュアルで、MOCA-J（Montreal Cognitive Assessment-Japanese）として検査を紹介しています。",
+   "source_hint": "国立研究開発法人の資料",
+   "title": "認知症ケアマニュアル2025",
+   "url": "https://www.ncgg.go.jp/hospital/iryokankei/documents/nintishomanual2025.pdf"
+  },
+  "hit_found": true,
+  "biblio_memo": {},
+  "before": "needs_review",
+  "after_d105": "needs_review",
+  "after": "fetch_candidate",
+  "after_tier": "B"
+ },
+ {
+  "job": "job_73d20cddb1af711e",
+  "subject": "MoCA",
+  "url": "https://www.scj.go.jp/ja/member/iinkai/ninchi/pdf/ninchi-siryo2401-5.pdf",
+  "old_source_type": "guideline",
+  "step": 1,
+  "hit": {
+   "snippet": "軽度認知障害を検出する際はMMSEだけでは十分でなく、Montreal Cognitive Assessment-Japanese version（MoCA-J）が推奨されるとするガイドライン資料。",
+   "source_hint": "日本学術会議のガイドライン資料（PDF）",
+   "title": "資料５：軽度認知障害（MCIガイドライン）",
+   "url": "https://www.scj.go.jp/ja/member/iinkai/ninchi/pdf/ninchi-siryo2401-5.pdf"
+  },
+  "hit_found": true,
+  "biblio_memo": {},
+  "before": "needs_review",
+  "after_d105": "needs_review",
+  "after": "needs_review",
+  "after_tier": "needs_review"
+ },
+ {
+  "job": "job_90dfba9a6e3ffe62",
+  "subject": "UPDRS",
+  "url": "https://ja.movementdisorders.org/MDS/%E5%AD%A6%E4%BD%8D/%E8%A9%95%E4%BE%A1%E3%82%B9%E3%82%B1%E3%83%BC%E3%83%AB/MDS-%E6%8E%A8%E5%A5%A8%E8%A9%95%E4%BE%A1%E5%B0%BA%E5%BA%A6.htm",
+  "old_source_type": "other",
+  "step": 1,
+  "hit": {
+   "snippet": "MDSが推奨する評価尺度のページで、パーキンソン病向けMDS-UPDRSを掲載。",
+   "source_hint": "学会公式情報",
+   "title": "MDS-Recommended Rating Scales",
+   "url": "https://ja.movementdisorders.org/MDS/%E5%AD%A6%E4%BD%8D/%E8%A9%95%E4%BE%A1%E3%82%B9%E3%82%B1%E3%83%BC%E3%83%AB/MDS-%E6%8E%A8%E5%A5%A8%E8%A9%95%E4%BE%A1%E5%B0%BA%E5%BA%A6.htm"
+  },
+  "hit_found": true,
+  "biblio_memo": {},
+  "before": "needs_review",
+  "after_d105": "fetch_candidate",
+  "after": "fetch_candidate",
+  "after_tier": "B"
+ },
+ {
+  "job": "job_90dfba9a6e3ffe62",
+  "subject": "UPDRS",
+  "url": "https://www.jspt.or.jp/upload/branch/jsptdm/obj/files/%E7%90%86%E5%AD%A6%E7%99%82%E6%B3%95%E8%A8%BA%E7%99%82%E3%82%AB%E3%82%99%Eイ%E3%83%89%E3%83%A9%Eイ%E3%83%B3%E3%80%80%E7%AC%AC1%E7%89%88%E3%80%80%E3%83%80%E3%82%A4%E3%82%B8%E3%82%A7%E3%82%B9%E3%83%88%E7%89%88.pdf",
+  "old_source_type": "guideline",
+  "step": 1,
+  "hit": {
+   "snippet": "日本理学療法士協会の診療ガイドライン資料。UPDRSをパーキンソン病の疾患特異的評価指標として扱う。",
+   "source_hint": "診療ガイドライン",
+   "title": "理学療法診療ガイドライン 第1版 ダイジェスト版",
+   "url": "https://www.jspt.or.jp/upload/branch/jsptdm/obj/files/%E7%90%86%E5%AD%A6%E7%99%82%E6%B3%95%E8%A8%BA%E7%99%82%E3%82%AB%E3%82%99%Eイ%E3%83%89%E3%83%A9%Eイ%E3%83%B3%E3%80%80%E7%AC%AC1%E7%89%88%E3%80%80%E3%83%80%E3%82%A4%E3%82%B8%E3%82%A7%E3%82%B9%E3%83%88%E7%89%88.pdf"
+  },
+  "hit_found": true,
+  "biblio_memo": {},
+  "before": "needs_review",
+  "after_d105": "needs_review",
+  "after": "needs_review",
+  "after_tier": "needs_review"
+ },
+ {
+  "job": "job_90dfba9a6e3ffe62",
+  "subject": "UPDRS",
+  "url": "https://www.parkinsons.org.uk/professionals/resources/mds-unified-parkinsons-disease-rating-scale-mds-updrs",
+  "old_source_type": "other",
+  "step": 0,
+  "hit": {
+   "snippet": "The MDS-UPDRS is a comprehensive assessment of motor and non-motor symptoms associated with Parkinson’s disease, organized into four parts.",
+   "source_hint": "Parkinson’s UK clinical resource",
+   "title": "MDS Unified Parkinson's Disease Rating Scale (MDS-UPDRS)",
+   "url": "https://www.parkinsons.org.uk/professionals/resources/mds-unified-parkinsons-disease-rating-scale-mds-updrs"
+  },
+  "hit_found": true,
+  "biblio_memo": {},
+  "before": "needs_review",
+  "after_d105": "needs_review",
+  "after": "needs_review",
+  "after_tier": "needs_review"
+ },
+ {
+  "job": "job_90dfba9a6e3ffe62",
+  "subject": "UPDRS",
+  "url": "https://www.parkinsons.va.gov/resources/UPDRS.asp",
+  "old_source_type": "other",
+  "step": 0,
+  "hit": {
+   "snippet": "The original UPDRS has four parts: mentation, behavior and mood; activities of daily living; motor examination; and complications of therapy.",
+   "source_hint": "US Department of Veterans Affairs Parkinson’s Disease Research, Education and Clinical Centers",
+   "title": "UPDRS",
+   "url": "https://www.parkinsons.va.gov/resources/UPDRS.asp"
+  },
+  "hit_found": true,
+  "biblio_memo": {},
+  "before": "needs_review",
+  "after_d105": "needs_review",
+  "after": "needs_review",
+  "after_tier": "needs_review"
+ },
+ {
+  "job": "job_a9a9f935f19a4943",
+  "subject": "MS略称",
+  "url": "https://dictionary.cambridge.org/us/dictionary/english/ms",
+  "old_source_type": "other",
+  "step": 0,
+  "hit": {
+   "snippet": "Dictionary entries include manuscript and Mississippi among the written meanings of “MS,” illustrating that the abbreviation depends on context.",
+   "source_hint": "Cambridge English Dictionary",
+   "title": "MS | definition in the Cambridge English Dictionary",
+   "url": "https://dictionary.cambridge.org/us/dictionary/english/ms"
+  },
+  "hit_found": true,
+  "biblio_memo": {},
+  "before": "needs_review",
+  "after_d105": "needs_review",
+  "after": "needs_review",
+  "after_tier": "needs_review"
+ },
+ {
+  "job": "job_a9a9f935f19a4943",
+  "subject": "MS略称",
+  "url": "https://www.mhlw.go.jp/stf/newpage_53881.html",
+  "old_source_type": "other",
+  "step": 1,
+  "hit": {
+   "snippet": "厚生労働省の指定難病一覧。告示番号13「多発性硬化症／視神経脊髄炎」の概要・診断基準等と臨床調査個人票を掲載しています。",
+   "source_hint": "厚生労働省・指定難病資料",
+   "title": "令和８年４月時点の指定難病（告示番号1～348）",
+   "url": "https://www.mhlw.go.jp/stf/newpage_53881.html"
+  },
+  "hit_found": true,
+  "biblio_memo": {},
+  "before": "needs_review",
+  "after_d105": "needs_review",
+  "after": "fetch_candidate",
+  "after_tier": "B"
+ },
+ {
+  "job": "job_a9a9f935f19a4943",
+  "subject": "MS略称",
+  "url": "https://www.mssociety.org.uk/about-us/how-we-work/style-guide/talking-about-ms-and-our-work",
+  "old_source_type": "other",
+  "step": 0,
+  "hit": {
+   "snippet": "The society says it usually uses “MS” as the abbreviation for multiple sclerosis and provides guidance on spelling and usage.",
+   "source_hint": "Multiple sclerosis organization style guide",
+   "title": "Talking about MS and our work",
+   "url": "https://www.mssociety.org.uk/about-us/how-we-work/style-guide/talking-about-ms-and-our-work"
+  },
+  "hit_found": true,
+  "biblio_memo": {},
+  "before": "needs_review",
+  "after_d105": "needs_review",
+  "after": "needs_review",
+  "after_tier": "needs_review"
+ },
+ {
+  "job": "job_a9a9f935f19a4943",
+  "subject": "MS略称",
+  "url": "https://www.nanbyou.or.jp/entry/3806",
+  "old_source_type": "other",
+  "step": 1,
+  "hit": {
+   "snippet": "多発性硬化症／視神経脊髄炎（指定難病13）の概要、診断基準、関連情報を紹介しています。",
+   "source_hint": "難病情報センター",
+   "title": "多発性硬化症／視神経脊髄炎（指定難病13）",
+   "url": "https://www.nanbyou.or.jp/entry/3806"
+  },
+  "hit_found": true,
+  "biblio_memo": {},
+  "before": "needs_review",
+  "after_d105": "needs_review",
+  "after": "fetch_candidate",
+  "after_tier": "B"
+ },
+ {
+  "job": "job_a9a9f935f19a4943",
+  "subject": "MS略称",
+  "url": "https://www.ncbi.nlm.nih.gov/books/NBK600643/",
+  "old_source_type": "other",
+  "step": 0,
+  "hit": {
+   "snippet": "Lists MS as the abbreviation for multiple sclerosis in a medical acronym list.",
+   "source_hint": "National Library of Medicine book resource",
+   "title": "List of abbreviations",
+   "url": "https://www.ncbi.nlm.nih.gov/books/NBK600643/"
+  },
+  "hit_found": true,
+  "biblio_memo": {},
+  "before": "needs_review",
+  "after_d105": "needs_review",
+  "after": "needs_review",
+  "after_tier": "needs_review"
+ },
+ {
+  "job": "job_ced35feab4aaeb2f",
+  "subject": "PDレッドフラッグ",
+  "url": "https://escholarship.org/uc/item/1zd719dv",
+  "old_source_type": "guideline",
+  "step": 1,
+  "hit": {
+   "snippet": "Open-access version of the MDS clinical diagnostic criteria article, including the diagnostic criteria table.",
+   "source_hint": "Primary research / open-access repository",
+   "title": "MDS clinical diagnostic criteria for Parkinson's disease",
+   "url": "https://escholarship.org/uc/item/1zd719dv"
+  },
+  "hit_found": true,
+  "biblio_memo": {},
+  "before": "needs_review",
+  "after_d105": "needs_review",
+  "after": "needs_review",
+  "after_tier": "needs_review"
+ },
+ {
+  "job": "job_ced35feab4aaeb2f",
+  "subject": "PDレッドフラッグ",
+  "url": "https://link.springer.com/article/10.1007/s00415-024-12687-5",
+  "old_source_type": "guideline",
+  "step": 3,
+  "hit": {
+   "snippet": "A national guideline review describes the MDS criteria and discusses their diagnostic performance alongside the UK Brain Bank criteria, including the limits of validation without neuropathological confirmation.",
+   "source_hint": "Clinical practice guideline",
+   "title": "Definition and diagnosis of Parkinson’s disease: guideline “Parkinson’s disease” of the German Society of Neurology",
+   "url": "https://link.springer.com/article/10.1007/s00415-024-12687-5"
+  },
+  "hit_found": true,
+  "biblio_memo": {},
+  "before": "needs_review",
+  "after_d105": "needs_review",
+  "after": "needs_review",
+  "after_tier": "needs_review"
+ },
+ {
+  "job": "job_ced35feab4aaeb2f",
+  "subject": "PDレッドフラッグ",
+  "url": "https://onlinelibrary.wiley.com/doi/10.1002/mds.26424",
+  "old_source_type": "guideline",
+  "step": 2,
+  "hit": {
+   "snippet": "The original 2015 MDS criteria paper describes the three diagnostic feature categories: absolute exclusion criteria, red flags, and supportive criteria; it includes Table 1, the executive summary/completion form.",
+   "source_hint": "Original peer-reviewed guideline paper; publisher page",
+   "title": "MDS clinical diagnostic criteria for Parkinson's disease",
+   "url": "https://onlinelibrary.wiley.com/doi/10.1002/mds.26424"
+  },
+  "hit_found": true,
+  "biblio_memo": {},
+  "before": "needs_review",
+  "after_d105": "needs_review",
+  "after": "needs_review",
+  "after_tier": "needs_review"
+ },
+ {
+  "job": "job_ced35feab4aaeb2f",
+  "subject": "PDレッドフラッグ",
+  "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC12748991/",
+  "old_source_type": "review",
+  "step": 4,
+  "hit": {
+   "snippet": "Review of 28 clinicopathological studies found supportive criteria more common in PD and absolute exclusions and red flags more common in atypical parkinsonism; some red flags also occurred in pathologically confirmed PD.",
+   "source_hint": "Scoping review of autopsy-confirmed cases; open access",
+   "title": "Revisiting the 2015 MDS diagnostic criteria for Parkinson disease: insights from autopsy-confirmed cases",
+   "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC12748991/"
+  },
+  "hit_found": true,
+  "biblio_memo": {},
+  "before": "needs_review",
+  "after_d105": "needs_review",
+  "after": "needs_review",
+  "after_tier": "needs_review"
+ },
+ {
+  "job": "job_ced35feab4aaeb2f",
+  "subject": "PDレッドフラッグ",
+  "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC5877503/",
+  "old_source_type": "review",
+  "step": 3,
+  "hit": {
+   "snippet": "A review compares diagnostic criteria for Parkinson's disease, including the UKPDSBB criteria, EFNS/MDS-ES recommendations, and the 2015 MDS criteria.",
+   "source_hint": "Review; open access",
+   "title": "Diagnostic Criteria for Parkinson’s Disease: From James Parkinson to the Concept of Prodromal Disease",
+   "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC5877503/"
+  },
+  "hit_found": true,
+  "biblio_memo": {},
+  "before": "needs_review",
+  "after_d105": "needs_review",
+  "after": "needs_review",
+  "after_tier": "needs_review"
+ },
+ {
+  "job": "job_ced35feab4aaeb2f",
+  "subject": "PDレッドフラッグ",
+  "url": "https://pubmed.ncbi.nlm.nih.gov/36602274/",
+  "old_source_type": "other",
+  "step": 3,
+  "hit": {
+   "snippet": "Retrospectively applied the MDS criteria to 267 cases with neuropathological diagnoses. Reported 92.5% accuracy for clinically probable PD criteria; movement-disorder experts' diagnoses had 97.2% accuracy. The authors note neuropathological validation had been lacking.",
+   "source_hint": "Primary clinicopathological diagnostic accuracy study; PubMed abstract",
+   "title": "Clinical Diagnostic Accuracy of Parkinson's Disease: Where Do We Stand?",
+   "url": "https://pubmed.ncbi.nlm.nih.gov/36602274/"
+  },
+  "hit_found": true,
+  "biblio_memo": {
+   "biblio-pmid-3b0dce2cc714cf09": {
+    "doi": "10.1002/mds.29317",
+    "found": true,
+    "journal": "Movement disorders : official journal of the Movement Disorder Society",
+    "pmid": "36602274",
+    "retracted": false,
+    "title": "Clinical Diagnostic Accuracy of Parkinson's Disease: Where Do We Stand?",
+    "year": "2023"
+   }
+  },
+  "before": "needs_review",
+  "after_d105": "fetch_candidate",
+  "after": "fetch_candidate",
+  "after_tier": "B"
+ },
+ {
+  "job": "job_ced35feab4aaeb2f",
+  "subject": "PDレッドフラッグ",
+  "url": "https://www.ebm.jp/disease/brain/06pakinson/guide.html",
+  "old_source_type": "guideline",
+  "step": 1,
+  "hit": {
+   "snippet": "パーキンソン病の診断を扱う日本語の解説。MDS基準のred flagsを列挙し、主要な鑑別情報をまとめています。",
+   "source_hint": "日本語の臨床情報・ガイドライン解説",
+   "title": "パーキンソン病",
+   "url": "https://www.ebm.jp/disease/brain/06pakinson/guide.html"
+  },
+  "hit_found": true,
+  "biblio_memo": {},
+  "before": "needs_review",
+  "after_d105": "needs_review",
+  "after": "needs_review",
+  "after_tier": "needs_review"
+ },
+ {
+  "job": "job_ced35feab4aaeb2f",
+  "subject": "PDレッドフラッグ",
+  "url": "https://www.jstage.jst.go.jp/article/clinicalneurol/60/12/60_cn-001459/_html/-char/en",
+  "old_source_type": "review",
+  "step": 1,
+  "hit": {
+   "snippet": "Japanese review discussing Parkinson’s disease and look-alike conditions, with emphasis on neurological signs useful for differential diagnosis.",
+   "source_hint": "Japanese clinical review",
+   "title": "Parkinson disease and its look a like―鑑別のための神経症候",
+   "url": "https://www.jstage.jst.go.jp/article/clinicalneurol/60/12/60_cn-001459/_html/-char/en"
+  },
+  "hit_found": true,
+  "biblio_memo": {},
+  "before": "needs_review",
+  "after_d105": "needs_review",
+  "after": "needs_review",
+  "after_tier": "needs_review"
+ },
+ {
+  "job": "job_ced35feab4aaeb2f",
+  "subject": "PDレッドフラッグ",
+  "url": "https://www.movementdisorders.org/MDS/News/Newsroom/Position-Papers/MDS-Position-Diagnosis-of-PD.htm",
+  "old_source_type": "other",
+  "step": 1,
+  "hit": {
+   "snippet": "The MDS states that its 2015 clinical criteria remain a general guide to diagnosis in clinical settings and represent the global standard; the statement discusses their clinical role.",
+   "source_hint": "MDS position paper",
+   "title": "MDS Position: Diagnosis of PD",
+   "url": "https://www.movementdisorders.org/MDS/News/Newsroom/Position-Papers/MDS-Position-Diagnosis-of-PD.htm"
+  },
+  "hit_found": true,
+  "biblio_memo": {},
+  "before": "needs_review",
+  "after_d105": "fetch_candidate",
+  "after": "fetch_candidate",
+  "after_tier": "B"
+ },
+ {
+  "job": "job_ced35feab4aaeb2f",
+  "subject": "PDレッドフラッグ",
+  "url": "https://www.nature.com/articles/s41531-025-01206-6",
+  "old_source_type": "guideline",
+  "step": 1,
+  "hit": {
+   "snippet": "MDS基準の妥当性を剖検で確認された症例から再検討した研究。基準項目の診断上の有用性について報告しています。",
+   "source_hint": "原著研究",
+   "title": "Revisiting the 2015 MDS diagnostic criteria for Parkinson disease: insights from autopsy-confirmed cases",
+   "url": "https://www.nature.com/articles/s41531-025-01206-6"
+  },
+  "hit_found": true,
+  "biblio_memo": {},
+  "before": "needs_review",
+  "after_d105": "needs_review",
+  "after": "needs_review",
+  "after_tier": "needs_review"
+ },
+ {
+  "job": "job_d965fb76e04a55f2",
+  "subject": "EDSS",
+  "url": "https://prion.umin.jp/guideline/pdf/guideline_PML_2020.pdf",
+  "old_source_type": "guideline",
+  "step": 0,
+  "hit": {
+   "snippet": "EDSSは神経学的診察で評価された機能障害の程度を総合的に評価する、と説明し、スコア基準を掲載。",
+   "source_hint": "公的研究班の診療ガイドライン資料",
+   "title": "表6. Expanded Disability Status Scale（EDSS）",
+   "url": "https://prion.umin.jp/guideline/pdf/guideline_PML_2020.pdf"
+  },
+  "hit_found": true,
+  "biblio_memo": {},
+  "before": "needs_review",
+  "after_d105": "needs_review",
+  "after": "needs_review",
+  "after_tier": "needs_review"
+ },
+ {
+  "job": "job_d965fb76e04a55f2",
+  "subject": "EDSS",
+  "url": "https://www.mhlw.go.jp/stf/newpage_53881.html",
+  "old_source_type": "other",
+  "step": 1,
+  "hit": {
+   "snippet": "厚生労働省の指定難病一覧。告示番号13の多発性硬化症／視神経脊髄炎について、概要・診断基準等と臨床調査個人票を掲載しています。",
+   "source_hint": "厚生労働省・行政資料",
+   "title": "令和８年４月時点の指定難病（告示番号1～348）",
+   "url": "https://www.mhlw.go.jp/stf/newpage_53881.html"
+  },
+  "hit_found": true,
+  "biblio_memo": {},
+  "before": "needs_review",
+  "after_d105": "needs_review",
+  "after": "fetch_candidate",
+  "after_tier": "B"
+ },
+ {
+  "job": "job_d965fb76e04a55f2",
+  "subject": "EDSS",
+  "url": "https://www.ms-supportnavi.com/about/glossary/a-z.html",
+  "old_source_type": "other",
+  "step": 0,
+  "hit": {
+   "snippet": "EDSSを「Expanded Disability Status Scale（総合障害度評価尺度）」とし、身体機能障害を0〜10の範囲で0.5刻みに評価する尺度として紹介。",
+   "source_hint": "医療情報サイト",
+   "title": "アルファベット｜用語集｜多発性硬化症について",
+   "url": "https://www.ms-supportnavi.com/about/glossary/a-z.html"
+  },
+  "hit_found": true,
+  "biblio_memo": {},
+  "before": "needs_review",
+  "after_d105": "needs_review",
+  "after": "needs_review",
+  "after_tier": "needs_review"
+ },
+ {
+  "job": "job_f48a6127d461dbca",
+  "subject": "GCS",
+  "url": "https://www.gla.ac.uk/schools/healthwellbeing/research/mentalhealth/glasgowcomascale/",
+  "old_source_type": "other",
+  "step": 0,
+  "hit": {
+   "snippet": "The Glasgow Coma Scale provides a straightforward, rapid assessment of a person's conscious state after suspected brain injury.",
+   "source_hint": "University of Glasgow research resource",
+   "title": "Glasgow Coma Scale",
+   "url": "https://www.gla.ac.uk/schools/healthwellbeing/research/mentalhealth/glasgowcomascale/"
+  },
+  "hit_found": true,
+  "biblio_memo": {},
+  "before": "needs_review",
+  "after_d105": "needs_review",
+  "after": "needs_review",
+  "after_tier": "needs_review"
+ },
+ {
+  "job": "job_f48a6127d461dbca",
+  "subject": "GCS",
+  "url": "https://www.glasgowcomascale.org/downloads/GCS-Assessment-Aid-English.pdf?v=2",
+  "old_source_type": "other",
+  "step": 1,
+  "hit": {
+   "snippet": "評価前の確認、観察、刺激、採点の手順と、開眼・言語・運動反応の採点基準を示す公式評価補助資料です。",
+   "source_hint": "GCS公式評価資料（PDF）",
+   "title": "GLASGOW COMA SCALE: Do it this way",
+   "url": "https://www.glasgowcomascale.org/downloads/GCS-Assessment-Aid-English.pdf?v=2"
+  },
+  "hit_found": true,
+  "biblio_memo": {},
+  "before": "needs_review",
+  "after_d105": "fetch_candidate",
+  "after": "fetch_candidate",
+  "after_tier": "B"
+ },
+ {
+  "job": "job_f48a6127d461dbca",
+  "subject": "GCS",
+  "url": "https://www.glasgowcomascale.org/faq/",
+  "old_source_type": "other",
+  "step": 1,
+  "hit": {
+   "snippet": "GCSの構成要素、合計点の意味、各反応を合計点とともに記録する推奨事項や、評価不能項目の扱いを説明しています。",
+   "source_hint": "GCS公式FAQ",
+   "title": "FAQ - Glasgow Coma Scale",
+   "url": "https://www.glasgowcomascale.org/faq/"
+  },
+  "hit_found": true,
+  "biblio_memo": {},
+  "before": "needs_review",
+  "after_d105": "fetch_candidate",
+  "after": "fetch_candidate",
+  "after_tier": "B"
+ },
+ {
+  "job": "job_f48a6127d461dbca",
+  "subject": "GCS",
+  "url": "https://www.glasgowcomascale.org/what-is-gcs/",
+  "old_source_type": "other",
+  "step": 0,
+  "hit": {
+   "snippet": "The scale uses clearly defined responses to assess and record level of consciousness; it was developed to complement other neurological assessments.",
+   "source_hint": "Official Glasgow Coma Scale resource",
+   "title": "What is GCS",
+   "url": "https://www.glasgowcomascale.org/what-is-gcs/"
+  },
+  "hit_found": true,
+  "biblio_memo": {},
+  "before": "needs_review",
+  "after_d105": "fetch_candidate",
+  "after": "fetch_candidate",
+  "after_tier": "B"
+ },
+ {
+  "job": "job_f48a6127d461dbca",
+  "subject": "GCS",
+  "url": "https://www.mhlw.go.jp/content/11201000/000650621.pdf",
+  "old_source_type": "other",
+  "step": 0,
+  "hit": {
+   "snippet": "厚生労働省資料に「グラスゴー昏睡尺度（Glasgow Coma Scale（EVM score））」の表が掲載されています。",
+   "source_hint": "Japanese Ministry of Health, Labour and Welfare document",
+   "title": "（注）R：restlessness、I：incontinence、A：akinetic mutism、apallic state",
+   "url": "https://www.mhlw.go.jp/content/11201000/000650621.pdf"
+  },
+  "hit_found": true,
+  "biblio_memo": {},
+  "before": "needs_review",
+  "after_d105": "needs_review",
+  "after": "fetch_candidate",
+  "after_tier": "B"
+ },
+ {
+  "job": "job_f48a6127d461dbca",
+  "subject": "GCS",
+  "url": "https://www.mhlw.go.jp/content/12404000/000573373.pdf",
+  "old_source_type": "other",
+  "step": 1,
+  "hit": {
+   "snippet": "GCSは意識状態を評価する指標で、3〜15点の範囲や評価表を掲載した厚生労働省の資料です。",
+   "source_hint": "厚生労働省資料（PDF）",
+   "title": "個別事項（その12）（救急、NICU、健康）",
+   "url": "https://www.mhlw.go.jp/content/12404000/000573373.pdf"
+  },
+  "hit_found": true,
+  "biblio_memo": {},
+  "before": "needs_review",
+  "after_d105": "needs_review",
+  "after": "fetch_candidate",
+  "after_tier": "B"
+ }
+]

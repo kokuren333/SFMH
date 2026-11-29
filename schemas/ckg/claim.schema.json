@@ -344,6 +344,45 @@
             "number",
             "string"
           ]
+        },
+        "worded_quantities": {
+          "description": "D-71: quantities whose value is not one finite number (a range 「200～400」, a bound 「少なくとも6」, an approximation, words 「無期限」), kept word for word instead of in quantities. Never converted into a number.",
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "expression": {
+                "minLength": 1,
+                "pattern": "\\S",
+                "type": "string"
+              },
+              "kind": {
+                "enum": [
+                  "range",
+                  "inequality",
+                  "approximate",
+                  "text"
+                ]
+              },
+              "label": {
+                "minLength": 1,
+                "pattern": "\\S",
+                "type": "string"
+              },
+              "unit": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "label",
+              "expression",
+              "kind"
+            ],
+            "type": "object"
+          },
+          "type": "array"
         }
       },
       "required": [

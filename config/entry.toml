@@ -1,0 +1,72 @@
+# WP-M2-07 入口アダプタ（REQ §3.1・§3.2、D-33、Q-14 の決定）。harness/entry/config.py が読む。
+# 公開して差し支えない値だけを書く。白リストのユーザー ID はここに書かない
+# （config/sfmh.toml の [reception] が環境変数と data 下の非公開ファイルから読む）。
+
+[hub]
+# ハブ bot（kokuren --clone）の #医学要約。公開して差し支えない値。
+channel_id = "1569863514401673361"
+# Discord の 1 メッセージの上限（R-3-5）。超える本文は要約＋URL にする。分割送信はしない。
+max_message_chars = 2000
+
+[paths]
+# data ディレクトリからの相対。data/ は公開リポジトリに入らない（tools/check_public_files.py の PRIVATE_DIRS）。
+store = "entry/entry.sqlite" # 通知（outbox）・メッセージ ID とジョブの対応・聞き返し
+calls_dir = "entry/calls" # 搬送の要求 req-<id>.json と応答 res-<id>.json
+log_file = "entry/runner.log.jsonl" # action・call_id・結果の種類・時刻だけ（本文は残さない）
+
+[outbox]
+lease_seconds = 300 # 貸し出し期限。期限内に outbox_ack がなければ次の outbox_pull で再び返す
+max_attempts = 5 # 貸し出しの回数の上限。超えたら「送信不能」として残す（公開は取り消さない、R-3-7）
+retry_backoff_seconds = [30, 60, 120, 300] # 送信失敗の ack の後、次に返すまでの待ち（試行ごと。最後の値を繰り返す）
+pull_limit = 20 # 1 回の outbox_pull で返す最大件数
+
+[recovery]
+# 受付中（受理を記録したがジョブ作成が終わっていない）の記録を、持ち主が落ちたとみなして引き継ぐまでの秒数。
+# submit は通常 1 秒前後で終わる。引き継ぎは同じメッセージの再送か、outbox_pull の sweep で行う。
+takeover_seconds = 60
+
+[clarify]
+# D-33 の暫定 3 場面だけ（実体の候補割れ／訂正対象の特定不能／バッチ見積もりの承認）。
+timeout_hours = 24 # 暫定（Q-05）: 無応答はこの時間で取り下げ。バッチの見積もりは sfmh.toml の [batch].approval_timeout_hours を使う
+approve_words = ["承認", "はい", "ok", "OK", "了解", "お願いします", "進めて"]
+decline_words = ["取り下げ", "やめ", "中止", "キャンセル", "いいえ", "しない", "不要", "no"] # 承認より先に判定する
+
+[site]
+# 記事の URL。{site_url} は config/sfmh.toml の [site].url（末尾 / つき）。{slug} は記事のスラッグ。
+article_url_template = "{site_url}a/{slug}/"
+
+[worker]
+task_name = "SFMHWORKER" # 予定タスク名（tools/entry/register_worker_task.ps1 が登録する）
+
+[texts]
+# 送信する本文の固定部分（日本語・です・ます・短く）。{...} は差し込み。
+type_pending = "分類中"
+unknown = "不明"
+duplicate = "同じ問いの記事がすでにあります。{url}"
+joined = "同じ問いを処理中のジョブに相乗りしました。完了したらこの投稿にも報告します。ジョブ: {job_id}"
+create_failed = "受け付けましたが、ジョブを作れませんでした。時間をおいてもう一度送ってください。"
+completed_head = "記事を公開しました。「{title}」"
+failed_head = "記事を公開できませんでした（ジョブ: {job_id}）。"
+cancelled = "ジョブ {job_id} は取り消されました。"
+duplicate_done = "同じ問いの記事がすでにありました。{url}"
+refresh = "既存の記事の更新の依頼として受け付けました。対象: {url}"
+refresh_done = "更新の依頼を受け付けた記事です。差分の更新はまだ行っていないため、記事は変わっていません。{url}"
+clarify_entity = "問いの対象が複数の候補に当たります。番号で返信してください。"
+clarify_correction = "訂正の対象の記事が特定できませんでした。対象の記事のURL（と誤っている箇所）をこのメッセージへの返信で送ってください。"
+estimate = "一括投入の見積もりです。件数: {count}（上限 {max_items}）。所要時間・トークン: {cost}。進めるならこのメッセージに「承認」と返信してください。{hours}時間返信がなければ取り下げます。"
+estimate_unmeasured = "未計測"
+answer_invalid = "返答を読み取れませんでした。{hint}"
+answer_hint_number = "1〜{n} の番号で、聞き返しのメッセージへの返信として送ってください。"
+answer_hint_url = "対象の記事のURLを含めて送ってください。"
+answer_hint_approve = "進めるなら「承認」、やめるなら「取り下げ」と返信してください。"
+answer_closed = "この聞き返しはすでに締め切っています。"
+answered = "返答を受け取りました。続けます。"
+declined = "取り下げました。"
+withdrawn = "{hours}時間返信がなかったため取り下げました。"
+truncated = "（全文は記事のページにあります）"
+
+[failure_advice]
+# 失敗報告の「本人ができること」（R-3-4）。キーは失敗の分類。
+gate = "問いを言い換えるか、対象（疾患・薬剤・集団）を絞って送り直してください。"
+transient = "一時的な失敗です。時間をおいて同じ問いを送り直してください。"
+other = "問いを言い換えるか、範囲を絞って送り直してください。"

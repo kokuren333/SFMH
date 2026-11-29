@@ -1,0 +1,22 @@
+# モジュール定義（書式は ddx.toml の先頭の注記を参照）。
+id = "dose"
+title = "用法・用量"
+desc = "添付文書の用量、相互作用、注意"
+needs = "用法・用量（dosage）の claim"
+render = "dose"
+output = "表（区分・内容・数値。用量のほか、添付文書に基づく禁忌・注意・相互作用）"
+guide = """用法・用量と添付文書の注意は、このあと機械が表にします。表の前には、どの効能・対象に対する用量かを短い文で示してください。用量の数字は換算・丸めをしないでください。"""
+
+[[inputs]]
+name = "dosage"
+label = "用法・用量の claim"
+claim_types = ["dosage"]
+required = true
+min = 1
+
+[[inputs]]
+name = "label_notes"
+label = "添付文書に基づく禁忌・注意・相互作用の claim"
+claim_types = ["contraindication", "harm", "background", "uncertainty"]
+source_types = ["label"]
+required = false

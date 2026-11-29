@@ -1,0 +1,28 @@
+# モジュール定義（書式は ddx.toml の先頭の注記を参照）。
+id = "certainty"
+title = "確実性"
+desc = "アウトカムごとの確実性と、下げた理由"
+needs = "アウトカムに紐づく確実性の段階つきの claim と、確実性を下げた理由の記載"
+render = "certainty"
+figure = "certainty_matrix"
+output = "図（確実性マトリクス）＋同じ内容の代替表"
+guide = """アウトカムごとの確実性と下げた理由は、このあと機械が図と表にします。図の前には、確実性の段階が何を意味するか（結果がどの程度変わりうるか）を短い文で示してください。確実性を claim の段階より強く言い切らないでください。"""
+
+[[inputs]]
+name = "rated"
+label = "アウトカムに紐づき、確実性の段階が付いた claim"
+claim_types = ["conclusion", "key_number", "recommendation"]
+entity_roles = ["outcome"]
+certainty_levels = ["high", "moderate", "low", "very_low"]
+required = true
+min = 1
+
+[[inputs]]
+name = "reason"
+label = "確実性を下げた理由（確実性の注記）"
+claim_types = ["conclusion", "key_number", "recommendation"]
+entity_roles = ["outcome"]
+certainty_levels = ["high", "moderate", "low", "very_low"]
+certainty_note = true
+required = true
+min = 1

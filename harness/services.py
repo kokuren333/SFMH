@@ -71,6 +71,7 @@ class FetchResult:
     content_type: str = ""
     from_cache: bool = False        # cache reuse does not count as a fetch (R-6-17)
     reason: str = ""                # when not ok: paywalled|member_only|broken_link|unsupported_format|robots|error
+    detail: str = ""                # when not ok: finer cause, e.g. "failure_page:cookie_required" (D-91)
 
 
 class Fetcher(Protocol):

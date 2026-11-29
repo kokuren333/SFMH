@@ -1,0 +1,255 @@
+# 型定義: 検査（REQ §4.1・§4.2）
+# 数値の予算は config/sfmh.toml の [budgets.<budget_ref>] を参照する（ここに数値を書かない）。
+
+id = "test"
+name = "検査"
+description = "検査名で問われた検査について、検査特性（感度・特異度など）を原典から確かめ、日本での位置づけ（ガイドライン・承認・保険適用）と、侵襲・偽陽性などの害を整理する。"
+status = "official"
+use_count = 0
+lane = "standard"
+research_depth = "medium"
+budget_ref = "test"
+has_pico = false
+includes_intervention = true
+
+[classify]
+patterns = [
+  "(検査|スキャン|シンチグラフィ|シンチ|生検|穿刺|採血|血液検査|画像診断|腫瘍マーカー|バイオマーカー|陽性的中|陰性的中|偽陽性|偽陰性|感度と特異度)",
+  "(?i)(?<![a-z])(MRI|CT|PET|SPECT|DAT\\s?scan|scintigraphy|biopsy|biomarker|assay|screening test|diagnostic accuracy)(?![a-z])",
+]
+keywords = ["検査", "スキャン", "感度", "特異度", "尤度比"]
+negative_keywords = ["診断基準", "分類基準"]
+
+[[slots]]
+id = "conclusion"
+name = "結論ボックス"
+requirement = "required"
+
+[[slots]]
+id = "glossary"
+name = "用語集"
+requirement = "conditional"
+condition = "専門語が 1 つでもあれば必須"
+
+[[slots]]
+id = "summary"
+name = "本文要約"
+requirement = "required"
+
+[[slots]]
+id = "key_numbers"
+name = "キーナンバー"
+requirement = "required"
+condition = "検査特性（感度・特異度など）が結論を左右する型のため必須"
+
+[[slots]]
+id = "japan_box"
+name = "日本基準ボックス"
+requirement = "required"
+condition = "検査を扱う記事のため必須"
+
+[[slots]]
+id = "uncertainty"
+name = "まだ分からないこと・留保"
+requirement = "required"
+
+[[slots]]
+id = "detail_cards"
+name = "詳細カード群"
+requirement = "conditional"
+condition = "詳細ページがあれば必須"
+
+[[slots]]
+id = "sources"
+name = "出典リンク"
+requirement = "required"
+
+# 標準モジュール（REQ §7.5 の test 列）
+[[modules]]
+id = "japan"
+use = "standard"
+
+[[modules]]
+id = "test_char"
+use = "standard"
+
+[[modules]]
+id = "trials"
+use = "conditional"
+condition = "検査特性を検証した主要な研究を一次研究として取得できた場合"
+
+[[modules]]
+id = "harm"
+use = "conditional"
+condition = "検査の侵襲・検査薬の副作用・偽陽性による害の資料が見つかった場合"
+
+[[modules]]
+id = "gl_compare"
+use = "conditional"
+condition = "国内と海外のガイドラインで検査の位置づけが食い違う場合"
+
+[[modules]]
+id = "counter"
+use = "conditional"
+condition = "検査の有用性・精度に対する批判的な検証研究が見つかった場合"
+
+[sufficiency]
+harm_not_applicable = false
+
+[[sufficiency.efficacy]]
+id = "TS1"
+label = "検査特性（感度・特異度など）を原典（一次研究・SR）から取得した"
+check = "claims"
+claim_types = ["key_number"]
+source_types = ["rct", "sr_ma", "observational"]
+text_keywords = ["感度", "特異度", "尤度比", "陽性的中", "陰性的中", "sensitivity", "specificity", "likelihood ratio", "predictive value", "AUC"]
+shortfall = "検査特性を一次研究・SR から取得していない"
+query = "{subject} sensitivity specificity diagnostic accuracy"
+step = 2
+alt_queries = ["{subject_en} diagnostic accuracy systematic review", "{subject} 感度 特異度"]
+
+[[sufficiency.efficacy]]
+id = "TS2"
+label = "日本での位置づけ（ガイドライン・承認・保険適用）を日本語の一次資料で確認した（記載なしならその事実を uncertainty claim にする）"
+check = "jp_position"
+claim_types = ["recommendation", "regulatory_jp", "insurance", "criteria_item", "background"]
+shortfall = "日本での位置づけを日本語の一次資料で確認できていない（記載なしの claim もない）"
+query = "{subject} 診療ガイドライン 日本"
+step = 1
+alt_queries = ["{subject} 日本 学会 指針", "{subject} 保険適用 日本"]
+allow_unverified = true
+
+# THIN_FIX（D-102・D-103、本人 2026-11-29）: 検査の型の線を足す。(a) 標準的な定義の出典（TS3）、
+# (c) ガイドライン・教科書水準の出典（TS4）、(d) 日本での位置づけは TS2。主題が評価尺度・スコア
+# （[profiles.scale]）なら (a) は尺度の原典（SC1）、(b) 採点の内訳（SC2）も課す。下限は TS9。
+[[sufficiency.efficacy]]
+id = "TS3"
+label = "検査の標準的な定義（何を測る検査か）を出典（ティア A/B）で確認した"
+check = "claims"
+claim_types = ["definition"]
+shortfall = "検査の定義の claim がない"
+query = "{subject} 定義 原理"
+alt_queries = ["{subject_en} definition principle", "{subject} 教科書 解説"]
+step = 3
+
+[[sufficiency.efficacy]]
+id = "TS4"
+label = "ガイドラインまたは教科書水準の出典（ガイドライン・教科書・SR・総説）が検査を扱っている"
+check = "guideline_level"
+source_types = ["guideline", "textbook", "sr_ma", "review"]
+shortfall = "ガイドライン・教科書水準の出典で検査を扱う claim がない"
+query = "{subject_en} guideline"
+alt_queries = ["{subject_en} review", "{subject} 教科書"]
+step = 3
+
+[[sufficiency.efficacy]]
+id = "SC1"
+label = "尺度の原典（開発の論文など）または教科書の標準的な定義を取得した（無ければ探した記録を残して未確認）"
+check = "origin_source"
+profile = "scale"
+allow_unverified = true
+shortfall = "尺度の原典（開発の論文）を取得していない"
+query = "{subject_en} original publication"
+alt_queries = ["{subject_en} original article development", "{subject} 原典 開発 論文"]
+step = 2
+
+[[sufficiency.efficacy]]
+id = "SC2"
+label = "採点の内訳（採点の項目・項目ごとの点数・総点の範囲・解釈の区分）が claim としてそろった"
+check = "scale_scoring"
+profile = "scale"
+shortfall = "採点の内訳が claim としてそろっていない"
+query = "{subject} 評価項目 点数 採点方法"
+alt_queries = ["{subject_en} scoring items total score interpretation", "{subject} 合計点 カットオフ 重症度"]
+step = 2
+
+[[sufficiency.efficacy]]
+id = "TS9"
+label = "出典の下限: 条件ごとに別の出典で満たした（検査 4＝検査特性・日本・定義・ガイドライン水準、尺度 5＝＋採点）"
+check = "source_floor"
+counts = ["TS1", "TS2", "TS3", "TS4"]
+profile_counts = { scale = ["TS1", "TS2", "SC1", "SC2", "TS4"] }
+shortfall = "条件を別々の出典で満たしていない"
+query = "{subject} 解説"
+alt_queries = ["{subject_en} overview"]
+step = 3
+
+[profiles.scale]
+label = "評価尺度・スコア"
+# 実体の種類では決めない（検査値の HbA1c や基準の McDonald は尺度ではない）。名前で決める。
+entity_types = []
+# 略語だけで問われ、S1 の実体名も略語のままのとき（「GCS」）に当てる既知の尺度の略称（大文字小文字・
+# 空白・記号は区別しない）。
+known_names = ["GCS", "JCS", "NIHSS", "MoCA", "MMSE", "HDS-R", "EDSS", "UPDRS", "MDS-UPDRS", "mRS",
+               "CDR", "ADAS-cog", "FIM", "NPI", "PDQ-39", "HAM-D", "HAM-A", "BDI", "PHQ-9",
+               "SOFA", "qSOFA", "APACHE II", "CHADS2", "CHA2DS2-VASc", "HAS-BLED", "ABCD2",
+               "ALSFRS-R", "SARA", "UMSARS", "PSPRS", "Hoehn-Yahr"]
+name_patterns = [
+  "(尺度|スケール|スコア|評点|認知評価|重症度評価|評価表|質問票)",
+  "(?<![a-z])(scale|score|rating scale|cognitive assessment|inventory|questionnaire)s?(?![a-z])",
+]
+
+[[sufficiency.harm]]
+id = "H1"
+label = "検査で使う薬剤（造影剤・放射性医薬品など）の添付文書の「重大な副作用」「禁忌」を確認した（薬剤を使う場合）"
+
+[[sufficiency.harm]]
+id = "H2"
+label = "PMDA の安全性情報を確認した"
+
+[[sufficiency.harm]]
+id = "H3"
+label = "検査の侵襲・偽陽性による害を SR・原典で確認した"
+
+# max_queries_per_step・fetch_per_query は暴走止めの値（普通の計画が届かない水準、THIN_FIX D-101）。
+[research]
+order = [1, 2, 3, 5]
+max_queries_per_step = 6
+fetch_per_query = 4
+
+[[research.steps]]
+step = 1
+label = "日本のガイドライン"
+looking_for = "検査を扱う日本の診療ガイドラインでの位置づけ（どの場面で勧められるか）"
+purpose = "efficacy"
+
+[[research.steps]]
+step = 2
+label = "検査特性の原典"
+looking_for = "感度・特異度などを報告した一次研究（ガイドラインが引用するもの）"
+purpose = "efficacy"
+
+[[research.steps]]
+step = 3
+label = "国際ガイドライン／SR"
+looking_for = "海外の主要ガイドラインと、診断精度の SR/MA"
+purpose = "efficacy"
+
+[[research.steps]]
+step = 5
+label = "PMDA／添付文書・保険適用"
+looking_for = "検査薬の添付文書（重大な副作用・禁忌）、PMDA の安全性情報、保険適用"
+purpose = "harm"
+
+[[research.harm_queries]]
+step = 5
+query = "{subject} 添付文書 重大な副作用"
+
+[[research.harm_queries]]
+step = 3
+query = "{subject} false positive harms systematic review"
+
+[[research.counter_queries]]
+step = 3
+query = "{subject} diagnostic accuracy limitations"
+
+[research.scope]
+off_topic_keywords = ["施設基準", "算定要件", "疑義解釈", "診療報酬点数", "点数表"]
+asked_keywords = ["保険", "診療報酬", "施設基準", "算定", "費用", "自己負担", "点数"]
+source_type_limits = { insurance = 1 }
+
+[chapters]
+summary = "検査のしくみと使いどころ"
+key_numbers = "数字で見る検査の性能"
+japan_box = "日本ではどう扱われているか"
+caveats = "結果を読むときの注意と限界"

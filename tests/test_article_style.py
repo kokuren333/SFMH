@@ -88,7 +88,11 @@ class TopPageStyleTests(unittest.TestCase):
         table = re.search(r'<table class="data-table">.*?</table>', kn, re.S)
         self.assertIsNotNone(table)
         for row in re.findall(r"<tr>(.*?)</tr>", table.group(0), re.S)[1:]:
-            self.assertRegex(row, r'class="num[^"]*"[^>]*>[^<]*</span><sup class="cite">')
+            # WS-6: a withheld (disagreeing) value carries the short pointer to the number record
+            # before its citation; the citation still follows the value display directly.
+            self.assertRegex(row, r'class="num[^"]*"[^>]*>[^<]*</span>'
+                                  r'(?:。<a class="withheld-ref" href="#number-record">[^<]*</a>を参照）)?'
+                                  r'<sup class="cite">')
         self.assertIn('data-label="相対リスク"', table.group(0))
 
     def test_citations_are_gathered_once_per_chapter(self):

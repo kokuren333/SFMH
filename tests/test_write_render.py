@@ -140,7 +140,9 @@ class RenderTests(unittest.TestCase):
                 self.assertEqual(check_figures(html, claims), [], f"{kind} {path}")
 
     @NO_FIGURES
-    def test_disagree_number_is_withheld_and_both_values_in_caveats(self):
+    def test_disagree_number_is_withheld_and_both_values_in_number_record(self):
+        # WS-6: both values are disclosed in the number record at the end of the top page
+        # (formerly the caveats chapter); the D-10 rule itself is unchanged.
         w, art, body = cq(self.tmp)
         rendered = self.render(w, art, body, "cq")
         kn3 = w.cid("kn3")
@@ -149,11 +151,11 @@ class RenderTests(unittest.TestCase):
         top = rendered.pages["index.html"]
         conclusion = top.split('id="conclusion"')[1].split("</section>")[0]
         self.assertNotIn("0.85", conclusion)
-        caveats = top.split('data-slot="caveats"')[1].split("</section>")[0]
-        self.assertIn(f'data-caveat="disagree" data-claim-id="{kn3}"', caveats)
-        self.assertIn("0.85", caveats)
-        self.assertIn("0.88", caveats)
-        self.assertIn("二重抽出の不一致", caveats)
+        record = top.split('id="number-record"')[1].split("</details>")[0]
+        self.assertIn(f'data-record="disagree" data-claim-id="{kn3}"', record)
+        self.assertIn("0.85", record)
+        self.assertIn("0.88", record)
+        self.assertIn("第1抽出", record)
         # A disagreeing number referenced from the conclusion text is withheld too.
         body2 = copy.deepcopy(body)
         body2["top"]["conclusion"][0]["text"] += " SR では {{num:%s:numeric.value}}。" % kn3

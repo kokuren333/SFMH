@@ -1,0 +1,196 @@
+# 型定義: 論文（REQ §4.1・§4.2）
+# 数値の予算は config/sfmh.toml の [budgets.<budget_ref>] を参照する（ここに数値を書かない）。
+
+id = "paper"
+name = "論文"
+description = "題名・DOI・PMID で指定された論文について、当該論文の原文から対象・方法・結果・限界を確かめ、日本と海外のガイドライン・SR での位置づけを整理する。"
+status = "official"
+use_count = 0
+lane = "standard"
+research_depth = "medium"
+budget_ref = "paper"
+has_pico = false
+includes_intervention = true
+
+# 分類の手がかり（規則）。PMID・DOI・論文の URL と、英語の論文題名だけの入力。
+[classify]
+patterns = [
+  "(?i)\\bPMID\\s*:?\\s*\\d{1,9}\\b",
+  "(?i)^(doi\\s*:?\\s*)?10\\.\\d{4,9}/\\S+$",
+  "(?i)(pubmed\\.ncbi\\.nlm\\.nih\\.gov/\\d+|doi\\.org/10\\.)",
+  "^[A-Z][A-Za-z0-9,:;'()\\- ]{40,}[A-Za-z0-9).]$",
+]
+keywords = ["論文", "この研究", "この試験の結果", "et al", "NEJM", "Lancet", "JAMA"]
+negative_keywords = []
+
+[[slots]]
+id = "conclusion"
+name = "結論ボックス"
+requirement = "required"
+
+[[slots]]
+id = "glossary"
+name = "用語集"
+requirement = "conditional"
+condition = "専門語が 1 つでもあれば必須"
+
+[[slots]]
+id = "summary"
+name = "本文要約"
+requirement = "required"
+
+[[slots]]
+id = "key_numbers"
+name = "キーナンバー"
+requirement = "required"
+condition = "論文の結果の数値が結論を左右する型のため必須"
+
+[[slots]]
+id = "japan_box"
+name = "日本基準ボックス"
+requirement = "conditional"
+condition = "論文が介入・診断・検査を扱う場合に必須"
+
+[[slots]]
+id = "uncertainty"
+name = "まだ分からないこと・留保"
+requirement = "required"
+
+[[slots]]
+id = "detail_cards"
+name = "詳細カード群"
+requirement = "conditional"
+condition = "詳細ページがあれば必須"
+
+[[slots]]
+id = "sources"
+name = "出典リンク"
+requirement = "required"
+
+# 標準モジュール（REQ §7.5 の paper 列）
+[[modules]]
+id = "pico"
+use = "standard"
+
+[[modules]]
+id = "trials"
+use = "standard"
+
+[[modules]]
+id = "effect"
+use = "standard"
+
+[[modules]]
+id = "harm"
+use = "standard"
+
+[[modules]]
+id = "japan"
+use = "standard"
+
+[[modules]]
+id = "appraisal"
+use = "standard"
+
+[[modules]]
+id = "counter"
+use = "standard"
+
+[[modules]]
+id = "certainty"
+use = "conditional"
+condition = "ガイドライン・SR が当該論文のアウトカムに確実性の評価を付けている場合"
+
+[[modules]]
+id = "gl_compare"
+use = "conditional"
+condition = "国内と海外のガイドラインで当該論文の扱いが食い違う場合"
+
+[[modules]]
+id = "evidence_timeline"
+use = "conditional"
+condition = "当該論文の前後で主要試験・ガイドライン改訂が 3 件以上あり、時系列で位置づけが変わった場合"
+
+[sufficiency]
+harm_not_applicable = false
+
+[[sufficiency.efficacy]]
+id = "PP1"
+label = "当該論文の原文を取得した"
+check = "target_paper"
+shortfall = "当該論文の原文を取得していない"
+query = "{paper_ref}"
+step = 0
+alt_queries = ["{paper_ref} PubMed", "{paper_ref} full text"]
+
+[[sufficiency.efficacy]]
+id = "PP2"
+label = "位置づけ（ガイドライン・SR での扱い）を確認した"
+check = "claims"
+source_types = ["guideline", "sr_ma"]
+model_confirm = true
+shortfall = "ガイドライン・SR での当該論文の扱いを確認していない"
+query = "{subject} guideline systematic review"
+step = 3
+alt_queries = ["{subject} guideline", "{subject} meta-analysis"]
+
+[[sufficiency.harm]]
+id = "H1"
+label = "添付文書の「重大な副作用」「禁忌」を確認した（薬剤が関わる場合）"
+
+[[sufficiency.harm]]
+id = "H2"
+label = "PMDA の安全性情報を確認した"
+
+[[sufficiency.harm]]
+id = "H3"
+label = "当該論文・主要 SR の有害事象を確認した"
+
+# 調査の順序（R-6-9: paper は当該論文を起点に 1・3 で位置づけ）。0 は型が定める起点（当該論文）。
+# max_queries_per_step・fetch_per_query は暴走止めの値（普通の計画が届かない水準、THIN_FIX D-101）。
+[research]
+order = [0, 1, 3]
+max_queries_per_step = 6
+fetch_per_query = 4
+
+[[research.steps]]
+step = 0
+label = "当該論文"
+looking_for = "入力で指定された論文そのもの（PubMed の書誌・抄録、出版社の原文）"
+purpose = "efficacy"
+default_query = "{paper_ref}"
+
+[[research.steps]]
+step = 1
+label = "日本のガイドライン"
+looking_for = "当該論文が扱う領域の日本の診療ガイドラインと、そこでの当該論文の扱い"
+purpose = "efficacy"
+
+[[research.steps]]
+step = 3
+label = "国際ガイドライン／SR"
+looking_for = "当該論文を含む SR/MA と海外の主要ガイドラインでの扱い（有害事象の章を含む）"
+purpose = "efficacy"
+
+[[research.harm_queries]]
+step = 3
+query = "{subject} adverse events systematic review"
+
+[[research.harm_queries]]
+step = 1
+query = "{intervention} 添付文書 重大な副作用"
+
+[[research.counter_queries]]
+step = 3
+query = "{subject} criticism OR limitations OR conflicting trial"
+
+[research.scope]
+off_topic_keywords = ["施設基準", "算定要件", "疑義解釈", "診療報酬点数", "点数表"]
+asked_keywords = ["保険", "診療報酬", "施設基準", "算定", "費用", "自己負担", "点数"]
+source_type_limits = { insurance = 1 }
+
+[chapters]
+summary = "論文が確かめたこと"
+key_numbers = "数字で確かめる"
+japan_box = "日本の診療での位置づけ"
+caveats = "読むときの注意と限界"

@@ -5,7 +5,7 @@
 <dt>{{ r.measure }}</dt>
 <dd>
 {% if r.withheld %}
-<span class="num num--withheld" data-claim-id="{{ r.claim_id }}" data-withheld="disagree">数値は二重抽出で不一致のため非表示（留保を参照）</span>{{ item.cites }}
+<span class="num num--withheld" data-claim-id="{{ r.claim_id }}" data-withheld="disagree">数値は資料の読み取りが一致しなかったため載せていません</span>{% if item.withheld_ref %}（{{ item.withheld_ref }}を参照）{% endif %}{{ item.cites }}
 {% else %}
 {{ r.value }}{% if r.unit %} {{ r.unit }}{% endif %}{% if r.ci %}（{{ r.ci }}）{% endif %}{% if r.stage %}（段階: {{ r.stage }}）{% endif %}{% if r.follow_up %}、追跡 {{ r.follow_up }}{% endif %}{{ item.cites }}
 {% if r.quantities %}<br>内訳: {% for q in r.quantities %}{{ q.label }} {{ q.html }}{% if q.unit %} {{ q.unit }}{% endif %}{% if q.note %}（{{ q.note }}）{% endif %}{% if not loop.last %}／{% endif %}{% endfor %}{% endif %}
@@ -13,7 +13,7 @@
 {% endif %}
 {% if r.flags %}<br><span class="misread-flag" data-misread="{{ r.flags|join(',') }}">注意: {{ r.flags|join('・') }}の結果</span>{% endif %}
 {% for ab in item.absolute %}
-<br><span class="key-number__absolute" data-absolute-claim-id="{{ ab.row.claim_id }}">絶対指標: {{ ab.row.measure }} {% if ab.row.withheld %}（不一致のため非表示）{% else %}{{ ab.row.value }}{% if ab.row.unit %} {{ ab.row.unit }}{% endif %}{% if ab.row.ci %}（{{ ab.row.ci }}）{% endif %}{% endif %}{{ ab.cites }}{% if ab.computed %}（計算値。元: {{ ab.origin }}）{% endif %}</span>
+<br><span class="key-number__absolute" data-absolute-claim-id="{{ ab.row.claim_id }}">絶対指標: {{ ab.row.measure }} {% if ab.row.withheld %}（読み取りが一致しなかったため載せていません）{% else %}{{ ab.row.value }}{% if ab.row.unit %} {{ ab.row.unit }}{% endif %}{% if ab.row.ci %}（{{ ab.row.ci }}）{% endif %}{% endif %}{{ ab.cites }}{% if ab.computed %}（計算値。元: {{ ab.origin }}）{% endif %}</span>
 {% endfor %}
 {% if item.absolute_note %}<br><span class="key-number__absolute" data-absolute="unavailable">{{ item.absolute_note }}</span>{% endif %}
 </dd>

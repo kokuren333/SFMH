@@ -14,6 +14,8 @@ Flow
    (`extract.<sv>`, `double.<sv>`), with `ctx.checkpoint("mid")` in between.
 2. Phase B (serial, main thread): locate snippets mechanically, resolve
    entities / append aliases, apply D-10, build claim records and write them.
+   D-100: each record's numeric payload is checked against its snippets with
+   MC-2's rule (``number_check``) before it is written.
 
 `ctx.memo` runs its function under a lock, so model work is done outside it
 (threads) and only stored through it; `_memo_get` probes for an existing memo.
@@ -33,9 +35,16 @@ from harness.ckg import CKGView, DiffWriter, RecordInvalid, validate_record
 from harness.ckg.diff import resolve_now
 from harness.errors import PermanentError, SchemaError
 from harness.extract import double as dbl
+from harness.extract.aliases import sibling_names
+from harness.extract.caps import apply_caps
+from harness.extract import chunk_select as CS
 from harness.extract.chunking import DEFAULT_MAX_CHARS, split_text
 from harness.extract.entities import EntityResolver
+from harness.extract.flow import add_flow_counts
 from harness.extract.locate import locate
+from harness.extract import number_check as NC
+from harness.extract import quantity_check as QC
+from harness.extract import subject_scope as SS
 from harness.write import numbers as NP
 
 STAGE = "S4"
@@ -120,11 +129,18 @@ class Extractor:
         return split_text(text, max_chars=self.max_chars)
 
     # -- first extraction ------------------------------------------------------
-    def extract_source(self, sv: dict, source: dict, text: str, s1: dict) -> dict:
+    def extract_source(self, sv: dict, source: dict, text: str, s1: dict, *, select=None) -> dict:
+        """First extraction of one source version. ``select(chunks)`` (D-99) returns the
+        chunk plan (chunk_select.plan); a chunk planned out is not sent to the model."""
         out = {"sv_id": sv["id"], "source_id": source["id"], "status": "ok", "claims": [],
                "discarded": {}, "discards": [], "chunk_errors": [], "chunks": 0}
         chunks = self.chunks(text)
         out["chunks"] = len(chunks)
+        if select is not None:
+            entries = select(chunks)
+            skip = {e["index"] for e in entries if not e["extract"]}
+            out["chunks_skipped"] = CS.skipped(entries)
+            chunks = [c for c in chunks if c.index not in skip]
         meta = json.dumps({
             "題名": source.get("title"), "発行主体": source.get("publisher"),
             "種類": source.get("source_type"), "ティア": source.get("tier"),
@@ -319,7 +335,7 @@ def _certainty(raw: dict, source: dict) -> dict:
     return {"level": level, "origin": origin, "note": note}
 
 
-def _numeric(raw: dict) -> dict:
+def _numeric(raw: dict, changes: list | None = None) -> dict:
     arms = []
     for a in raw.get("arms") or []:
         if _blank(a.get("label")):
@@ -346,6 +362,11 @@ def _numeric(raw: dict) -> dict:
                            "reason": (str(q["reason"]).strip() or None) if q.get("reason") else None})
     if quantities:
         out["quantities"] = quantities
+        # D-71: a quantity's value is one finite number; a range / bound / words stay
+        # word for word in ``worded_quantities`` (never converted into a number).
+        found = QC.check_numeric(out)
+        if changes is not None:
+            changes += found
     if NP.normalize_stage(raw.get("stage")):
         out["stage"] = NP.normalize_stage(raw.get("stage"))
     for key in ("source_expression", "conversion"):
@@ -386,6 +407,8 @@ class RecordBuilder:
         self.writer = writer
         self.resolver = resolver
         self.s1_subjects = s1_subjects
+        self.quantity_changes: list[dict] = []
+        self.number_fields_removed: list[dict] = []   # D-100
 
     def build(self, sv: dict, source: dict, text: str, extract: dict, doubles: dict,
               counts: dict, discards: list) -> tuple[list[dict], dict]:
@@ -405,9 +428,11 @@ class RecordBuilder:
                     "text": s["text"], "snippet_type": s.get("snippet_type") or "body",
                     "hash": util.sha256_text(s["text"])})
             entities, names = [], {}
-            for ent in raw.get("entities") or []:
+            raw_entities = [e for e in raw.get("entities") or [] if isinstance(e, dict)]
+            for k, ent in enumerate(raw_entities):
                 try:
-                    eid = self.resolver.resolve(ent, source_id=source["id"])
+                    eid = self.resolver.resolve(ent, source_id=source["id"],
+                                                siblings=sibling_names(raw_entities, k))
                 except ValueError:
                     continue
                 pair = {"entity_id": eid, "role": ent.get("role") or "mention"}
@@ -428,6 +453,17 @@ class RecordBuilder:
                 _bump(counts, "incomplete_payload")
                 discards.append({"reason": "incomplete_payload", "text": raw["text"][:120]})
                 continue
+            # D-100: the payload against its own snippets with MC-2's rule. A main value not
+            # in the source discards the claim (MC-2 would drop it, D-59); a side field the
+            # extraction filled in (ci_level) is removed (F-4).
+            checked, removed = NC.apply(record, [s.get("text") or "" for s in snippets])
+            if checked.discard:
+                _bump(counts, NC.REASON)
+                discards.append({"reason": NC.REASON, "text": raw["text"][:120], "claim_type": raw.get("claim_type"),
+                                 "decisive": bool(raw.get("decisive")), "values": checked.main[:6]})
+                continue
+            if removed:
+                self.number_fields_removed.append({"claim_id": record["id"], "sv_id": sv["id"], "fields": removed})
             built.append((record, snippets, cand))
 
         kept = {r["id"]: r for r, _, _ in built}
@@ -476,18 +512,27 @@ class RecordBuilder:
             record["misread"] = {k: mis[k].strip() for k in MISREAD_KEYS}
         if raw.get("numeric") and not _blank(raw["numeric"].get("measure")) \
                 and not _blank(raw["numeric"].get("value")):
-            record["numeric"] = _numeric(raw["numeric"])
+            found: list[dict] = []
+            record["numeric"] = _numeric(raw["numeric"], found)
+            self.quantity_changes += [dict(ch, claim_id=cand["id"]) for ch in found]
             annotate_conversion(record["numeric"], [s.get("text") or "" for s in snippets])
         if ct == "key_number":
             if "numeric" not in record or "misread" not in record:
                 return None
-            if record["decisive"]:
+            # A key number demoted by the caps (caps.py) keeps the double extraction it had:
+            # a split value stays recorded as a split and hidden by the renderer.
+            if record["decisive"] or doubles.get(cand["id"]):
                 d = doubles.get(cand["id"]) or {
                     "status": "disagree", "adopted": None, "second_value": None, "model": None,
                     "note": "第2抽出の結果がない。機械照合で決着せず"}
                 if d.get("adopted") == "second" and d.get("second_value"):
                     for f in dbl.NUMERIC_FIELDS:
                         record["numeric"][f] = d["second_value"].get(f)
+                # WP-M2-10: a unit/operator settled from the snippets (e.g. the unit 「点」
+                # written after the number that the first extraction left blank).
+                for f, v in (d.get("adopt_fields") or {}).items():
+                    if f in ("value", "unit"):
+                        record["numeric"][f] = v
                 record["double_extraction"] = {"status": d["status"], "second_value": d.get("second_value"),
                                                "model": d.get("model"), "note": d.get("note")}
                 tally[d["status"]] = tally.get(d["status"], 0) + 1
@@ -596,12 +641,21 @@ def run(ctx, *, now: Any = None, max_chars: int | None = None) -> dict:
             pending.append(sv)
 
     extractor = Extractor(services.models, job_id=job_id, max_chars=max_chars, now=now)
+    # D-73: the job's subject terms (S1's P/I/C names and aliases), fixed before phase A.
+    # D-98: the same terms split into the subject's agents and its context (guidelines).
+    scope = SS.build_scope(s1, view)
+    terms = scope.all
 
     def work(sv: dict):
         ex = extracts.get(sv["id"])
         if ex is None:
-            ex = extractor.extract_source(sv, sources[sv["id"]], texts[sv["id"]], s1)
-        return ex, extractor.double_extract(ex, texts[sv["id"]])
+            src, text = sources[sv["id"]], texts[sv["id"]]
+            # D-99: chunks of a long guideline planned out before any model call.
+            ex = extractor.extract_source(sv, src, text, s1,
+                                          select=lambda chunks: CS.plan(chunks, src, text, scope))
+        # The raw extraction is memoised as is; no second extraction for an off-subject claim.
+        in_scope = SS.filter_extract(ex, sources[sv["id"]], terms, scope=scope, text=texts[sv["id"]])[0]
+        return ex, extractor.double_extract(in_scope, texts[sv["id"]])
 
     errors = []
     if pending:
@@ -632,6 +686,25 @@ def run(ctx, *, now: Any = None, max_chars: int | None = None) -> dict:
     discarded_total: dict[str, int] = {}
     discards = []
     claim_ids = []
+    # WP-M2-10: participant-flow counts next to the evidence (D-67), then the caps on
+    # conclusion / decisive marks per source and per job. Both are deterministic over
+    # the memoised phase-A data, so a resumed run gives the same records.
+    ok_svs = [sv for sv in svs if sv["id"] not in report]
+    # D-73: a multi-topic source (a PMDA safety-information issue) keeps only the claims
+    # that mention the job's subject (S1's P/I/C); the others are recorded as discarded.
+    scope_report: dict[str, dict] = {}
+    for sv in ok_svs:
+        extracts[sv["id"]], _dropped, tally = SS.filter_extract(extracts[sv["id"]], sources[sv["id"]], terms,
+                                                                scope=scope, text=texts[sv["id"]])
+        if tally.get("applied"):
+            scope_report[sv["id"]] = tally
+    flow_items: list[dict] = []
+    for sv in ok_svs:
+        extracts[sv["id"]], added = add_flow_counts(extracts[sv["id"]], texts[sv["id"]])
+        flow_items += [dict(a, sv_id=sv["id"]) for a in added]
+    capped, cap_report = apply_caps([{"sv_id": sv["id"], "source": sources[sv["id"]],
+                                      "extract": extracts[sv["id"]]} for sv in ok_svs])
+    extracts.update(capped)
     for sv in svs:
         if sv["id"] in report:
             continue
@@ -648,6 +721,8 @@ def run(ctx, *, now: Any = None, max_chars: int | None = None) -> dict:
         claim_ids += [c["id"] for c in claims]
         report[sv["id"]] = {"status": "ok", "chunks": ex.get("chunks", 0), "claims": len(claims),
                             "discarded": counts, "chunk_errors": len(ex.get("chunk_errors") or [])}
+        if ex.get("chunks_skipped"):
+            report[sv["id"]]["chunks_skipped"] = list(ex["chunks_skipped"])
 
     return {
         "source_versions": report,
@@ -657,4 +732,14 @@ def run(ctx, *, now: Any = None, max_chars: int | None = None) -> dict:
         "discards": discards,
         "double_extraction": {**totals, "total": sum(totals.values())},
         "entities": {"new": resolver.new_count, "aliases_added": resolver.aliases_added},
+        "alias_rejections": list(resolver.alias_rejections),
+        "claim_caps": cap_report,
+        "flow_counts": {"added": len(flow_items), "items": flow_items},
+        "subject_scope": {"terms": terms.sorted_terms(), **scope.record(), "source_versions": scope_report,
+                          "dropped": sum(t["dropped"] for t in scope_report.values())},
+        "quantity_checks": {"changed": len(builder.quantity_changes), "items": builder.quantity_changes},
+        # D-100: MC-2's number rule at extraction (discards are in ``discards`` as number_not_in_snippet).
+        "number_check": {"discarded": discarded_total.get(NC.REASON, 0),
+                         "fields_removed": len(builder.number_fields_removed),
+                         "items": builder.number_fields_removed},
     }

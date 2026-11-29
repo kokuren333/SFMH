@@ -11,7 +11,14 @@ cards, module adoption and the rejection reasons. Writes `draft.json` and the
 
 Repair mode: when S9 sent the job back with `repairs` (and/or S8 `advice`,
 applied once), only the targeted blocks are rewritten; every other block is
-taken from the previous `draft.json`.
+taken from the previous `draft.json`. P1 (D-95): after the replacements, the
+required top claims (MC-6) the rewrite lost are put back mechanically
+(`repair_keep`), except the ones the gate dropped (D-59); recorded in
+`meta.repair_kept_required`.
+
+WS-7: S9's `writing_hints` (WA-3, WA-4; "直せるなら直す") ride along in the
+repair input only for blocks this round rewrites anyway. They never start a
+repair, never widen the rewritten blocks and never drop claims.
 """
 
 from __future__ import annotations
@@ -23,7 +30,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
-from harness import util
+from harness import label_scope, util
 from harness.ckg import CKGView, DiffWriter
 from harness.errors import PermanentError, SchemaError
 
@@ -31,6 +38,8 @@ from . import disclosure as D
 from . import draft as DR
 from . import modules as M
 from . import numbers as NP
+from . import repair_keep as RK
+from . import writing_fragments as WF
 
 STAGE = "S7"
 TYPES_DIR = util.ROOT / "templates" / "types"
@@ -184,7 +193,8 @@ def claim_digest(c: dict, ckg: Any) -> dict:
         out["misread_flags"] = M.misread_flags(c)
         out["number_refs"] = _ref_hints(c)
     if D.is_disagree(c):
-        out["double_extraction"] = "disagree: do not write this number; it is shown in caveats automatically"
+        out["double_extraction"] = ("disagree: do not write this number; the machine places the record of the split "
+                                  "values at the back of the page (not in caveats), so do not write it either")
     return out
 
 
@@ -349,13 +359,15 @@ def _complete_glossary(ctx, models, title: str, body: dict, entity_refs: list, c
 
 
 def _write_top(ctx, models, title, type_id, type_def, payload) -> dict:
+    # WS-6: ② the textbook writing fragment and ③ the SFMH values (writing_fragments).
+    writing, stamp = WF.prompt_variables(WF.WRITE, getattr(ctx.services, "config", None))
     result = models.call("write", "write_article", input_text=_dump(payload),
                          schema=DR.model_schema_top(), job_id=ctx.job_id, stage=STAGE,
                          variables={"title": title, "article_type": type_id,
-                                    "slot_rules": _slot_rules_text(type_def)})
+                                    "slot_rules": _slot_rules_text(type_def), **writing})
     out = result.output
     return {"top": out["top"], "technical_terms": out.get("technical_terms", []),
-            "prompt_version": result.prompt_version}
+            "prompt_version": result.prompt_version, "writing": stamp}
 
 
 def _write_module(ctx, models, title, mid, payload) -> dict:
@@ -363,7 +375,9 @@ def _write_module(ctx, models, title, mid, payload) -> dict:
                          schema=DR.model_schema_module(), job_id=ctx.job_id, stage=STAGE,
                          variables={"title": title, "module_id": mid,
                                     "module_title": M.CATALOG[mid]["title"],
-                                    "module_desc": M.CATALOG[mid]["desc"]})
+                                    "module_desc": M.CATALOG[mid]["desc"],
+                                    # WP-M2-02: guidance of a data-defined module (write_module v2)
+                                    "module_guide": M.module_guide(mid) or "（このページに固有の指示はありません）"})
     return {"module": result.output, "prompt_version": result.prompt_version}
 
 
@@ -455,6 +469,15 @@ def _target_of(item: dict) -> tuple | None:
     return page, slot, t.get("block_index")
 
 
+def _hint_allowed(hint: dict, allowed: set) -> bool:
+    target = _target_of(hint)
+    if not target:
+        return False
+    page, slot, index = target
+    index = index if isinstance(index, int) else None
+    return (page, slot, index) in allowed or (page, slot, None) in allowed
+
+
 def run(ctx: Any) -> dict:
     services = ctx.services
     models = services.models
@@ -476,17 +499,8 @@ def run(ctx: Any) -> dict:
     slug = s1.get("slug") or inp.get("slug")
     if not slug:
         raise PermanentError("S7: article slug is unknown")
-    entity_refs = []
-    for e in s1.get("entities") or []:
-        if isinstance(e, dict) and e.get("entity_id"):
-            entity_refs.append({"entity_id": e["entity_id"],
-                                "role": e.get("role") if e.get("role") in ("subject", "primary", "mention") else "primary"})
-        elif isinstance(e, str):
-            entity_refs.append({"entity_id": e, "role": "primary"})
-    if s1.get("subject_entity_id") and not any(r["entity_id"] == s1["subject_entity_id"] for r in entity_refs):
-        entity_refs.insert(0, {"entity_id": s1["subject_entity_id"], "role": "subject"})
-    if entity_refs and not any(r["role"] == "subject" for r in entity_refs):
-        entity_refs[0]["role"] = "subject"
+    # Shared with S5's H1 (D-92): the drugs of MC-16 are taken from these references.
+    entity_refs = label_scope.article_entity_refs(s1)
     if not entity_refs:
         raise PermanentError("S7: article entities are unknown (S1 output missing)")
 
@@ -502,6 +516,7 @@ def run(ctx: Any) -> dict:
     s9 = _output(ctx, "S9") or {}
     s8 = _output(ctx, "S8") or {}
     repairs = [r for r in (s9.get("repairs") or []) if isinstance(r, dict)]
+    hints = [h for h in (s9.get("writing_hints") or []) if isinstance(h, dict)]
     advice = [a for a in (s8.get("advice") or []) if a]
     meta = (previous or {}).get("meta") or {}
     # Claims a gate repair told us to stop using (D-59) are excluded from the
@@ -518,7 +533,7 @@ def run(ctx: Any) -> dict:
     module_claims = {mid: [c["id"] for c in M.select_claims(mid, claims, ckg)] for mid in pages_modules}
     applied_keys = list(meta.get("repairs_applied") or [])
     advice_pending = bool(advice) and not meta.get("advice_applied")
-    key = _repairs_key(repairs, advice if advice_pending else [])
+    key = _repairs_key(repairs + hints, advice if advice_pending else [])
     returned = previous is not None and bool(repairs or advice)
     repair_mode = returned and (bool(repairs) or advice_pending) and key not in applied_keys
     # Same repair set already applied (e.g. crash after saving draft.json): reuse it.
@@ -543,6 +558,7 @@ def run(ctx: Any) -> dict:
         "research_review": {"missing": s6.get("missing") or [], "undefined_terms": s6.get("undefined_terms") or []},
     }
 
+    writing_hints_sent = 0
     if reuse:
         body = copy.deepcopy(previous)
         mode = "reuse"
@@ -550,11 +566,16 @@ def run(ctx: Any) -> dict:
         body = copy.deepcopy(previous)
         allowed: set = set()
         instructions = []
-        for item in repairs + (advice if advice_pending else []):
+        # P1 (D-95): what opened each block for rewriting, for keep_required below.
+        opened: list[tuple[tuple, str]] = []
+        items = [(r, True) for r in repairs] + [(a, False) for a in (advice if advice_pending else [])]
+        for item, is_repair in items:
             target = _target_of(item)
             if target:
                 page, slot, index = target
                 allowed.add((page, slot, index if isinstance(index, int) else None))
+                kind = (item.get("check_id") or "S8") if is_repair else RK.ADVICE
+                opened.append(((page, slot, index if isinstance(index, int) else None), kind))
             instructions.append({"target": item.get("target") if isinstance(item, dict) else None,
                                  "check_id": item.get("check_id") if isinstance(item, dict) else None,
                                  "instruction": (item.get("instruction") or item.get("text") or "")
@@ -562,6 +583,12 @@ def run(ctx: Any) -> dict:
         if not allowed and advice_pending:  # untargeted advice: any writer-owned slot
             allowed = {("top", s, None) for s in DR.TOP_SLOTS if s not in DR.MACHINE_SLOTS}
             allowed |= {(m, "blocks", None) for m in body.get("modules", {})}
+            opened += [(t, RK.ADVICE) for t in allowed]
+        # WS-7: ride-along hints, only inside the blocks already being rewritten.
+        riding = [h for h in hints if _hint_allowed(h, allowed)]
+        for h in riding:
+            instructions.append({"target": h.get("target"), "check_id": h.get("check_id"),
+                                 "instruction": h.get("instruction") or ""})
         current = {}
         for page, slot in sorted({t[:2] for t in allowed}):
             if page == "top":
@@ -569,18 +596,33 @@ def run(ctx: Any) -> dict:
             elif page in body.get("modules", {}):
                 current[f"{page}/{slot}"] = body["modules"][page].get("blocks", [])
         payload = dict(common, current_blocks=current, repairs=instructions)
-        result = ctx.memo(f"repair_{key}", lambda: models.call(
-            "write", "write_repair", input_text=_dump(payload), schema=DR.model_schema_blocks(),
-            job_id=ctx.job_id, stage=STAGE, variables={"title": title, "article_type": type_id}).output)
+
+        def repair_call():
+            # WS-6: the repair prompt takes the same fragment and values as the article top.
+            writing, stamp = WF.prompt_variables(WF.WRITE, getattr(services, "config", None))
+            res = models.call("write", "write_repair", input_text=_dump(payload), schema=DR.model_schema_blocks(),
+                              job_id=ctx.job_id, stage=STAGE,
+                              variables={"title": title, "article_type": type_id, **writing})
+            return dict(res.output, _writing=stamp, _prompt_version=res.prompt_version)
+
+        result = ctx.memo(f"repair_{key}", repair_call)
         applied = _apply_replacements(body, result.get("replacements") or [], allowed)
         dropped = {c for r in repairs for c in (r.get("drop_claim_ids") or [])}
         if dropped:
             _drop_blocks_citing(body, dropped)
+        # P1 (D-95, G-4 の 2, G-6): a repair only adds. Required top claims (MC-6) that the
+        # rewrite lost are put back mechanically; claims the gate dropped (D-59) are not.
+        kept = RK.keep_required(previous, body, ckg, targets=opened, excluded=excluded | dropped)
         meta = dict(meta, repairs_applied=applied_keys + [key], excluded_claim_ids=sorted(excluded))
+        meta["repair_kept_required"] = list(meta.get("repair_kept_required") or []) + [dict(repair_key=key, **kept)]
         if advice_pending:
             meta["advice_applied"] = True
+        if result.get("_writing"):  # memo values written before WS-6 have no stamp
+            meta["repair_writing"] = {"prompt_version": result.get("_prompt_version") or "",
+                                      **result["_writing"]}
         body["meta"] = meta
         mode = "repair"
+        writing_hints_sent = len(riding)
     else:
         top_payload = dict(common, slot_rules=M.slot_rules(type_def),
                            modules=[{"id": m, "title": M.CATALOG[m]["title"]} for m in pages_modules])
@@ -618,6 +660,8 @@ def run(ctx: Any) -> dict:
         versions.update({mid: written[mid].get("prompt_version", "") for mid in sorted(written)})
         body["meta"] = {"prompt_versions": versions, "advice_applied": False, "repairs_applied": [],
                         "excluded_claim_ids": sorted(excluded)}
+        if top.get("writing"):  # WS-6: writing_skills version and fragment@sha12, no prompt body
+            body["meta"]["writing"] = top["writing"]
         mode = "write"
 
     if mode != "reuse":
@@ -661,4 +705,5 @@ def run(ctx: Any) -> dict:
     return {"mode": mode, "article_id": article_id, "revision_id": revision_id, "slug": slug,
             "pages": pages, "rejected_modules": rejected, "draft": "draft.json",
             "claims_used": len({u["claim_id"] for u in article["claim_usage"]}),
-            "citations": len(article["citations"])}
+            "citations": len(article["citations"]),
+            **({"writing_hints_sent": writing_hints_sent} if writing_hints_sent else {})}

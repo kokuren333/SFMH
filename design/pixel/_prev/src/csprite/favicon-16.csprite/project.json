@@ -1,0 +1,105 @@
+{
+  "format": "cybersprite-project",
+  "schema_version": 1,
+  "revision": 1,
+  "name": "favicon-16",
+  "canvas": {
+    "width": 16,
+    "height": 16,
+    "grid": {
+      "x": 0,
+      "y": 0,
+      "w": 16,
+      "h": 16
+    },
+    "pixel_ratio": {
+      "w": 1,
+      "h": 1
+    },
+    "color_profile": "srgb"
+  },
+  "palette": {
+    "transparent_index": 0,
+    "frozen": false,
+    "colors": [
+      "#00000000",
+      "#ffffffff",
+      "#eef6f8ff",
+      "#e6f4f5ff",
+      "#bfeff9ff",
+      "#b9dde6ff",
+      "#19c3e6ff",
+      "#0a86a8ff",
+      "#0f6e73ff",
+      "#43606eff",
+      "#0b2a3aff",
+      "#c62828ff",
+      "#fdececff"
+    ],
+    "names": {}
+  },
+  "frames": [
+    {
+      "duration_ms": 100
+    }
+  ],
+  "layers": [
+    {
+      "id": "L1",
+      "name": "Layer 1",
+      "type": "image",
+      "visible": true,
+      "locked": false,
+      "opacity": 255,
+      "blend_mode": "normal",
+      "background": false,
+      "continuous": false,
+      "cels": [
+        {
+          "frame": 0,
+          "x": 1,
+          "y": 1,
+          "w": 14,
+          "h": 14,
+          "opacity": 255,
+          "z_index": 0,
+          "pixels": [
+            "0000000600060000060006000000",
+            "0000000700070000070007000000",
+            "0000000707070707070707000000",
+            "06070708080808080808080a0706",
+            "00000708080801010808080a0000",
+            "06070708080801010808080a0706",
+            "00000708010101010101080a0000",
+            "00000708010101010101080a0000",
+            "06070708080801010808080a0706",
+            "00000708080801010808080a0000",
+            "06070708080808080808080a0706",
+            "0000000a0a0a0a0a0a0a0a000000",
+            "0000000700070000070007000000",
+            "0000000600060000060006000000"
+          ]
+        }
+      ]
+    }
+  ],
+  "tags": [],
+  "slices": [],
+  "tilesets": [],
+  "validation": {
+    "palette_max": 256,
+    "colors_per_frame_max": null,
+    "orphan_pixels_max": null,
+    "min_cluster": 2,
+    "require_tag_coverage": false,
+    "silhouette_jitter_max": null,
+    "severity": {}
+  },
+  "id_counters": {
+    "layer": 1,
+    "tag": 0,
+    "slice": 0,
+    "tileset": 0
+  },
+  "extensions": {}
+}

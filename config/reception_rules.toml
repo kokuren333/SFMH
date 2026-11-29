@@ -1,0 +1,106 @@
+# 受付の判定規則（WP-M2-06、REQ §3.3）。harness/reception/policy.py が読む。
+# 規則の語・正規表現・返信の文面はここに置き、コードに埋め込まない。
+# 正規表現は Python の re の書式。TOML のリテラル文字列（'...'）で書く。
+
+# ---- R-3-12 症例相談の検出 ----
+# 次のどれかに当たれば症例相談として拒否する。
+#  (a) patient_markers のどれかを含む（特定の患者を指す語）
+#  (b) age_sex_patterns のどれかに当たり、かつ decision_phrases のどれかを含む
+# 一般的な質問（「〇〇の第一選択は」「65歳以上の女性では」）は拒否しない。
+# 年齢の範囲（以上・未満など）は集団の指定なので (b) の年齢に数えない。
+[case_consultation]
+patient_markers = [
+  "うちの患者", "当院の症例", "当院の患者", "自院の患者", "自分の患者", "担当患者",
+  "担当している患者", "この患者", "その患者", "患者さんが", "患者さんの", "症例相談",
+  "私の患者", "外来の患者", "入院中の患者", "my patient",
+]
+age_sex_patterns = [
+  '(?<![0-9０-９])[0-9０-９]{1,3}\s*(?:歳|才|か月|ヶ月|カ月)(?!\s*(?:以上|以下|未満|超|から|より|前後|～|〜|-|－|代))\s*の?\s*(?:男性|女性|男児|女児|男|女|妊婦|乳児|女の子|男の子)',
+  '(?<![0-9０-９])[0-9０-９]{1,3}\s*代\s*(?:前半|後半)?\s*の?\s*(?:男性|女性|男|女)(?:性)?\s*(?:が|で|に|は)',
+  '(?<![0-9A-Za-z])[0-9]{1,3}\s*(?:yo|y/o|歳)\s*[MF](?![A-Za-z])',
+]
+decision_phrases = [
+  "どうすれば", "どうしたら", "どうするべき", "どうすべき", "処方すべき", "投与すべき",
+  "使うべき", "開始すべき", "中止すべき", "変更すべき", "続けるべき", "紹介すべき",
+  "何を出せば", "どの薬を", "治療方針", "どう対応", "様子を見て", "経過観察でよい",
+]
+
+# ---- R-3-10 (1) 一括投入 ----
+# 行頭の箇条書き記号・番号を持つ行、または DOI・PMID・URL だけの行を項目と数える。
+[batch]
+min_list_items = 2
+list_item_pattern = '^\s*(?:[-*・●○•]|[0-9０-９]{1,3}\s*[.．)）、])\s*(\S.*)$'
+
+# ---- R-3-10 (2) 鮮度巡回指示・R-3-14 範囲 ----
+[freshness]
+keywords = ["鮮度", "巡回"]
+# 範囲「全体」の語
+all_scope_words = ["全体", "全部", "すべて", "全て", "全記事", "サイト全体", "全出典"]
+# 範囲「カテゴリ」: 型の名前の言い換え（型 ID → 語）と、カテゴリを指す語
+category_markers = ["カテゴリ", "カテゴリー"]
+# 範囲「出典」: ガイドライン名などを指す語（DOI・PMID・自サイト外の URL も出典の範囲になる）
+source_markers = ["ガイドライン", "添付文書", "出典", "審査報告書", "安全性情報", "レビュー", "試験"]
+# 鍵括弧などで囲んだ名前を範囲の値として抜き出す
+quoted_name_pattern = '[「『"]([^」』"]{1,80})[」』"]'
+
+[freshness.category_types]
+cq = ["CQ", "臨床疑問"]
+disease = ["疾患"]
+drug = ["薬剤"]
+criteria = ["診断基準", "分類基準", "基準"]
+test = ["検査"]
+paper = ["論文"]
+daily = ["日次"]
+term = ["用語"]
+
+# ---- 規則で決まらないとき ----
+# 一括投入・鮮度巡回・訂正のどれにも当たらず、次の語も含まない投稿は規則で質問クエリと決める。
+# 次の語を含むのに 1〜3 の規則に当たらない投稿は、モデルの分類に回す（R-3-10）。
+[ambiguity]
+hint_words = [
+  "訂正", "誤り", "間違", "おかしい", "修正", "直して", "更新", "最新", "一括", "まとめて",
+  "リスト", "以下の", "次の",
+]
+
+# ---- R-3-15 URL のティア ----
+# harness/sources/tiers.py の DOMAIN_RULES に足すティア X のドメイン（個人ブログ・ニュース・SNS・商用まとめ）。
+[url_tiers]
+extra_tier_x_domains = [
+  "youtube.com", "tiktok.com", "threads.net", "bsky.app", "hatenablog.com", "hatena.ne.jp",
+  "fc2.com", "livedoor.jp", "livedoor.blog", "seesaa.net", "goo.ne.jp", "yahoo.co.jp",
+  "nikkei.com", "asahi.com", "yomiuri.co.jp", "mainichi.jp", "nhk.or.jp", "medium.com",
+]
+
+# ---- R-3-3 返信の素材（日本語・短く） ----
+# {type}・{job_id}・{lane} は後段（型の分類・ジョブ作成・レーン割当）が埋める差し込み口。
+[replies]
+accepted = "受け付けました（{kind_label}）。型: {type}／ジョブ: {job_id}／レーン: {lane}"
+tier_x_note = "このURLは問いのきっかけとしてだけ使い、根拠にはしません。"
+scope_missing_note = "巡回の範囲（記事のURL・出典・カテゴリ・全体）が読み取れませんでした。"
+correction_target_missing_note = "訂正の対象の記事が特定できませんでした。記事のURLを添えてください。"
+rejected_case = "個別の患者の診療判断にあたる相談は受け付けていません。患者を特定しない一般的な問いにして送ってください。"
+unsupported_attachment = "{attachment_label}は受け付けていません。添付で受け付けるのは一括投入の .csv と .txt だけです。"
+unsupported_empty = "問いの本文がありません。テキスト・DOI・PMID・URLのどれかを送ってください。"
+
+[replies.kind_labels]
+batch = "一括投入"
+freshness_scan = "鮮度巡回指示"
+correction = "訂正クエリ"
+question = "質問クエリ"
+
+[replies.scope_labels]
+single_article = "単一記事"
+source = "出典"
+category = "カテゴリ"
+all = "全体"
+
+[replies.attachment_labels]
+image = "画像の添付"
+pdf = "PDFの添付"
+other = "この種類の添付"
+
+# ---- R-3-11 添付の種類 ----
+# 受け付ける拡張子と MIME は config/sfmh.toml の [reception]。ここは「未対応」の理由の分類だけ。
+[attachments]
+image_extensions = [".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".heic", ".heif", ".tif", ".tiff", ".svg"]
+pdf_extensions = [".pdf"]

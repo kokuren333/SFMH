@@ -1,0 +1,101 @@
+/* GENERATED from tokens.json by check_contrast.py --css-out. Do not edit by hand.
+ * sfmh-skin-circuit-white v1.0.0 (CyberSprite Circuit White（option C Solder Mask）).
+ * Drop-in replacement for the :root block of sfmh.css (keeps every existing token name). */
+:root {
+  /* core (shared with SFSH) */
+  --color-bg: #FAFCFC;
+  --color-surface: #FFFFFF;
+  --color-soft-surface: #E6F4F5;
+  --color-surface-raised: #EEF6F8;
+  --color-text: #0B2A3A;
+  --color-sub: #43606E;
+  --color-border: #B9DDE6;
+  --color-border-strong: #5E7D8A;
+  --color-accent: #0F6E73;
+  --color-accent-hover: #0A5559;
+  --color-link-visited: #2B5F78;
+  --color-focus: #0F6E73;
+  --color-accent-soft: #BFEFF9;
+  --color-accent-bright: #19C3E6;
+  --color-on-accent: #FFFFFF;
+  --color-header-bg: #EEF6F8;
+  --color-header-text: #0B2A3A;
+  --color-header-line: #19C3E6;
+  --color-footer-bg: #EEF6F8;
+  --color-footer-text: #43606E;
+  --color-button-bg: #0F6E73;
+  --color-button-text: #FFFFFF;
+  --color-button-hover-bg: #0A5559;
+  --color-table-head-bg: #E6F4F5;
+  --color-selection-bg: #BFEFF9;
+  --color-selection-text: #0B2A3A;
+  /* warning (FIXED, R-13-10; not themeable) */
+  --color-warning: #C62828;
+  --color-warning-surface: #FDECEC;
+  --color-warning-text: #C62828;
+  /* sfmh badges (certainty / japan / freshness) */
+  --badge-cert-high-bg: #0F6E73;
+  --badge-cert-high-fg: #FFFFFF;
+  --badge-cert-moderate-bg: #BFEFF9;
+  --badge-cert-moderate-fg: #0B2A3A;
+  --badge-cert-moderate-line: #0A86A8;
+  --badge-cert-low-bg: #E6F4F5;
+  --badge-cert-low-fg: #0B2A3A;
+  --badge-cert-verylow-bg: #FFFFFF;
+  --badge-cert-verylow-fg: #43606E;
+  --badge-cert-unrated-bg: #EEF6F8;
+  --badge-cert-unrated-fg: #43606E;
+  --badge-line: #5E7D8A;
+  --badge-japan-bg: #E6F4F5;
+  --badge-japan-fg: #0B2A3A;
+  --badge-japan-line: #0F6E73;
+  --badge-fresh-bg: #EEF6F8;
+  --badge-fresh-fg: #0B2A3A;
+  /* aliases kept from the previous :root */
+  --ep-canon: var(--color-accent);
+  --ep-consensus: var(--color-accent);
+  --ep-fan-theory: var(--color-accent);
+  --ep-sfsh-analysis: var(--color-accent);
+  --ks-knows: var(--color-text);
+  --ks-misbelieves: var(--color-text);
+  --ks-suspects: var(--color-text);
+  --ks-unknown: var(--color-text);
+  --val-ambivalent: var(--color-text);
+  --val-negative: var(--color-text);
+  --val-neutral: var(--color-text);
+  --val-positive: var(--color-accent);
+  /* asset hooks (pixel art is added by the staging step; keep local paths only) */
+  --asset-logo: none;
+  --asset-header-motif: none;
+  --asset-empty-state: none;
+  /* non-color tokens (unchanged) */
+  --font-family: ui-sans-serif, -apple-system, system-ui, "Segoe UI", "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", "Yu Gothic UI", Meiryo, sans-serif;
+  --fs-body: 17px;
+  --fs-h1: 28px;
+  --fs-h2: 21px;
+  --fs-small: 14px;
+  --fw-bold: 600;
+  --fw-regular: 400;
+  --layout-figure-gap: 24px;
+  --layout-figure-max: 1080px;
+  --layout-gutter: 16px;
+  --layout-section-gap: 48px;
+  --layout-tap: 44px;
+  --layout-tap-gap: 8px;
+  --layout-text-max: 672px;
+  --lh-body: 1.75;
+  --lh-heading: 1.35;
+  --line-figure: 2px;
+  --line-hair: 1px;
+  --line-strong: 3px;
+  --motion-duration: 200ms;
+  --radius: 12px;
+  --radius-card: 16px;
+  --radius-pill: 9999px;
+  --space-l: 24px;
+  --space-m: 16px;
+  --space-s: 8px;
+  --space-section: 48px;
+  --space-xl: 32px;
+  --space-xs: 4px;
+}

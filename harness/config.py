@@ -13,6 +13,14 @@ ROLES = (
     "review_research", "second_extract",
 )
 TYPE_IDS = ("cq", "disease", "drug", "criteria", "test", "paper", "daily", "term")
+# D-90: publisher kinds the design requires (more kinds may be added in the file).
+# D-105 (Q-17): verified literature-index papers and official scale publishers.
+PUBLISHER_KIND_IDS = (
+    "jp_government", "jp_guideline_clearinghouse", "jp_medical_society", "literature_index",
+    "open_repository", "sr_publisher", "intl_public_body", "sns_blog",
+    "literature_index_verified", "scale_official", "jp_public_info",
+)
+PUBLISHER_KIND_KEYS = ("label", "tier", "types", "requires_verified", "domains")
 
 # Shape only: operational defaults belong exclusively to config/sfmh.toml.
 _SHAPE = {
@@ -48,7 +56,15 @@ _SHAPE = {
         "gate_repair_limit": int, "review_advice_return_limit": int,
         "snippet_quote_max_chars": int,
     },
-    "types": {"provisional_promotion_uses": int},
+    "types": {"provisional_promotion_uses": int, "provisional_dir": str, "ledger_file": str},
+    "review": {"empty_reply_max_output_tokens": int},
+    "dedupe": {"refresh_markers": [str], "related_max": int, "related_label": str},
+    "entity_clarify": {"enabled": bool, "max_input_chars": int, "max_options": int,
+                       "strip_suffixes": [str]},
+    "reception": {"user_ids_env": str, "channel_ids_env": str, "allowlist_file": str,
+                  "rules_file": str, "record_dir": str, "log_file": str,
+                  "model_fallback_kind": str, "attachment_extensions": [str],
+                  "attachment_mime_types": [str]},
     "batch": {
         "max_items": int, "stop_usage_percent": int,
         "stop_on_model_limit_error": bool, "approval_required": bool,
@@ -76,7 +92,13 @@ _SHAPE = {
     "fetch": {
         "user_agent": str, "per_host_interval_seconds": int, "timeout_seconds": int,
         "retries": int, "max_bytes": int, "ncbi_tool": str,
+        # D-91: failure pages served with HTTP 2xx; rules checked in harness.sources.failure_page.
+        "failure_page": {"rules": list},
     },
+    # D-90: publisher kinds -> source types -> tier (harness.sources.tiers.rules_from_kinds).
+    "sources": {"publisher_kinds": dict},
+    # WS-6: writing_skills folder (VERSION.json + fragments/), relative to the sfmh root.
+    "writing_skills": {"dir": str},
     "colors": {**{key: str for key in (
         "background", "surface", "text", "primary", "soft_surface", "warning",
     )}, "min_text_contrast": float, "min_ui_contrast": float},
@@ -147,4 +169,28 @@ def load_config(path: str | Path) -> dict:
         raise ConfigError("research.correction_budget_type: undefined budget")
     if not 0 < config["batch"]["stop_usage_percent"] <= 100:
         raise ConfigError("batch.stop_usage_percent: invalid percentage")
+    _check_sources(config)
     return config
+
+
+def _check_sources(config: dict) -> None:
+    """D-90 publisher kinds and D-91 failure-page rules (values, not just shape)."""
+    from harness.sources import failure_page, tiers
+
+    kinds = config["sources"]["publisher_kinds"]
+    for kind_id in PUBLISHER_KIND_IDS:
+        if kind_id not in kinds:
+            raise ConfigError(f"sources.publisher_kinds.{kind_id}: missing required kind")
+    for kind_id, spec in kinds.items():
+        if not isinstance(spec, dict):
+            raise ConfigError(f"sources.publisher_kinds.{kind_id}: expected a table")
+        for key in PUBLISHER_KIND_KEYS:
+            if key not in spec:
+                raise ConfigError(f"sources.publisher_kinds.{kind_id}.{key}: missing required key")
+        if not isinstance(spec["label"], str) or not spec["label"].strip():
+            raise ConfigError(f"sources.publisher_kinds.{kind_id}.label: must not be empty")
+    try:
+        tiers.rules_from_kinds(kinds)
+        failure_page.validate_rules(config["fetch"]["failure_page"]["rules"])
+    except ValueError as exc:
+        raise ConfigError(str(exc)) from exc

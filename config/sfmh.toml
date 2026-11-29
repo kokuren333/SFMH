@@ -62,57 +62,72 @@ review_research = "haiku"
 second_extract = "haiku"
 
 [research]
-max_s5_s3_returns = 2 # R-6-2
+# THIN_FIX（D-101、本人 2026-11-29「調べすぎは避けなくていい」）: 調査は主題が覆えるまで続ける。
+# 戻りの回数は暴走止めだけ。各不足は問いを最大 3 つ順に試し、出典の下限（D-103）は条件がそろって
+# から別の問いを最大 3 つ試すので 3 + 3、遅れて見つかった段 1、余裕 1 = 8。旧値 2（R-6-2）。
+# tests/test_thinfix_research.py が型ファイルの問いの数との大小を確かめる。
+max_s5_s3_returns = 8
 guideline_old_after_years = 5 # 発行からこの年数を超える場合
 correction_budget_type = "daily" # R-11-13: 数値の重複を避け参照
 
 # REQ §6.5: 範囲は両端を含む。害の割合は最低予約率（%）。
 # not_applicable は予約対象外、intervention_only は介入を含む場合のみ。
+# THIN_FIX（D-101、本人 2026-11-29）: 予算は「調べすぎを避ける」上限ではなく、暴走止めの安全弁にした。
+# - searches[0] = 計画の構造上の最大（段の数 × max_queries_per_step 6 ＋害・反証・関連章の雛形）。S2 は
+#   この数まで計画を切らない（普通の計画はここに届かない）。
+# - searches[1] = 計画の最大 ＋ 3 ×（有効性の項目＋害の項目＋深掘り 2）＋段の数（各不足が問いを 3 つ試し、
+#   各段を 1 回追いかけても届く数）。5 の倍数に切り上げ。tests/test_thinfix_research.py が、型ファイルの
+#   実際の問いの数（項目ごとの query＋alt_queries）から求めた必要数と、害の予約を除いた有効性の枠の両方に
+#   届くことを確かめる。
+# - fetches = [searches[0], fetch_per_query 4 × searches[1]]（すべての検索が上限まで取得しても届かない。
+#   7 ジョブの実測は 1 検索あたり取得 0.5〜1.5 件）。
+# 旧値（REQ §6.5 の初期値）: cq 10〜15/15〜20、disease 8〜10/10〜14、drug 6〜10/8〜12、criteria 5〜8/6〜10、
+# test 6〜8/8〜10、paper 3〜5/4〜8、daily 4〜6/5〜8、term 2〜3/2〜4。害の予約の割合は変えない（R-6-16）。
 [budgets.cq]
-searches = [10, 15]
-fetches = [15, 20]
+searches = [35, 70]
+fetches = [35, 280]
 harm_percent = 30
 harm_scope = "always"
 
 [budgets.disease]
-searches = [8, 10]
-fetches = [10, 14]
+searches = [30, 60]
+fetches = [30, 240]
 harm_percent = 20
 harm_scope = "always"
 
 [budgets.drug]
-searches = [6, 10]
-fetches = [8, 12]
+searches = [25, 50]
+fetches = [25, 200]
 harm_percent = 40
 harm_scope = "always"
 
 [budgets.criteria]
-searches = [5, 8]
-fetches = [6, 10]
+searches = [30, 60]
+fetches = [30, 240]
 harm_percent = 0
 harm_scope = "not_applicable"
 
 [budgets.test]
-searches = [6, 8]
-fetches = [8, 10]
+searches = [30, 70]
+fetches = [30, 280]
 harm_percent = 20
 harm_scope = "always"
 
 [budgets.paper]
-searches = [3, 5]
-fetches = [4, 8]
+searches = [25, 45]
+fetches = [25, 180]
 harm_percent = 20
 harm_scope = "always"
 
 [budgets.daily]
-searches = [4, 6]
-fetches = [5, 8]
+searches = [20, 45]
+fetches = [20, 180]
 harm_percent = 20
 harm_scope = "intervention_only"
 
 [budgets.term]
-searches = [2, 3]
-fetches = [2, 4]
+searches = [25, 60]
+fetches = [25, 240]
 harm_percent = 0
 harm_scope = "not_applicable"
 
@@ -123,6 +138,8 @@ snippet_quote_max_chars = 200 # R-5-2 / D-34
 
 [types]
 provisional_promotion_uses = 2 # R-4-4: 別ジョブでの実利用回数
+provisional_dir = "types/provisional" # R-4-3: 仮型の定義の保存先（data ディレクトリからの相対）
+ledger_file = "logs/type_ledger.jsonl" # R-4-3・R-4-5: 型台帳（JSON Lines、data ディレクトリからの相対）
 
 [batch]
 max_items = 30
@@ -190,6 +207,239 @@ retries = 3
 max_bytes = 30000000
 ncbi_tool = "sfmh"
 
+# D-91: HTTP 200・203 で返る失敗ページ（エラーページ、cookie・JavaScript の要求、ボット確認）を
+# 抽出後の本文で判定する（harness/sources/failure_page.py）。規則は「本文が短い（空白を除く字数が
+# max_chars 以下）」かつ「信号が min_hits 以上（題名の行が title_any のどれかを含めば 1、phrases の
+# 語が 1 つ見つかるごとに 1）」のときだけ当たる。長い本物の文書は、フッターに cookie・JavaScript の語が
+# あっても当たらない。照合は NFKC・大小文字を区別しない。reason は FetchResult の理由
+# （broken_link → S3 で未到達の一次情報として記録されうる、error → 取得失敗として捨てる）。
+[fetch.failure_page]
+
+[[fetch.failure_page.rules]]
+id = "cookie_required"
+reason = "error"
+max_chars = 1000
+min_hits = 1
+title_any = []
+phrases = ["cookies must be enabled", "enable cookies", "cookies are disabled", "cookieを有効", "クッキーを有効"]
+
+[[fetch.failure_page.rules]]
+id = "script_required"
+reason = "error"
+max_chars = 1000
+min_hits = 1
+title_any = []
+phrases = ["enable javascript", "javascript is required", "javascript must be enabled", "requires javascript", "javascriptを有効"]
+
+[[fetch.failure_page.rules]]
+id = "bot_challenge"
+reason = "error"
+max_chars = 1500
+min_hits = 1
+title_any = []
+phrases = ["checking your browser", "verify you are human", "are you a robot", "complete the security check", "unusual traffic from your computer"]
+
+[[fetch.failure_page.rules]]
+id = "error_page"
+reason = "broken_link"
+max_chars = 2000
+min_hits = 2
+title_any = ["エラー", "error", "not found", "404", "見つかりません", "存在しません"]
+phrases = ["システムエラー", "URLに誤りがあります", "エラーメッセージ", "ファイルが読込めません", "ページが見つかりません", "お探しのページは見つかりません", "ページは存在しません", "page not found", "404 not found", "the requested url was not found", "this page could not be found"]
+
+# D-90: 出典の発行元の種類ごとに、どの source_type をどのティアにするか（harness/sources/tiers.py）。
+# - domains はホストの接尾辞（"example.org" は "www.example.org" にも当たる）。"/" を含む項目は
+#   パスの前方一致も求める（例 "www.ncbi.nlm.nih.gov/pmc/"）。
+# - types に無い source_type は、その発行元でも許可しない（未知の発行元と同じく needs_review）。
+# - requires_verified = true の種類は、書誌の照合（PMID・DOI が実在し題名が一致）を通った出典にだけ
+#   効く。何でも載るホスト（J-STAGE）は、ホストだけでは A にしない。
+# - "*" は tier X の種類だけが使える（どの source_type でも X）。X は常に優先する。
+# - 種類を足すときは [sources.publisher_kinds.<id>] を書く。下の 11 種類は設計上必須（D-90 の 8 種類＋D-105 の 2 種類＋D-106 の 1 種類）。
+# - ドメインは推測で足さない。足すときは、そのドメインのトップページが発行元の名前を示すことを確かめる。
+[sources.publisher_kinds.jp_government]
+label = "日本の国の機関"
+tier = "A"
+types = ["label", "pmda_safety", "pmda_review", "insurance", "guideline"]
+requires_verified = false
+domains = [
+  "mhlw.go.jp",  # 厚生労働省
+  "pmda.go.jp",  # 医薬品医療機器総合機構
+]
+
+[sources.publisher_kinds.jp_guideline_clearinghouse]
+label = "日本の診療ガイドラインの公的な集積（Minds）"
+tier = "A"
+types = ["guideline"]
+requires_verified = false
+domains = [
+  "minds.jcqhc.or.jp",  # Minds ガイドラインライブラリ（日本医療機能評価機構）
+]
+
+[sources.publisher_kinds.jp_medical_society]
+label = "日本の医学系学会・その連合"
+tier = "A"
+types = ["guideline"]
+requires_verified = false
+domains = [
+  "jmsf.or.jp",            # 日本医学会連合
+  "jams.med.or.jp",        # 日本医学会
+  "naika.or.jp",           # 日本内科学会
+  "j-circ.or.jp",          # 日本循環器学会
+  "jpnsh.jp",              # 日本高血圧学会
+  "j-athero.org",          # 日本動脈硬化学会
+  "jscvs.or.jp",           # 日本心臓血管外科学会
+  "jsth.org",              # 日本血栓止血学会
+  "jsge.or.jp",            # 日本消化器病学会
+  "jges.net",              # 日本消化器内視鏡学会
+  "jsh.or.jp",             # 日本肝臓学会
+  "jds.or.jp",             # 日本糖尿病学会
+  "j-endo.jp",             # 日本内分泌学会
+  "japanthyroid.jp",       # 日本甲状腺学会
+  "jasso.or.jp",           # 日本肥満学会
+  "josteo.com",            # 日本骨粗鬆症学会
+  "jsn.or.jp",             # 日本腎臓学会
+  "jsdt.or.jp",            # 日本透析医学会
+  "urol.or.jp",            # 日本泌尿器科学会
+  "jrs.or.jp",             # 日本呼吸器学会
+  "jsaweb.jp",             # 日本アレルギー学会
+  "jsmo.or.jp",            # 日本臨床腫瘍学会
+  "haigan.gr.jp",          # 日本肺癌学会
+  "jgca.jp",               # 日本胃癌学会
+  "jsccr.jp",              # 大腸癌研究会
+  "jbcs.gr.jp",            # 日本乳癌学会
+  "jsgo.or.jp",            # 日本婦人科腫瘍学会
+  "jastro.or.jp",          # 日本放射線腫瘍学会
+  "radiology.jp",          # 日本医学放射線学会
+  "jspm.ne.jp",            # 日本緩和医療学会
+  "jshem.or.jp",           # 日本血液学会
+  "jpeds.or.jp",           # 日本小児科学会
+  "childneuro.jp",         # 日本小児神経学会
+  "jspid.jp",              # 日本小児感染症学会
+  "jspnm.jp",              # 日本周産期・新生児医学会
+  "jsog.or.jp",            # 日本産科婦人科学会
+  "jspn.or.jp",            # 日本精神神経学会
+  "jssr.jp",               # 日本睡眠学会
+  "neurology-jp.org",      # 日本神経学会
+  "jsnt.gr.jp",            # 日本神経治療学会
+  "jhsnet.net",            # 日本頭痛学会
+  "jsts.gr.jp",            # 日本脳卒中学会
+  "jssfn.org",             # 日本定位・機能神経外科学会
+  "joa.or.jp",             # 日本整形外科学会
+  "ryumachi-jp.com",       # 日本リウマチ学会
+  "dermatol.or.jp",        # 日本皮膚科学会
+  "jspu.org",              # 日本褥瘡学会
+  "kansensho.or.jp",       # 日本感染症学会
+  "chemotherapy.or.jp",    # 日本化学療法学会
+  "kankyokansen.org",      # 日本環境感染学会
+  "jpn-geriat-soc.or.jp",  # 日本老年医学会
+  "anesth.or.jp",          # 日本麻酔科学会
+  "jspc.gr.jp",            # 日本ペインクリニック学会
+  "jsicm.org",             # 日本集中治療医学会
+  "jaam.jp",               # 日本救急医学会
+  "jssoc.or.jp",           # 日本外科学会
+  "jibika.or.jp",          # 日本耳鼻咽喉科頭頸部外科学会
+  "jspen.or.jp",           # 日本栄養治療学会
+  "primary-care.or.jp",    # 日本プライマリ・ケア連合学会
+  "jacr.jp",               # 日本心臓リハビリテーション学会（D-106 で追加、2026-11-29 にトップページで確認）
+]
+
+[sources.publisher_kinds.literature_index]
+label = "文献データベース・公的な全文の保管庫（査読誌の論文だけを収める）"
+tier = "A"
+types = ["rct", "sr_ma"]
+requires_verified = false
+domains = [
+  "pubmed.ncbi.nlm.nih.gov",   # PubMed（NLM）
+  "pmc.ncbi.nlm.nih.gov",      # PubMed Central（NLM）
+  "www.ncbi.nlm.nih.gov/pmc/", # PubMed Central の旧 URL（Bookshelf など同じホストの他の部分は含めない）
+]
+
+# D-105（Q-17）: 文献 DB の論文で、rct・sr_ma 以外の種別（観察研究・その他・総説）は、
+# S3 の書誌の照合（PMID・DOI が実在し題名が一致）を通ったものだけ B。照合なしは要判定のまま。
+# PubMed の「other」には症例報告・レターも入るので A にはしない。照合は S3 の取得の前（_screen）で走る。
+# PMC の URL は PMCID しか持たないので、検索の抜粋に PMID・DOI が無ければ照合されず要判定のまま。
+[sources.publisher_kinds.literature_index_verified]
+label = "文献データベースの論文で書誌の照合を通ったもの（観察研究・その他・総説）"
+tier = "B"
+types = ["observational", "other", "review"]
+requires_verified = true
+domains = [
+  "pubmed.ncbi.nlm.nih.gov",   # PubMed（NLM）
+  "pmc.ncbi.nlm.nih.gov",      # PubMed Central（NLM）
+  "www.ncbi.nlm.nih.gov/pmc/", # PubMed Central の旧 URL
+]
+
+# D-105（Q-17）: 尺度・評価の公式の発行元（評価用紙・採点の解説）。ガイドラインは扱わない。
+# 2026-11-29 に各トップページを取得して発行元の表示を確かめた（THIN_FIX_STATE.md CP-1b）。
+# 足さなかったもの: gla.ac.uk（大学の全体のホスト）、cde.nlm.nih.gov（NIH の多数の様式の集積で、尺度の発行元でない）、
+# parkinsons.va.gov・parkinsons.org.uk（写しを置く機関・団体）、onlinelibrary.wiley.com・escholarship.org（何でも載る）。
+[sources.publisher_kinds.scale_official]
+label = "尺度・評価の公式の発行元（評価用紙・採点の解説）"
+tier = "B"
+types = ["other", "textbook", "society_commentary"]
+requires_verified = false
+domains = [
+  "glasgowcomascale.org",   # Glasgow Coma Scale の公式サイト（Sir Graham Teasdale・University of Glasgow）
+  "ninds.nih.gov",          # 米国 National Institute of Neurological Disorders and Stroke（NIHSS の様式）
+  "mocacognition.com",      # MoCA Test Inc.（MoCA の公式）
+  "movementdisorders.org",  # International Parkinson and Movement Disorder Society（MDS-UPDRS の発行元）
+]
+
+# D-106（THIN_FIX P1c）: 日本の公的機関・公的な情報センターの解説（TM3 日本の出典）。ガイドラインは扱わない
+# （国の機関の GL・添付文書などは jp_government の A のまま。types が重ならないので衝突しない）。
+# 2026-11-29 に各トップページを取得して発行元の表示を確かめた（THIN_FIX_STATE.md CP-1c）。
+# 製薬企業の疾患情報サイト（例 ms-supportnavi.com＝Biogen Japan）は公的でないので入れない。
+[sources.publisher_kinds.jp_public_info]
+label = "日本の公的機関・公的な情報センターの解説"
+tier = "B"
+types = ["other", "society_commentary", "textbook"]
+requires_verified = false
+domains = [
+  "mhlw.go.jp",    # 厚生労働省（種別 other の資料。label・guideline などは jp_government の A）
+  "nanbyou.or.jp", # 難病情報センター（公益財団法人 難病医学研究財団）
+  "ncnp.go.jp",    # 国立研究開発法人 国立精神・神経医療研究センター
+  "ncgg.go.jp",    # 国立研究開発法人 国立長寿医療研究センター
+  "ncvc.go.jp",    # 国立循環器病研究センター
+]
+
+[sources.publisher_kinds.open_repository]
+label = "何でも載る公開の論文基盤（ホストだけでは許可しない）"
+tier = "A"
+types = ["rct", "sr_ma", "guideline"]
+requires_verified = true
+domains = [
+  "jstage.jst.go.jp",  # J-STAGE（科学技術振興機構）。学会誌のほか紀要・抄録も載る
+]
+
+[sources.publisher_kinds.sr_publisher]
+label = "系統的レビューの発行元"
+tier = "A"
+types = ["sr_ma"]
+requires_verified = false
+domains = [
+  "cochranelibrary.com",  # Cochrane Library
+  "cochrane.org",         # Cochrane
+]
+
+[sources.publisher_kinds.intl_public_body]
+label = "海外の公的な診療ガイドラインの発行機関"
+tier = "A"
+types = ["guideline"]
+requires_verified = false
+domains = [
+  "who.int",                            # 世界保健機関（WHO）
+  "nice.org.uk",                        # 英国 NICE
+  "sign.ac.uk",                         # 英国 SIGN
+  "uspreventiveservicestaskforce.org",  # 米国 USPSTF
+]
+
+[sources.publisher_kinds.sns_blog]
+label = "SNS・ブログ（問いのきっかけとしてだけ記録し、取得しない）"
+tier = "X"
+types = ["*"]
+requires_verified = false
+domains = ["x.com", "twitter.com", "facebook.com", "instagram.com", "note.com", "ameblo.jp"]
+
 [models.timeouts]
 call_seconds = 900
 
@@ -199,3 +449,41 @@ author_name = "SFMH Harness"
 author_email = "sfmh-harness@noreply.invalid"
 site_title = "SFMH"
 lang = "ja"
+
+[writing_skills]
+# WS-6: 書き方の断片の正本（VERSION.json と fragments/ を持つフォルダ）。sfmh のルートからの相対。
+# 環境変数 SFMH_WRITING_SKILLS_DIR で上書きする。.claude/skills/ の写しには断片がないので指さない。
+dir = "../writing_skills"
+
+[review]
+# WP-M2-12: 指摘ゼロで出力トークンがこれ以下の査読の返事を「空」とみなし 1 回だけ再試行する。暫定（実例: 空 19、本物 4000〜7000）
+empty_reply_max_output_tokens = 200
+
+[dedupe]
+# WP-M2-05 重複マージ（REQ §10.5）。R-10-14 の明示語と、R-10-15 の関連記事の件数・見出し
+refresh_markers = ["更新", "再調査"]
+related_max = 3
+related_label = "関連する既存記事"
+
+[reception]
+# WP-M2-06 受付（REQ §3.1・§3.3）。白リストの実 ID はここに書かない。
+# 実 ID は環境変数（カンマ区切り）と、data ディレクトリ下の非公開ファイル
+# （allowlist_file。user_ids・channel_ids の配列を持つ TOML）の和集合。どちらも無ければ全投稿が無反応。
+user_ids_env = "SFMH_DISCORD_USER_IDS"
+channel_ids_env = "SFMH_DISCORD_CHANNEL_IDS"
+allowlist_file = "reception/allowlist.toml" # data ディレクトリからの相対（data/secrets/ の外）
+rules_file = "config/reception_rules.toml" # sfmh のルートからの相対
+record_dir = "reception/seen" # R-3-6: メッセージ ID・判定・時刻だけを保存（data からの相対）
+log_file = "reception/log.jsonl" # R-3-12: メッセージ ID・判定・理由コード・時刻だけ（本文は残さない）
+model_fallback_kind = "question" # 暫定（Q-14 待ちの入口と合わせて見直す）: モデル分類が使えないときの種別
+attachment_extensions = [".csv", ".txt"] # D-24: 一括投入の添付だけ
+attachment_mime_types = ["text/csv", "text/plain", "application/csv"] # 拡張子と両方で判定。MIME が無い添付は拡張子で判定
+
+[entity_clarify]
+# WP-M2-07B D-33 場面 1: 入力の主題（略称など）が CKG の別々の概念の複数候補に当たるとき、S1 がモデルを呼ぶ前に
+# ジョブを WAITING_USER にして本人に候補を聞く（入口から来たジョブだけ）。判定は CKG の別名の一致だけで、モデルは呼ばない。
+# CLI からの投入（聞き返せない）は聞かずに分類モデルの主題で続け、候補を S1 出力の subject_clarification に残す。
+enabled = true # false で聞き返しを止める（CLI と同じ既定の扱いになる）
+max_input_chars = 24 # 暫定（Q-05）: これより長い入力は主題だけの投稿とみなさず判定しない
+max_options = 5 # 暫定（Q-05）: 聞き返しに並べる候補の上限
+strip_suffixes = ["とは何ですか", "とは何か", "とは", "について", "って何", "とは？", "？", "?"] # 暫定（Q-05）: 末尾から外して主題を取り出す語

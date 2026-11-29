@@ -1,0 +1,107 @@
+{
+  "format": "cybersprite-project",
+  "schema_version": 1,
+  "revision": 1,
+  "name": "type-provisional",
+  "canvas": {
+    "width": 16,
+    "height": 16,
+    "grid": {
+      "x": 0,
+      "y": 0,
+      "w": 16,
+      "h": 16
+    },
+    "pixel_ratio": {
+      "w": 1,
+      "h": 1
+    },
+    "color_profile": "srgb"
+  },
+  "palette": {
+    "transparent_index": 0,
+    "frozen": false,
+    "colors": [
+      "#00000000",
+      "#ffffffff",
+      "#eef6f8ff",
+      "#e6f4f5ff",
+      "#bfeff9ff",
+      "#b9dde6ff",
+      "#19c3e6ff",
+      "#0a86a8ff",
+      "#0f6e73ff",
+      "#43606eff",
+      "#0b2a3aff",
+      "#c62828ff",
+      "#fdececff"
+    ],
+    "names": {}
+  },
+  "frames": [
+    {
+      "duration_ms": 100
+    }
+  ],
+  "layers": [
+    {
+      "id": "L1",
+      "name": "Layer 1",
+      "type": "image",
+      "visible": true,
+      "locked": false,
+      "opacity": 255,
+      "blend_mode": "normal",
+      "background": false,
+      "continuous": false,
+      "cels": [
+        {
+          "frame": 0,
+          "x": 0,
+          "y": 0,
+          "w": 16,
+          "h": 16,
+          "opacity": 255,
+          "z_index": 0,
+          "pixels": [
+            "00000909000009090000090900000000",
+            "00020202020202020202020202020200",
+            "09020202020202020202020202020209",
+            "09020202020202020202020202020209",
+            "00020202020202090902020202020200",
+            "00020202020202090902020202020200",
+            "09020202020202090902020202020209",
+            "09020202090909090909090902020209",
+            "00020202090909090909090902020200",
+            "00020202020202090902020202020200",
+            "09020202020202090902020202020209",
+            "09020202020202090902020202020209",
+            "00020202020202020202020202020200",
+            "00020202020202020202020202020200",
+            "00020202020202020202020202020200",
+            "00000909000009090000090900000000"
+          ]
+        }
+      ]
+    }
+  ],
+  "tags": [],
+  "slices": [],
+  "tilesets": [],
+  "validation": {
+    "palette_max": 256,
+    "colors_per_frame_max": null,
+    "orphan_pixels_max": null,
+    "min_cluster": 2,
+    "require_tag_coverage": false,
+    "silhouette_jitter_max": null,
+    "severity": {}
+  },
+  "id_counters": {
+    "layer": 1,
+    "tag": 0,
+    "slice": 0,
+    "tileset": 0
+  },
+  "extensions": {}
+}

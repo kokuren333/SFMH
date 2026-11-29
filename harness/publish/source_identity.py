@@ -232,13 +232,115 @@ def _fix_draft(rec: dict, remap: RemapPlan) -> dict:
     return rec
 
 
+# Fixed wordings in which S4 writes a source title into a claim (s4_extract._claim,
+# R-6-19). Only these forms are replaced: a remapped title that appears in a
+# claim as ordinary words (not as a source display) is left as written.
+CLAIM_TITLE_FORMS = {
+    "certainty.note": ("二次情報（{title}）の記載に基づく",),
+    "text": ("『{title}』によれば、",),
+}
+# Looser forms used only to look for a replaced title left behind (record only).
+CLAIM_TITLE_LEFTOVER_FORMS = ("（{title}）", "『{title}』")
+TITLE_CHECK_SUFFIX = "_titles.json"
+
+
+def _claim_sources(records: dict[str, dict[str, tuple[str, dict]]], remap: RemapPlan) -> dict[str, list[dict]]:
+    """Claim ID -> remap records of the sources its diff snippets came from (before substitution)."""
+    by_sv: dict[str, dict] = {}
+    for rec in remap.records:
+        for pair in rec.get("source_versions") or []:
+            by_sv[pair["from"]] = rec
+    snip_rec = {sid: by_sv[s.get("source_version_id")] for sid, (_, s) in records.get("snippet", {}).items()
+                if s.get("source_version_id") in by_sv}
+    out: dict[str, list[dict]] = {}
+    for cid, (_, claim) in records.get("claim", {}).items():
+        hits = []
+        for sid in claim.get("evidence") or []:
+            rec = snip_rec.get(sid)
+            if rec is not None and rec not in hits:
+                hits.append(rec)
+        if hits:
+            out[cid] = hits
+    return out
+
+
+def _title_pairs(remap_records: list[dict]) -> list[tuple[str, str, list[tuple[str, str]]]]:
+    """(old title, new title, [(old label, new label)]) for records whose display changes."""
+    out = []
+    for rec in remap_records:
+        old, new = rec.get("from_title"), rec.get("to_title")
+        labels = [(p["from_label"], p["to_label"]) for p in rec.get("source_versions") or []
+                  if p.get("from_label") and p.get("to_label") and p["from_label"] != p["to_label"]]
+        if old and new and old != new:
+            out.append((old, new, labels))
+        elif labels:
+            out.append(("", "", labels))
+    return out
+
+
+def _replace_claim_titles(claim: dict, remap_records: list[dict]) -> dict:
+    """Replace the remapped titles in S4's fixed source wordings of one claim (D-66 remainder).
+
+    Exact matches only: the full source label (title + version + year) and the
+    title inside the R-6-19 note / attribution prefix. Other occurrences of the
+    old title (as ordinary words) are not touched.
+    """
+    certainty = claim.get("certainty") if isinstance(claim.get("certainty"), dict) else None
+    fields = {"text": claim, "certainty.note": certainty}
+    for old, new, labels in _title_pairs(remap_records):
+        for name, holder in fields.items():
+            key = name.rsplit(".", 1)[-1]
+            if holder is None or not isinstance(holder.get(key), str):
+                continue
+            value = holder[key]
+            for old_label, new_label in labels:
+                value = value.replace(old_label, new_label)
+            if old:
+                for form in CLAIM_TITLE_FORMS[name]:
+                    value = value.replace(form.format(title=old), form.format(title=new))
+            holder[key] = value
+    return claim
+
+
+def claim_title_leftovers(mapped_dir: Path | str, claim_records: dict[str, list[dict]]) -> list[dict]:
+    """Replaced titles still shown as a source in remapped claims (record only, never a stop).
+
+    `claim_records` maps claim ID -> remap records (from `_claim_sources`).
+    """
+    mapped_dir = Path(mapped_dir)
+    out = []
+    for cid in sorted(claim_records):
+        path = mapped_dir / "claim" / f"{cid}.json"
+        if not path.exists():
+            continue
+        claim = util.read_json(path)
+        texts = {"text": claim.get("text"), "certainty.note": (claim.get("certainty") or {}).get("note")}
+        for old, new, labels in _title_pairs(claim_records[cid]):
+            for name, value in texts.items():
+                if not isinstance(value, str):
+                    continue
+                found = [lab for lab, _ in labels if lab in value]
+                if old and old not in new:
+                    found += [f.format(title=old) for f in CLAIM_TITLE_LEFTOVER_FORMS if f.format(title=old) in value]
+                if found:
+                    out.append({"claim_id": cid, "field": name, "old_title": old or None, "found": found})
+    return out
+
+
 def write_mapped_diff(diff_dir: Path | str, out_dir: Path | str, remap: RemapPlan) -> Path:
-    """Write the remapped copy of a diff (the job's own diff is left untouched)."""
+    """Write the remapped copy of a diff (the job's own diff is left untouched).
+
+    Besides the ID substitution, S4's fixed source wordings in the claims that
+    came from a remapped source get the canonical title. Replaced titles left in
+    those claims are recorded next to the copy (`<out_dir>_titles.json`); the
+    record does not stop the remap (the PermanentError conditions are unchanged).
+    """
     diff_dir, out_dir = Path(diff_dir), Path(out_dir)
     drop = {tuple(d) for d in remap.drop}
     tmp = out_dir.with_name(out_dir.name + ".tmp")
     if tmp.exists():
         shutil.rmtree(tmp)
+    claim_records = _claim_sources(_diff_records(diff_dir), remap)
     ops = []
     for op in read_manifest(diff_dir).get("ops", []):
         key = (op.get("record_type"), op.get("id"))
@@ -250,6 +352,8 @@ def write_mapped_diff(diff_dir: Path | str, out_dir: Path | str, remap: RemapPla
             rec = _fix_article(rec)
         if key[0] == "draft":
             rec = _fix_draft(rec, remap)
+        if key[0] == "claim" and key[1] in claim_records:
+            rec = _replace_claim_titles(rec, claim_records[key[1]])
         util.atomic_write_json(tmp / key[0] / f"{key[1]}.json", rec)
         ops.append(op)
     util.atomic_write_json(tmp / "manifest.json", {"ops": ops})
@@ -259,7 +363,11 @@ def write_mapped_diff(diff_dir: Path | str, out_dir: Path | str, remap: RemapPla
     if left:
         shutil.rmtree(tmp)
         raise PermanentError("source remap left references to replaced IDs: " + ", ".join(left[:3]))
+    leftovers = claim_title_leftovers(tmp, claim_records)
     if out_dir.exists():
         shutil.rmtree(out_dir)
     tmp.replace(out_dir)
+    if claim_records:
+        util.atomic_write_json(out_dir.with_name(out_dir.name + TITLE_CHECK_SUFFIX),
+                               {"claims_with_remapped_source": len(claim_records), "leftovers": leftovers})
     return out_dir

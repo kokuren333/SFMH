@@ -8,6 +8,9 @@ the article's ``claim_usage`` rows for that page (S7 selects them).
 
 from __future__ import annotations
 
+import tomllib
+import unicodedata
+from pathlib import Path
 from typing import Any, Iterable
 
 from markupsafe import Markup, escape
@@ -32,11 +35,36 @@ def _measure(claim: dict) -> str:
     return str(((claim.get("numeric") or {}).get("measure") or "")).strip().lower()
 
 
+# D-93: whether a claim is an absolute measure is decided first by the claim's own
+# mark (misread.relative_or_absolute, "relative" / "absolute" as S4 asks); the
+# measure-name list is the fallback for claims without a usable mark (none, or another
+# value such as "not_applicable"). The exact-name list missed 「年間発生率」, so R-7-7
+# judged an RR with an annual rate beside it as relative only (COND1_FIX CP-3).
+# A measure named in the relative list is never taken as absolute, whatever the mark.
+# is_relative is unchanged (names only): reading the mark there too would widen R-7-7
+# (OR written 「オッズ比（OR）」, RaR, SMD) and change published key-number blocks.
+_MARKS = {"relative": "relative", "相対": "relative", "相対指標": "relative",
+          "absolute": "absolute", "絶対": "absolute", "絶対指標": "absolute"}
+
+
+def relative_or_absolute_mark(claim: dict) -> str | None:
+    """"relative" / "absolute" from the claim's misread field, or None (no usable mark)."""
+    raw = (claim.get("misread") or {}).get("relative_or_absolute")
+    if not isinstance(raw, str):
+        return None
+    return _MARKS.get(unicodedata.normalize("NFKC", raw).strip().lower())
+
+
 def is_relative(claim: dict) -> bool:
     return _measure(claim) in RELATIVE_MEASURES
 
 
 def is_absolute(claim: dict) -> bool:
+    if _measure(claim) in RELATIVE_MEASURES:
+        return False
+    mark = relative_or_absolute_mark(claim)
+    if mark is not None:
+        return mark == "absolute"
     return _measure(claim) in ABSOLUTE_MEASURES
 
 
@@ -111,7 +139,158 @@ MODULE_NAMES = {
     "unreached": "未取得の一次情報", "sources": "出典の詳細", "revisions": "版履歴",
 }
 FIXED_MODULES = ("sources", "revisions")
-CATALOG_ORDER = list(CATALOG)
+
+# ---------------------------------------------------------------------------
+# Data-defined modules (R-7-16: a module is added as data, templates/modules/*.toml)
+# ---------------------------------------------------------------------------
+
+MODULE_DEF_DIR = Path(__file__).resolve().parents[2] / "templates" / "modules"
+# Keys of one input group (an [[inputs]] table) understood by ``input_matches``.
+INPUT_KEYS = {"name", "label", "claim_types", "entity_types", "entity_roles", "numeric_measures",
+              "numeric_measure_exact", "certainty_levels", "certainty_origins", "certainty_note",
+              "relation_types", "source_types", "required", "min"}
+
+
+def _norm(value: Any) -> str:
+    return unicodedata.normalize("NFKC", str(value or "")).strip().lower()
+
+
+def load_module_defs(directory: Path | str | None = None) -> dict[str, dict]:
+    """Module definitions from ``templates/modules/*.toml`` (sorted by file name).
+
+    Each file has ``id``, ``title``, ``desc``, ``needs``, ``render`` (machine part; unknown
+    names fall back to a plain claim list), optional ``figure``, ``output``, ``guide`` (writer
+    guidance for ``write_module``) and ``[[inputs]]`` groups (see ``input_matches``).
+    """
+    out: dict[str, dict] = {}
+    base = Path(directory) if directory is not None else MODULE_DEF_DIR
+    if not base.is_dir():
+        return out
+    for path in sorted(base.glob("*.toml")):
+        with path.open("rb") as fh:
+            data = tomllib.load(fh)
+        mid = str(data.get("id") or path.stem)
+        inputs = []
+        for group in data.get("inputs") or []:
+            unknown = set(group) - INPUT_KEYS
+            if unknown:
+                raise ValueError(f"{path.name}: unknown input keys {sorted(unknown)}")
+            inputs.append(dict(group))
+        if not inputs:
+            raise ValueError(f"{path.name}: a module needs at least one [[inputs]] group")
+        out[mid] = {"id": mid, "title": str(data.get("title") or mid), "desc": str(data.get("desc") or ""),
+                    "needs": str(data.get("needs") or "、".join(str(g.get("label") or g.get("name") or "")
+                                                               for g in inputs if g.get("required", True))),
+                    "render": str(data.get("render") or ""), "figure": data.get("figure"),
+                    "output": str(data.get("output") or ""), "guide": str(data.get("guide") or ""),
+                    "inputs": inputs, "source": path.name}
+    return out
+
+
+def _evidence_source_types(c: dict, ckg: Any) -> set[str]:
+    out = set()
+    for sid in c.get("evidence") or []:
+        snp = ckg.get("snippet", sid) or {}
+        sv = ckg.get("source_version", snp.get("source_version_id")) if snp.get("source_version_id") else None
+        src = ckg.get("source", (sv or {}).get("source_id")) if sv else None
+        if src and src.get("source_type"):
+            out.add(src["source_type"])
+    return out
+
+
+def input_matches(group: dict, c: dict, ckg: Any) -> bool:
+    """Does claim ``c`` satisfy one input group? Every key that is present must hold.
+
+    claim_types: claim_type is one of them. entity_types / entity_roles: one entity of the
+    claim has both a listed type and a listed role. numeric_measures: numeric.measure contains
+    one of the words; numeric_measure_exact: equals one of them. certainty_levels /
+    certainty_origins / certainty_note (a non-empty note). relation_types: the claim has such a
+    relation. source_types: one evidence snippet comes from a source of that type.
+    """
+    if group.get("claim_types") and c.get("claim_type") not in group["claim_types"]:
+        return False
+    etypes, roles = group.get("entity_types"), group.get("entity_roles")
+    if etypes or roles:
+        ok = False
+        for e in c.get("entities", []) or []:
+            if roles and e.get("role") not in roles:
+                continue
+            if etypes and (ckg.get("entity", e.get("entity_id")) or {}).get("entity_type") not in etypes:
+                continue
+            ok = True
+            break
+        if not ok:
+            return False
+    measure = _norm((c.get("numeric") or {}).get("measure"))
+    if group.get("numeric_measures") is not None:
+        if not measure or not any(_norm(w) in measure for w in group["numeric_measures"]):
+            return False
+    if group.get("numeric_measure_exact") is not None:
+        if not measure or measure not in {_norm(w) for w in group["numeric_measure_exact"]}:
+            return False
+    cert = c.get("certainty") or {}
+    if group.get("certainty_levels") and cert.get("level") not in group["certainty_levels"]:
+        return False
+    if group.get("certainty_origins") and cert.get("origin") not in group["certainty_origins"]:
+        return False
+    if group.get("certainty_note") and not str(cert.get("note") or "").strip():
+        return False
+    if group.get("relation_types"):
+        if not any(r.get("type") in group["relation_types"] for r in c.get("relations", []) or []):
+            return False
+    if group.get("source_types") and not (_evidence_source_types(c, ckg) & set(group["source_types"])):
+        return False
+    return True
+
+
+def _data_select(defn: dict):
+    return lambda c, ckg: any(input_matches(g, c, ckg) for g in defn["inputs"])
+
+
+def _data_adopt(defn: dict):
+    def adopt(claims: list[dict], ckg: Any) -> bool:
+        for g in defn["inputs"]:
+            if g.get("required", True):
+                if sum(1 for c in claims if input_matches(g, c, ckg)) < int(g.get("min", 1)):
+                    return False
+        return any(_data_select(defn)(c, ckg) for c in claims)
+    return adopt
+
+
+MODULE_DEFS = load_module_defs()
+for _mid, _defn in MODULE_DEFS.items():
+    if _mid in CATALOG or _mid in FIXED_MODULES or _mid == "unreached":
+        continue  # code-defined modules keep their definition
+    CATALOG[_mid] = {"title": _defn["title"], "desc": _defn["desc"], "needs": _defn["needs"],
+                     "select": _data_select(_defn), "adopt": _data_adopt(_defn), "def": _defn}
+    if _defn.get("figure"):
+        CATALOG[_mid]["figure"] = _defn["figure"]
+    MODULE_NAMES.setdefault(_mid, _defn["title"])
+
+# Page order: REQ 7.5 order for the M2 modules, keeping the M1 modules' existing relative order
+# (published articles keep their page order). Data modules not listed go before ``unreached``.
+_ORDER = ["pico", "trials", "effect", "certainty", "harm", "japan", "gl_compare", "evidence_timeline",
+          "mechanism", "course", "counter", "dx", "ddx", "epi", "tx_overview", "dose", "history",
+          "test_char", "appraisal"]
+_TAIL = ["unreached", "sources", "revisions"]
+CATALOG_ORDER = ([m for m in _ORDER if m in CATALOG]
+                 + sorted(m for m in CATALOG if m not in _ORDER and m not in _TAIL) + _TAIL)
+
+
+def module_guide(mid: str) -> str:
+    """Writer guidance of a data-defined module (prompt write_module v2); empty otherwise."""
+    return ((CATALOG.get(mid) or {}).get("def") or {}).get("guide", "")
+
+
+def input_definitions() -> list[dict]:
+    """Input definition of every data-defined module (for reports and tests)."""
+    rows = []
+    for mid in CATALOG_ORDER:
+        defn = (CATALOG.get(mid) or {}).get("def")
+        if defn:
+            rows.append({"id": mid, "title": defn["title"], "output": defn["output"],
+                         "figure": defn.get("figure"), "inputs": defn["inputs"]})
+    return rows
 
 
 def module_dir(mid: str) -> str:
@@ -239,9 +418,10 @@ def plan_modules(type_def: dict | None, claims: list[dict], ckg: Any,
             continue
         if mid not in CATALOG:
             if is_standard:
-                rejected.append({"module": mid, "reason": "このモジュールはまだ実装されていない（M1 の範囲外）"})
+                rejected.append({"module": mid, "reason": "このモジュールはまだ実装されていない"})
             continue
-        if select_claims(mid, claims, ckg):
+        adopt = CATALOG[mid].get("adopt")
+        if (adopt(claims, ckg) if adopt else bool(select_claims(mid, claims, ckg))):
             adopted.add(mid)
         elif is_standard:
             rejected.append({"module": mid, "reason": f"必要な情報（{CATALOG[mid]['needs']}）が調査で得られなかった"})
@@ -257,7 +437,7 @@ def plan_modules(type_def: dict | None, claims: list[dict], ckg: Any,
 # ---------------------------------------------------------------------------
 
 def value_text(numeric: dict) -> str:
-    """Plain text of a numeric payload (used for the disagree caveat, both values)."""
+    """Plain text of a numeric payload (used for the number record of disagreements, both values)."""
     from .draft import format_number
     if not numeric:
         return D.UNKNOWN
@@ -368,7 +548,10 @@ def value_html(claim: dict, rc: Any, *, unit: bool = False) -> Markup:
     """Value (labelled parts / source wording / quantities) of a numeric claim, for machine tables."""
     row = number_row(claim, rc)
     if row["withheld"]:
-        return escape("（数値は二重抽出で不一致のため非表示）")
+        # WS-6: the reader-side fact and a pointer to the record at the end of the top page.
+        from .render import WITHHELD_TEXT
+        ref = rc.withheld_ref(claim["id"]) if hasattr(rc, "withheld_ref") else Markup("")
+        return escape(f"（{WITHHELD_TEXT}") + (Markup("。") + ref + Markup("を参照）") if ref else Markup("）"))
     out = row["value"] + (escape(" " + row["unit"]) if unit and row["unit"] else Markup(""))
     if row["stage"]:
         out += escape(f"（段階: {row['stage']}）")
@@ -412,8 +595,9 @@ def key_number_details(block: dict, rc: Any) -> Markup:
                 absolute_note = "絶対値は原典に記載なし"
         # D-68: on the top page a key number is cited right after the number itself.
         cites = rc.cite([claim["id"]], individual=True) if getattr(rc, "defer", False) else Markup("")
+        withheld_ref = rc.withheld_ref(claim["id"]) if row["withheld"] and hasattr(rc, "withheld_ref") else Markup("")
         rows.append({"row": row, "absolute": absolute, "absolute_note": absolute_note,
-                     "relative": is_relative(claim), "cites": cites})
+                     "relative": is_relative(claim), "cites": cites, "withheld_ref": withheld_ref})
     if not rows:
         return Markup("")
     return rc.render("key_number.html", rows=rows)
@@ -438,6 +622,10 @@ def _claim_cell(c: dict, rc: Any) -> Markup:
     return escape(c.get("text", "")) + rc.cite([c["id"]])
 
 
+# Figures of the M2 modules; ``harness.figures.<kind>(claims, *, title, entity_names)``.
+M2_FIGURES = ("certainty_matrix", "mechanism_diagram", "course_timeline", "evidence_timeline")
+
+
 def fallback_table(kind: str, claims: list[dict], rc: Any) -> Markup:
     if kind == "effect_chart":
         columns = ["アウトカム", "指標", "値", "信頼区間", "単位"]
@@ -453,6 +641,10 @@ def fallback_table(kind: str, claims: list[dict], rc: Any) -> Markup:
             ci = c.get("criteria_item") or {}
             rows.append([escape(ci.get("group", "")), escape(str(ci.get("order", ""))),
                          _claim_cell(c, rc), escape(ci.get("logic", ""))])
+    elif kind in M2_FIGURES:
+        columns = ["主張", "数値", "確実性"]
+        rows = [[_claim_cell(c, rc), _value_cell(c, rc), escape(D.certainty_text(c))]
+                for c in sorted(claims, key=lambda x: x["id"])]
     else:
         columns = ["国内", "海外"]
         jp = [c for c in claims if c.get("jurisdiction") == "JP"]
@@ -605,6 +797,214 @@ def _m_test_char(rc):
     return _table(rc, ["項目", "指標", "値", "信頼区間"], rows)
 
 
+# -- M2 modules (WP-M2-02). Inputs are the data definitions in templates/modules/*.toml. ------
+
+def _claim_list(claims: list[dict], rc: Any) -> Markup:
+    if not claims:
+        return escape("（記載なし）")
+    return Markup('<ul class="claim-list">') + Markup("").join(
+        Markup('<li data-claim-ref="{0}">').format(c["id"]) + _claim_cell(c, rc) + Markup("</li>")
+        for c in claims) + Markup("</ul>")
+
+
+def _value_cell(c: dict, rc: Any) -> Markup:
+    num = c.get("numeric") or {}
+    if num.get("value") is None:
+        return escape("—")
+    measure = escape(f"{num['measure']} ") if num.get("measure") else Markup("")
+    return measure + value_html(c, rc, unit=True)
+
+
+def _entity_refs(c: dict, rc: Any, roles: Iterable[str], types: Iterable[str] | None = None) -> list[str]:
+    out = []
+    for e in c.get("entities", []) or []:
+        if e.get("role") not in roles:
+            continue
+        if types is not None and (rc.ckg.get("entity", e["entity_id"]) or {}).get("entity_type") not in types:
+            continue
+        out.append(e["entity_id"])
+    return list(dict.fromkeys(out))
+
+
+def _input_group(mid: str, name: str) -> dict:
+    for g in (CATALOG.get(mid, {}).get("def") or {}).get("inputs") or []:
+        if g.get("name") == name:
+            return g
+    return {}
+
+
+def _m_ddx(rc, mid="ddx"):
+    """One row per differential disease (comparator-role disease entity), each clue a claim."""
+    claims = _page_claims(mid, rc)
+    group = _input_group(mid, "clue")
+    roles = group.get("entity_roles") or ["comparator"]
+    types = group.get("entity_types") or ["disease"]
+    rows_by: dict[str, list[dict]] = {}
+    for c in claims:
+        for eid in _entity_refs(c, rc, roles, types):
+            rows_by.setdefault(eid, []).append(c)
+    rows = []
+    for eid, cs in sorted(rows_by.items(), key=lambda kv: (rc.entity_name(kv[0]), kv[0])):
+        cs = sorted(cs, key=lambda c: c["id"])
+        name = Markup('<span class="ddx-entity" data-entity-id="{0}" data-claim-ids="{1}">{2}</span>').format(
+            eid, ",".join(c["id"] for c in cs), rc.entity_name(eid))
+        clues = Markup('<ul class="claim-list">') + Markup("").join(
+            Markup('<li data-claim-ref="{0}">').format(c["id"]) + _claim_cell(c, rc)
+            + (Markup("（") + _value_cell(c, rc) + Markup("）") if (c.get("numeric") or {}).get("value") is not None
+               else Markup("")) + Markup("</li>") for c in cs) + Markup("</ul>")
+        rows.append([name, clues])
+    return Markup('<div class="ddx">') + _table(rc, ["鑑別疾患", "見分ける手がかり"], rows) + Markup("</div>")
+
+
+def _m_epi(rc, mid="epi"):
+    claims = sorted(_page_claims(mid, rc), key=lambda c: (str((c.get("numeric") or {}).get("measure") or ""), c["id"]))
+    rows = []
+    for c in claims:
+        num = c.get("numeric") or {}
+        rows.append([escape(num.get("measure") or "—"),
+                     value_html(c, rc, unit=True) if num.get("value") is not None else escape("—"),
+                     escape(num.get("population") or c.get("population") or D.UNKNOWN),
+                     escape(D.JURISDICTION_LABELS.get(c.get("jurisdiction"), c.get("jurisdiction") or "")),
+                     _claim_cell(c, rc)])
+    return _table(rc, ["指標", "値", "対象集団", "法域", "主張"], rows)
+
+
+def _rec_note(c: dict) -> str:
+    rec = c.get("recommendation") or {}
+    if not rec:
+        return ""
+    bits = [D.DIRECTION_LABELS.get(rec.get("direction"), "")]
+    if rec.get("strength"):
+        bits.append(f"強さ: {rec['strength']}")
+    return "（推奨: " + "・".join(b for b in bits if b) + "）"
+
+
+def _m_tx_overview(rc, mid="tx_overview"):
+    """One row per treatment (intervention-role drug/procedure); JP and other sources apart (M-1)."""
+    claims = _page_claims(mid, rc)
+    group = _input_group(mid, "options")
+    roles = group.get("entity_roles") or ["intervention"]
+    types = group.get("entity_types") or None
+    rows_by: dict[str, list[dict]] = {}
+    for c in claims:
+        for eid in _entity_refs(c, rc, roles, types):
+            rows_by.setdefault(eid, []).append(c)
+    rows = []
+    for eid, cs in sorted(rows_by.items(), key=lambda kv: (rc.entity_name(kv[0]), kv[0])):
+        cells = []
+        for jp in (True, False):
+            side = sorted((c for c in cs if (c.get("jurisdiction") == "JP") == jp), key=lambda c: c["id"])
+            if not side:
+                cells.append(escape("（記載なし）"))
+                continue
+            cells.append(Markup('<ul class="claim-list">') + Markup("").join(
+                Markup('<li data-claim-ref="{0}">').format(c["id"]) + escape(c.get("text", "") + _rec_note(c))
+                + rc.cite([c["id"]]) + Markup("</li>") for c in side) + Markup("</ul>"))
+        rows.append([Markup('<span data-entity-id="{0}">{1}</span>').format(eid, rc.entity_name(eid))] + cells)
+    return _table(rc, ["治療（介入）", "国内の資料", "海外の資料"], rows)
+
+
+def _dose_kind(c: dict, rc: Any) -> str:
+    ctype = c.get("claim_type")
+    if ctype == "dosage":
+        return "用法・用量"
+    if ctype == "contraindication":
+        return "禁忌"
+    drugs = _entity_refs(c, rc, ("subject", "intervention", "comparator", "mention"), ("drug",))
+    if len(drugs) >= 2:
+        return "相互作用"  # a label statement naming two or more drugs
+    return "副作用・注意" if ctype == "harm" else "その他の注意"
+
+
+DOSE_ORDER = {"用法・用量": 0, "禁忌": 1, "相互作用": 2, "副作用・注意": 3, "その他の注意": 4}
+
+
+def _m_dose(rc, mid="dose"):
+    claims = _page_claims(mid, rc)
+    rows = sorted(((_dose_kind(c, rc), c) for c in claims), key=lambda kc: (DOSE_ORDER[kc[0]], kc[1]["id"]))
+    return _table(rc, ["区分", "内容", "数値"],
+                  [[escape(kind), _claim_cell(c, rc), _value_cell(c, rc)] for kind, c in rows])
+
+
+def _figure_with_cites(rc, kind: str, claims: list[dict], title: str) -> Markup:
+    """A machine figure followed by the citations of its claims (detail pages cite per claim)."""
+    claims = sorted(claims, key=lambda c: c["id"])
+    shown = [c["id"] for c in claims if not D.is_disagree(c)]
+    cites = rc.cite(shown) if shown else Markup("")
+    return rc.figure(kind, claims, title) + (Markup('<p class="fig-cites">出典 ') + cites + Markup("</p>")
+                                             if cites else Markup(""))
+
+
+def _m_certainty(rc, mid="certainty"):
+    if _has_figure(mid, "certainty_matrix", rc):
+        return Markup("")
+    return _figure_with_cites(rc, "certainty_matrix", _page_claims(mid, rc), "アウトカムごとの確実性")
+
+
+MISREAD_LABELS = (("subgroup", "全体かサブグループか"), ("analysis_set", "解析集団"),
+                  ("superiority", "優越性・非劣性"), ("noninferiority_margin", "非劣性マージン"),
+                  ("relative_or_absolute", "相対か絶対か"), ("endpoint_kind", "エンドポイントの種類"),
+                  ("prespecified", "事前規定か post-hoc か"), ("interim", "最終解析か中間解析か"))
+
+
+def _misread_text(value: Any) -> str:
+    text = str(value or "").strip()
+    return D.NOT_APPLICABLE if text.lower() in ("", "not_applicable") else text
+
+
+def _m_appraisal(rc, mid="appraisal"):
+    """Per key number: the misreading-pattern fields (REQ 9.3) and the limitations qualifying it."""
+    claims = _page_claims(mid, rc)
+    numbers = sorted((c for c in claims if c.get("claim_type") == "key_number"), key=lambda c: c["id"])
+    limits = [c for c in claims if any(r.get("type") == "qualifies" for r in c.get("relations", []) or [])]
+    used: set = set()
+    rows = []
+    for kn in numbers:
+        mis = kn.get("misread") or {}
+        flags = misread_flags(kn)
+        check = Markup("")
+        if flags:
+            check += Markup('<p class="appraisal-flags">') + escape("注意: " + "、".join(flags)) + Markup("</p>")
+        check += Markup('<ul class="misread-list">') + Markup("").join(
+            Markup("<li>") + escape(f"{label}: {_misread_text(mis.get(key))}") + Markup("</li>")
+            for key, label in MISREAD_LABELS) + Markup("</ul>")
+        mine = sorted((c for c in limits if any(r.get("type") == "qualifies" and r.get("claim_id") == kn["id"]
+                                                for r in c.get("relations", []) or [])), key=lambda c: c["id"])
+        used.update(c["id"] for c in mine)
+        rows.append([Markup('<span data-claim-ref="{0}">').format(kn["id"]) + _claim_cell(kn, rc) + Markup("</span>"),
+                     check, _claim_list(mine, rc)])
+    out = _table(rc, ["数字の主張", "誤読パターンの確認", "限界"], rows) if rows else Markup("")
+    rest = sorted((c for c in limits if c["id"] not in used), key=lambda c: c["id"])
+    if rest:
+        out += Markup('<section class="appraisal-limits"><h2>そのほかの限界</h2>') + _claim_list(rest, rc) \
+            + Markup("</section>")
+    return out
+
+
+def _m_mechanism(rc, mid="mechanism"):
+    if _has_figure(mid, "mechanism_diagram", rc):
+        return Markup("")
+    return _figure_with_cites(rc, "mechanism_diagram", _page_claims(mid, rc), "機序の段")
+
+
+def _m_course(rc, mid="course"):
+    if _has_figure(mid, "course_timeline", rc):
+        return Markup("")
+    return _figure_with_cites(rc, "course_timeline", _page_claims(mid, rc), "臨床経過")
+
+
+def _m_evidence_timeline(rc, mid="evidence_timeline"):
+    if _has_figure(mid, "evidence_timeline", rc):
+        return Markup("")
+    return _figure_with_cites(rc, "evidence_timeline", _page_claims(mid, rc), "エビデンスの年表")
+
+
+def _m_generic(mid: str, rc) -> Markup:
+    """Machine part of a data-defined module whose ``render`` has no renderer: the claims."""
+    claims = sorted(_page_claims(mid, rc), key=lambda c: c["id"])
+    return _table(rc, ["主張", "確実性"], [[_claim_cell(c, rc), escape(D.certainty_text(c))] for c in claims])
+
+
 REASON_LABELS = {"paywalled": "有料", "member_only": "会員限定", "broken_link": "リンク切れ",
                  "unsupported_format": "形式未対応"}
 
@@ -661,8 +1061,18 @@ MACHINE = {"pico": _m_pico, "trials": _m_trials, "effect": _m_effect, "harm": _m
            "japan": _m_japan, "gl_compare": _m_gl_compare, "counter": _m_counter, "dx": _m_dx,
            "history": _m_history, "test_char": _m_test_char, "unreached": _m_unreached,
            "sources": _m_sources, "revisions": _m_revisions}
+# Machine parts named by ``render`` in templates/modules/*.toml.
+RENDERERS = {"ddx": _m_ddx, "epi": _m_epi, "tx_overview": _m_tx_overview, "dose": _m_dose,
+             "certainty": _m_certainty, "appraisal": _m_appraisal, "mechanism": _m_mechanism,
+             "course": _m_course, "evidence_timeline": _m_evidence_timeline}
 
 
 def render_machine(mid: str, rc: Any) -> Markup:
     fn = MACHINE.get(mid)
-    return fn(rc) if fn else Markup("")
+    if fn:
+        return fn(rc)
+    defn = (CATALOG.get(mid) or {}).get("def")
+    if defn:
+        fn = RENDERERS.get(defn.get("render"))
+        return fn(rc, mid) if fn else _m_generic(mid, rc)
+    return Markup("")

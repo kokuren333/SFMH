@@ -1,0 +1,80 @@
+# S4 の後処理の検査の値（COND1_FIX: D-71・D-73）。rules.toml とは別のファイル。
+
+# D-71: numeric.quantities[].value に入るのは有限の数値だけ。
+# 数でない値（範囲・不等号・概数・言葉）は quantities から外し、原文の言葉のまま
+# numeric.worded_quantities に移す（数を作り替えない）。下の語は「どの種類の
+# 言葉か」（kind）を記録するためだけに使い、値は変えない。
+[quantities]
+# 2 つの数をつなぐ範囲の記号・語（NFKC の後で照合）
+range_joiners = ["~", "〜", "～", "-", "‐", "–", "—", "−", "to", "から"]
+# 不等号・下限・上限の語（「少なくとも6」「90以上」「<0.001」）
+inequality_words = ["少なくとも", "以上", "以下", "未満", "超え", "超", "を超える", "最大", "最小", "最低", "まで",
+                    "at least", "at most", "no less than", "not less than", "no more than", "more than",
+                    "greater than", "less than", "fewer than", "up to", "over", "under", "above", "below",
+                    "<=", ">=", "=<", "=>", "≤", "≥", "≦", "≧", "<", ">"]
+# 概数の語（「約11万」）
+approximate_words = ["約", "およそ", "ほぼ", "程度", "前後", "approximately", "approx", "about", "around", "nearly"]
+
+# D-73: 複数の話題を載せる出典（PMDA の安全性情報の号・使用上の注意改訂の一覧など）
+# から、ジョブの主題（PICO の P・I・C と S1 の主題の実体）に一つも触れない claim を落とす。
+[subject_scope]
+# この種類の出典だけに当てる（単一の主題の出典〈添付文書・論文・ガイドライン〉には当てない）
+multi_topic_source_types = ["pmda_safety"]
+# 照合に使う欄: claim の本文・claim の実体の名前（抽出が付けた名前と別名）
+# 根拠スニペットは使わない（号の目次・隣の記事の名前が入りうるため）。
+# 英字の語（LEV・CBZ など）は語の境界で照合する。この文字数未満の語は照合に使わない。
+min_term_chars = 2
+
+# D-94（COND1_FIX2）: 主題内の害を落とさない。どちらもジョブのデータだけで決まる（主題ごとの辞書は持たない）。
+# (a) 上位語: その出典の claim の実体の名前のうち、主題の語の真部分（「直接作用型経口抗凝固薬」の
+#     「経口抗凝固薬」、「焦点てんかん」の「てんかん」）を、その出典での主題の語に足す。
+#     短い部分（「出血」など）を拾わないよう、この文字数以上に限る。
+superordinate_min_chars = 4
+# (b) 落とす条件を狭める: 主題の語がない claim のうち、主題外の作用物（下の種類の実体で、
+#     役割が下の除外以外のもの）の名前に触れる claim だけを落とす。作用物に触れない claim
+#     （「抗凝固薬関連腎症では血尿が…」、症例集計の除外条件など）は残す。
+#     実体が 1 つも抽出されていない claim は、従来どおり本文だけで判定する。
+other_agent_entity_types = ["drug", "procedure"]
+other_agent_ignore_roles = ["mention"]
+
+# D-98（COND1_FIX3）: 複数の話題を載せるガイドライン（不整脈の GL の ICD・アブレーション、
+# 肺血栓塞栓症の GL の VTE への DOAC など）にも主題の判定を当てる。判定の順は subject_scope.py の冒頭。
+# 外すときは guideline_source_types を空にする（従来どおり GL は判定しない）。
+guideline_source_types = ["guideline"]
+# 主題の作用物（PICO の I・C と、この種類の主題の実体）。残りの主題の語（集団・疾患・GL の名前）は文脈の語。
+guideline_agent_entity_types = ["drug", "procedure", "device"]
+# 長い GL（抽出のチャンクがこの数以上。GL の文書全体）だけに当てる。S3 が主題のために取った 1 ページ・1 章の GL には当てない。
+guideline_min_chunks = 4
+# 1. 別の集団の GL: 本文 1 万字あたりの集団の語の出現がこの値未満なら、集団の語に触れる claim だけを残す。
+#    集団の語は文脈の語から GL・団体の名前（guideline_document_entity_types。GL の名前は各ページの柱に出る）を除いたもの。
+#    job_23fe41049c9e0e7c の実測: JCS2020 28.1、JCS2024 26.3、JCS2025（肺血栓塞栓症・肺高血圧症）0.19。
+guideline_population_min_per_10k = 2.0
+guideline_document_entity_types = ["guideline", "organization"]
+# 2. 作用物の名前の漢字の後部（「直接経口抗凝固薬」の「抗凝固薬」）を作用物の語に足す（superordinate_min_chars 以上）。
+#    下の語尾で終わる語は、語尾を言い換えた語（「抗凝固療法」）も同じ語として扱う。
+class_word_variants = { "薬" = ["療法", "治療", "剤"] }
+# 3. 主題外の作用物に触れる claim は落とす。ただし主題外の作用物が分類の語（下の語尾）だけのとき（D-94 の限界への手当て）と、
+#    集団の語に触れるとき（心房細動の除細動の抗凝固）は、5 の近さで判定する（アブレーションの章は落ちる）。
+class_word_suffixes = ["薬", "剤", "療法", "治療"]
+# 5. 主題の語のない claim は、根拠の抜粋の前後この文字数の本文に作用物の語があれば残す。
+guideline_near_chars = 1500
+
+# D-99（COND1_FIX3）: 長い GL の抽出の前に、抽出しないチャンクを機械で選ぶ（モデル呼び出しなし）。
+# 外すときは enabled = false。理由ごとにも外せる。
+[chunk_select]
+enabled = true
+# この種類の出典で、この数以上のチャンクに分かれるものだけに当てる（添付文書・論文の短い本文には当てない）。
+source_types = ["guideline"]
+min_chunks = 4
+# (1) 参考文献の一覧だけのチャンク: 文献の項（「12. Name AB, Name CD, …」）が reference_min_entries 以上あり、
+#     項と項の間が reference_entry_gap_chars を超えて離れた部分（本文）の合計が reference_max_other_chars 以下。
+#     job_23fe41049c9e0e7c の実測: 文献だけのチャンクの本文は最大 1,575 字、本文と文献が混ざるチャンクは最小 7,645 字。
+skip_reference_lists = true
+reference_min_entries = 10
+reference_entry_gap_chars = 800
+reference_max_other_chars = 3000
+# (2) 主題の語（作用物・その分類の語・文脈の語。英語の名前を含む）が 1 つもないチャンク。
+skip_without_subject_terms = true
+# (3) 別の集団の GL（[subject_scope] の guideline_population_min_per_10k 未満）で、集団の語のないチャンク。
+#     D-98 の 1 で、そのチャンクの claim はどれも残らないため。
+skip_other_population = true

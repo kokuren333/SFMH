@@ -1,0 +1,1988 @@
+{
+  "set": "SFMH pixel assets — Circuit White",
+  "palette": [
+    {
+      "symbol": ".",
+      "hex": "#00000000",
+      "name": "transparent"
+    },
+    {
+      "symbol": "W",
+      "hex": "#FFFFFF",
+      "name": "white"
+    },
+    {
+      "symbol": "B",
+      "hex": "#EEF6F8",
+      "name": "board"
+    },
+    {
+      "symbol": "A",
+      "hex": "#E6F4F5",
+      "name": "aqua-surface"
+    },
+    {
+      "symbol": "s",
+      "hex": "#BFEFF9",
+      "name": "trace-soft"
+    },
+    {
+      "symbol": "p",
+      "hex": "#B9DDE6",
+      "name": "pad-shade"
+    },
+    {
+      "symbol": "t",
+      "hex": "#19C3E6",
+      "name": "trace"
+    },
+    {
+      "symbol": "d",
+      "hex": "#0A86A8",
+      "name": "trace-deep"
+    },
+    {
+      "symbol": "T",
+      "hex": "#0F6E73",
+      "name": "deep-teal"
+    },
+    {
+      "symbol": "k",
+      "hex": "#43606E",
+      "name": "ink-soft"
+    },
+    {
+      "symbol": "K",
+      "hex": "#0B2A3A",
+      "name": "ink"
+    },
+    {
+      "symbol": "R",
+      "hex": "#C62828",
+      "name": "warning-red"
+    },
+    {
+      "symbol": "r",
+      "hex": "#FDECEC",
+      "name": "warning-pale"
+    }
+  ],
+  "rules": [
+    "image-rendering: pixelated; integer scale only (R-13-5)",
+    "decoration and wayfinding only; never inside article body or data figures (R-13-4)",
+    "badges always paired with an HTML text label (R-13-7)",
+    "red (#C62828/#FDECEC) only in warning assets (R-13-10)"
+  ],
+  "assets": [
+    {
+      "name": "logo-header",
+      "file": "png/logo-header.png",
+      "group": "logo",
+      "width": 72,
+      "height": 20,
+      "use": "ヘッダーの横長ロゴ（チップ＋SFMH 文字）。alt にサイト名を入れる",
+      "display_scales": [
+        1,
+        2
+      ],
+      "method": "cybersprite",
+      "method_detail": "grid authored in src/assets.py; painted with CyberSprite op draw_rows, validated and exported (indexed PNG) by CyberSprite",
+      "cybersprite_project": "src/csprite/logo-header.csprite",
+      "validation": {
+        "ok": true,
+        "error": 0,
+        "warning": 0,
+        "info": 2
+      },
+      "issues": [
+        "Q-PAL-02",
+        "Q-PIX-02"
+      ],
+      "export": {
+        "validation_ok": true,
+        "verified": true,
+        "revision": 1,
+        "sha256": "64a7fdb2ae4d3cd5a27b8404399cc48d94663e5cb42485758f76f5cd41567e3e"
+      },
+      "bytes": 322
+    },
+    {
+      "name": "logo-mark",
+      "file": "png/logo-mark.png",
+      "group": "logo",
+      "width": 20,
+      "height": 20,
+      "use": "ロゴのチップ部分のみ（狭い画面のヘッダー、フッター）",
+      "display_scales": [
+        1,
+        2
+      ],
+      "method": "cybersprite",
+      "method_detail": "grid authored in src/assets.py; painted with CyberSprite op draw_rows, validated and exported (indexed PNG) by CyberSprite",
+      "cybersprite_project": "src/csprite/logo-mark.csprite",
+      "validation": {
+        "ok": true,
+        "error": 0,
+        "warning": 0,
+        "info": 2
+      },
+      "issues": [
+        "Q-PAL-02",
+        "Q-PIX-02"
+      ],
+      "export": {
+        "validation_ok": true,
+        "verified": true,
+        "revision": 1,
+        "sha256": "f8d4bd7ec4d99a6ae0c959885299d7fabce8adbd815cd20c0163daa8a0f1a4f6"
+      },
+      "bytes": 194
+    },
+    {
+      "name": "logo-square-48",
+      "file": "png/logo-square-48.png",
+      "group": "logo",
+      "width": 48,
+      "height": 48,
+      "use": "正方形ロゴ（about ページ、OGP 素材の元、apple-touch 用に拡大）",
+      "display_scales": [
+        1,
+        2,
+        4
+      ],
+      "method": "cybersprite",
+      "method_detail": "grid authored in src/assets.py; painted with CyberSprite op draw_rows, validated and exported (indexed PNG) by CyberSprite",
+      "cybersprite_project": "src/csprite/logo-square-48.csprite",
+      "validation": {
+        "ok": true,
+        "error": 0,
+        "warning": 0,
+        "info": 2
+      },
+      "issues": [
+        "Q-PAL-02",
+        "Q-PIX-02"
+      ],
+      "export": {
+        "validation_ok": true,
+        "verified": true,
+        "revision": 1,
+        "sha256": "2e482caedbaf8b3beab31fdecd0e625efb4b6a1a52330cb565f4f7dd1a675ded"
+      },
+      "bytes": 297
+    },
+    {
+      "name": "favicon-16",
+      "file": "png/favicon-16.png",
+      "group": "favicon",
+      "width": 16,
+      "height": 16,
+      "use": "ファビコン 16×16（favicon.ico にも同梱）",
+      "display_scales": [
+        1
+      ],
+      "method": "cybersprite",
+      "method_detail": "grid authored in src/assets.py; painted with CyberSprite op draw_rows, validated and exported (indexed PNG) by CyberSprite",
+      "cybersprite_project": "src/csprite/favicon-16.csprite",
+      "validation": {
+        "ok": true,
+        "error": 0,
+        "warning": 0,
+        "info": 2
+      },
+      "issues": [
+        "Q-PAL-02",
+        "Q-PIX-02"
+      ],
+      "export": {
+        "validation_ok": true,
+        "verified": true,
+        "revision": 1,
+        "sha256": "5a545a044cb73096c81a5e31c4ba9b005e79b239ee02a9a7e682bb5b5c8ba35a"
+      },
+      "bytes": 190
+    },
+    {
+      "name": "favicon-32",
+      "file": "png/favicon-32.png",
+      "group": "favicon",
+      "width": 32,
+      "height": 32,
+      "use": "ファビコン 32×32 / 正方形ロゴ小（favicon.ico にも同梱）",
+      "display_scales": [
+        1,
+        2
+      ],
+      "method": "cybersprite",
+      "method_detail": "grid authored in src/assets.py; painted with CyberSprite op draw_rows, validated and exported (indexed PNG) by CyberSprite",
+      "cybersprite_project": "src/csprite/favicon-32.csprite",
+      "validation": {
+        "ok": true,
+        "error": 0,
+        "warning": 0,
+        "info": 1
+      },
+      "issues": [
+        "Q-PAL-02"
+      ],
+      "export": {
+        "validation_ok": true,
+        "verified": true,
+        "revision": 1,
+        "sha256": "020dcac708495684a1b1c597dac6ccecb1c0122940d1459b31d9d17303192975"
+      },
+      "bytes": 222
+    },
+    {
+      "name": "icon-search",
+      "file": "png/icon-search.png",
+      "group": "icon",
+      "width": 16,
+      "height": 16,
+      "use": "検索（ヘッダー検索、検索ページ見出し）",
+      "display_scales": [
+        1,
+        2
+      ],
+      "method": "cybersprite",
+      "method_detail": "grid authored in src/assets.py; painted with CyberSprite op draw_rows, validated and exported (indexed PNG) by CyberSprite",
+      "cybersprite_project": "src/csprite/icon-search.csprite",
+      "validation": {
+        "ok": true,
+        "error": 0,
+        "warning": 0,
+        "info": 1
+      },
+      "issues": [
+        "Q-PAL-02"
+      ],
+      "export": {
+        "validation_ok": true,
+        "verified": true,
+        "revision": 1,
+        "sha256": "aaf84c2f73834b27b42925c38c7954121a0e0170b29847923dd1733c908a1983"
+      },
+      "bytes": 173
+    },
+    {
+      "name": "icon-related",
+      "file": "png/icon-related.png",
+      "group": "icon",
+      "width": 16,
+      "height": 16,
+      "use": "関連記事（関連カード群の見出し）",
+      "display_scales": [
+        1,
+        2
+      ],
+      "method": "cybersprite",
+      "method_detail": "grid authored in src/assets.py; painted with CyberSprite op draw_rows, validated and exported (indexed PNG) by CyberSprite",
+      "cybersprite_project": "src/csprite/icon-related.csprite",
+      "validation": {
+        "ok": true,
+        "error": 0,
+        "warning": 0,
+        "info": 2
+      },
+      "issues": [
+        "Q-PAL-02",
+        "Q-PIX-02"
+      ],
+      "export": {
+        "validation_ok": true,
+        "verified": true,
+        "revision": 1,
+        "sha256": "579c08d12a804161b9ef0203ca1ffb5877a3d50b30bfa9e75746e68028f006c2"
+      },
+      "bytes": 179
+    },
+    {
+      "name": "icon-source",
+      "file": "png/icon-source.png",
+      "group": "icon",
+      "width": 16,
+      "height": 16,
+      "use": "出典・引用（出典一覧、section-cites）",
+      "display_scales": [
+        1,
+        2
+      ],
+      "method": "cybersprite",
+      "method_detail": "grid authored in src/assets.py; painted with CyberSprite op draw_rows, validated and exported (indexed PNG) by CyberSprite",
+      "cybersprite_project": "src/csprite/icon-source.csprite",
+      "validation": {
+        "ok": true,
+        "error": 0,
+        "warning": 0,
+        "info": 2
+      },
+      "issues": [
+        "Q-PAL-02",
+        "Q-PIX-02"
+      ],
+      "export": {
+        "validation_ok": true,
+        "verified": true,
+        "revision": 1,
+        "sha256": "1623341b112e571d0c8f953e5af69284e16430514a0d957ce6ae5523be5186df"
+      },
+      "bytes": 181
+    },
+    {
+      "name": "icon-glossary",
+      "file": "png/icon-glossary.png",
+      "group": "icon",
+      "width": 16,
+      "height": 16,
+      "use": "用語集",
+      "display_scales": [
+        1,
+        2
+      ],
+      "method": "cybersprite",
+      "method_detail": "grid authored in src/assets.py; painted with CyberSprite op draw_rows, validated and exported (indexed PNG) by CyberSprite",
+      "cybersprite_project": "src/csprite/icon-glossary.csprite",
+      "validation": {
+        "ok": true,
+        "error": 0,
+        "warning": 0,
+        "info": 1
+      },
+      "issues": [
+        "Q-PAL-02"
+      ],
+      "export": {
+        "validation_ok": true,
+        "verified": true,
+        "revision": 1,
+        "sha256": "64155c9c0fe88ff30931546f2d3eb54e472d8158f41bf2c5ee418423c5729792"
+      },
+      "bytes": 178
+    },
+    {
+      "name": "icon-version",
+      "file": "png/icon-version.png",
+      "group": "icon",
+      "width": 16,
+      "height": 16,
+      "use": "版・改訂（版の後継、改訂番号）",
+      "display_scales": [
+        1,
+        2
+      ],
+      "method": "cybersprite",
+      "method_detail": "grid authored in src/assets.py; painted with CyberSprite op draw_rows, validated and exported (indexed PNG) by CyberSprite",
+      "cybersprite_project": "src/csprite/icon-version.csprite",
+      "validation": {
+        "ok": true,
+        "error": 0,
+        "warning": 0,
+        "info": 1
+      },
+      "issues": [
+        "Q-PAL-02"
+      ],
+      "export": {
+        "validation_ok": true,
+        "verified": true,
+        "revision": 1,
+        "sha256": "a1e5034c6cfd822cc2c4136fef6881529fbe61cf36d82fbba51f4a730c220b69"
+      },
+      "bytes": 187
+    },
+    {
+      "name": "icon-history",
+      "file": "png/icon-history.png",
+      "group": "icon",
+      "width": 16,
+      "height": 16,
+      "use": "版履歴・最近の改訂",
+      "display_scales": [
+        1,
+        2
+      ],
+      "method": "cybersprite",
+      "method_detail": "grid authored in src/assets.py; painted with CyberSprite op draw_rows, validated and exported (indexed PNG) by CyberSprite",
+      "cybersprite_project": "src/csprite/icon-history.csprite",
+      "validation": {
+        "ok": true,
+        "error": 0,
+        "warning": 0,
+        "info": 2
+      },
+      "issues": [
+        "Q-PAL-02",
+        "Q-PIX-02"
+      ],
+      "export": {
+        "validation_ok": true,
+        "verified": true,
+        "revision": 1,
+        "sha256": "bd8fe8c5553541c2b29120a6e43b59a04e187436e9060c372190527192a29d4d"
+      },
+      "bytes": 184
+    },
+    {
+      "name": "icon-back-to-top",
+      "file": "png/icon-back-to-top.png",
+      "group": "icon",
+      "width": 16,
+      "height": 16,
+      "use": "ページ先頭へ戻る",
+      "display_scales": [
+        1,
+        2
+      ],
+      "method": "cybersprite",
+      "method_detail": "grid authored in src/assets.py; painted with CyberSprite op draw_rows, validated and exported (indexed PNG) by CyberSprite",
+      "cybersprite_project": "src/csprite/icon-back-to-top.csprite",
+      "validation": {
+        "ok": true,
+        "error": 0,
+        "warning": 0,
+        "info": 1
+      },
+      "issues": [
+        "Q-PAL-02"
+      ],
+      "export": {
+        "validation_ok": true,
+        "verified": true,
+        "revision": 1,
+        "sha256": "4bfdad7736984e239cd3b0e4c3785ab4338baa695b0632292b9fd7084f1edbe3"
+      },
+      "bytes": 169
+    },
+    {
+      "name": "icon-external",
+      "file": "png/icon-external.png",
+      "group": "icon",
+      "width": 16,
+      "height": 16,
+      "use": "外部リンク（出典の外部 URL）",
+      "display_scales": [
+        1,
+        2
+      ],
+      "method": "cybersprite",
+      "method_detail": "grid authored in src/assets.py; painted with CyberSprite op draw_rows, validated and exported (indexed PNG) by CyberSprite",
+      "cybersprite_project": "src/csprite/icon-external.csprite",
+      "validation": {
+        "ok": true,
+        "error": 0,
+        "warning": 0,
+        "info": 1
+      },
+      "issues": [
+        "Q-PAL-02"
+      ],
+      "export": {
+        "validation_ok": true,
+        "verified": true,
+        "revision": 1,
+        "sha256": "cccf8a94939d1435492a4e701d2c9adfd98d3b37276570e6026d0d72d10ee446"
+      },
+      "bytes": 170
+    },
+    {
+      "name": "icon-list",
+      "file": "png/icon-list.png",
+      "group": "icon",
+      "width": 16,
+      "height": 16,
+      "use": "記事一覧・目次",
+      "display_scales": [
+        1,
+        2
+      ],
+      "method": "cybersprite",
+      "method_detail": "grid authored in src/assets.py; painted with CyberSprite op draw_rows, validated and exported (indexed PNG) by CyberSprite",
+      "cybersprite_project": "src/csprite/icon-list.csprite",
+      "validation": {
+        "ok": true,
+        "error": 0,
+        "warning": 0,
+        "info": 2
+      },
+      "issues": [
+        "Q-PAL-02",
+        "Q-PIX-02"
+      ],
+      "export": {
+        "validation_ok": true,
+        "verified": true,
+        "revision": 1,
+        "sha256": "ed9e93af99300698ba7d2c9d46c60239225e92bf5e814bd129f030590c2aa3c6"
+      },
+      "bytes": 157
+    },
+    {
+      "name": "icon-home",
+      "file": "png/icon-home.png",
+      "group": "icon",
+      "width": 16,
+      "height": 16,
+      "use": "トップ（サイトホーム）",
+      "display_scales": [
+        1,
+        2
+      ],
+      "method": "cybersprite",
+      "method_detail": "grid authored in src/assets.py; painted with CyberSprite op draw_rows, validated and exported (indexed PNG) by CyberSprite",
+      "cybersprite_project": "src/csprite/icon-home.csprite",
+      "validation": {
+        "ok": true,
+        "error": 0,
+        "warning": 0,
+        "info": 1
+      },
+      "issues": [
+        "Q-PAL-02"
+      ],
+      "export": {
+        "validation_ok": true,
+        "verified": true,
+        "revision": 1,
+        "sha256": "e1630226b046f8e67c0d62e5cad05f6d9dbff4ad53417c4f8852fb9f9bb8e30e"
+      },
+      "bytes": 173
+    },
+    {
+      "name": "icon-japan",
+      "file": "png/icon-japan.png",
+      "group": "icon",
+      "width": 16,
+      "height": 16,
+      "use": "日本の扱い（日本適用・管轄の見出し）。旗の形＋円（赤は使わない）",
+      "display_scales": [
+        1,
+        2
+      ],
+      "method": "cybersprite",
+      "method_detail": "grid authored in src/assets.py; painted with CyberSprite op draw_rows, validated and exported (indexed PNG) by CyberSprite",
+      "cybersprite_project": "src/csprite/icon-japan.csprite",
+      "validation": {
+        "ok": true,
+        "error": 0,
+        "warning": 0,
+        "info": 1
+      },
+      "issues": [
+        "Q-PAL-02"
+      ],
+      "export": {
+        "validation_ok": true,
+        "verified": true,
+        "revision": 1,
+        "sha256": "eefb7a6f847d761ef740a6fd56b897fd1f208888b8cf02854b66a418fe63d770"
+      },
+      "bytes": 166
+    },
+    {
+      "name": "icon-about",
+      "file": "png/icon-about.png",
+      "group": "icon",
+      "width": 16,
+      "height": 16,
+      "use": "このサイトについて",
+      "display_scales": [
+        1,
+        2
+      ],
+      "method": "cybersprite",
+      "method_detail": "grid authored in src/assets.py; painted with CyberSprite op draw_rows, validated and exported (indexed PNG) by CyberSprite",
+      "cybersprite_project": "src/csprite/icon-about.csprite",
+      "validation": {
+        "ok": true,
+        "error": 0,
+        "warning": 0,
+        "info": 2
+      },
+      "issues": [
+        "Q-PAL-02",
+        "Q-PIX-02"
+      ],
+      "export": {
+        "validation_ok": true,
+        "verified": true,
+        "revision": 1,
+        "sha256": "5a41e7a8ef39317ce0981dd5dec0c9d08ac135945d8d534566ff58425d2ffda3"
+      },
+      "bytes": 174
+    },
+    {
+      "name": "icon-menu",
+      "file": "png/icon-menu.png",
+      "group": "icon",
+      "width": 16,
+      "height": 16,
+      "use": "メニュー（モバイルの開閉）",
+      "display_scales": [
+        1,
+        2
+      ],
+      "method": "cybersprite",
+      "method_detail": "grid authored in src/assets.py; painted with CyberSprite op draw_rows, validated and exported (indexed PNG) by CyberSprite",
+      "cybersprite_project": "src/csprite/icon-menu.csprite",
+      "validation": {
+        "ok": true,
+        "error": 0,
+        "warning": 0,
+        "info": 1
+      },
+      "issues": [
+        "Q-PAL-02"
+      ],
+      "export": {
+        "validation_ok": true,
+        "verified": true,
+        "revision": 1,
+        "sha256": "a64ae3642e908348811c4051154fdf675a1d97e0bfc49cb3c97d33a520a29935"
+      },
+      "bytes": 142
+    },
+    {
+      "name": "icon-backlink",
+      "file": "png/icon-backlink.png",
+      "group": "icon",
+      "width": 16,
+      "height": 16,
+      "use": "バックリンク（この記事を参照している記事）",
+      "display_scales": [
+        1,
+        2
+      ],
+      "method": "cybersprite",
+      "method_detail": "grid authored in src/assets.py; painted with CyberSprite op draw_rows, validated and exported (indexed PNG) by CyberSprite",
+      "cybersprite_project": "src/csprite/icon-backlink.csprite",
+      "validation": {
+        "ok": true,
+        "error": 0,
+        "warning": 0,
+        "info": 1
+      },
+      "issues": [
+        "Q-PAL-02"
+      ],
+      "export": {
+        "validation_ok": true,
+        "verified": true,
+        "revision": 1,
+        "sha256": "80a8ca5d0092aaa1869c1da0b7e1d95ca7ab1fc390d5ae7c72f19423709ce3bb"
+      },
+      "bytes": 179
+    },
+    {
+      "name": "icon-calendar",
+      "file": "png/icon-calendar.png",
+      "group": "icon",
+      "width": 16,
+      "height": 16,
+      "use": "日付（最終改訂日・取得日）",
+      "display_scales": [
+        1,
+        2
+      ],
+      "method": "cybersprite",
+      "method_detail": "grid authored in src/assets.py; painted with CyberSprite op draw_rows, validated and exported (indexed PNG) by CyberSprite",
+      "cybersprite_project": "src/csprite/icon-calendar.csprite",
+      "validation": {
+        "ok": true,
+        "error": 0,
+        "warning": 0,
+        "info": 2
+      },
+      "issues": [
+        "Q-PAL-02",
+        "Q-PIX-02"
+      ],
+      "export": {
+        "validation_ok": true,
+        "verified": true,
+        "revision": 1,
+        "sha256": "d22b21a3c8b5ea44f3390a437003a1240cb00d8c66a7da79263d333b87673acc"
+      },
+      "bytes": 172
+    },
+    {
+      "name": "icon-chevron-right",
+      "file": "png/icon-chevron-right.png",
+      "group": "icon",
+      "width": 16,
+      "height": 16,
+      "use": "カード導線の矢印（詳しく読む）",
+      "display_scales": [
+        1,
+        2
+      ],
+      "method": "cybersprite",
+      "method_detail": "grid authored in src/assets.py; painted with CyberSprite op draw_rows, validated and exported (indexed PNG) by CyberSprite",
+      "cybersprite_project": "src/csprite/icon-chevron-right.csprite",
+      "validation": {
+        "ok": true,
+        "error": 0,
+        "warning": 0,
+        "info": 1
+      },
+      "issues": [
+        "Q-PAL-02"
+      ],
+      "export": {
+        "validation_ok": true,
+        "verified": true,
+        "revision": 1,
+        "sha256": "961bc2acf4a7263d8b2af59a131513ad224cddeda0578cfd039dfc519fc2b924"
+      },
+      "bytes": 147
+    },
+    {
+      "name": "icon-new",
+      "file": "png/icon-new.png",
+      "group": "icon",
+      "width": 16,
+      "height": 16,
+      "use": "新着・最近の改訂",
+      "display_scales": [
+        1,
+        2
+      ],
+      "method": "cybersprite",
+      "method_detail": "grid authored in src/assets.py; painted with CyberSprite op draw_rows, validated and exported (indexed PNG) by CyberSprite",
+      "cybersprite_project": "src/csprite/icon-new.csprite",
+      "validation": {
+        "ok": true,
+        "error": 0,
+        "warning": 0,
+        "info": 2
+      },
+      "issues": [
+        "Q-PAL-02",
+        "Q-PIX-02"
+      ],
+      "export": {
+        "validation_ok": true,
+        "verified": true,
+        "revision": 1,
+        "sha256": "f63a55764537fe03c5643a13a3ae89533ce4c32adb8407c2a10baf5bbc24ab57"
+      },
+      "bytes": 171
+    },
+    {
+      "name": "icon-hub",
+      "file": "png/icon-hub.png",
+      "group": "icon",
+      "width": 16,
+      "height": 16,
+      "use": "ハブから探す（ハブ記事）",
+      "display_scales": [
+        1,
+        2
+      ],
+      "method": "cybersprite",
+      "method_detail": "grid authored in src/assets.py; painted with CyberSprite op draw_rows, validated and exported (indexed PNG) by CyberSprite",
+      "cybersprite_project": "src/csprite/icon-hub.csprite",
+      "validation": {
+        "ok": true,
+        "error": 0,
+        "warning": 0,
+        "info": 1
+      },
+      "issues": [
+        "Q-PAL-02"
+      ],
+      "export": {
+        "validation_ok": true,
+        "verified": true,
+        "revision": 1,
+        "sha256": "39576e9df8e6dd56f612a28b2b4c8284500ea6e8ca54de750ac00cbb6c31bde6"
+      },
+      "bytes": 187
+    },
+    {
+      "name": "icon-type",
+      "file": "png/icon-type.png",
+      "group": "icon",
+      "width": 16,
+      "height": 16,
+      "use": "型から探す",
+      "display_scales": [
+        1,
+        2
+      ],
+      "method": "cybersprite",
+      "method_detail": "grid authored in src/assets.py; painted with CyberSprite op draw_rows, validated and exported (indexed PNG) by CyberSprite",
+      "cybersprite_project": "src/csprite/icon-type.csprite",
+      "validation": {
+        "ok": true,
+        "error": 0,
+        "warning": 0,
+        "info": 2
+      },
+      "issues": [
+        "Q-PAL-02",
+        "Q-PIX-02"
+      ],
+      "export": {
+        "validation_ok": true,
+        "verified": true,
+        "revision": 1,
+        "sha256": "d60379b5978aaaff2806dee325895128f4d0169de01adb2312d87d7c23ba5ea1"
+      },
+      "bytes": 176
+    },
+    {
+      "name": "icon-method",
+      "file": "png/icon-method.png",
+      "group": "icon",
+      "width": 16,
+      "height": 16,
+      "use": "この記事の作り方（開示パネル）",
+      "display_scales": [
+        1,
+        2
+      ],
+      "method": "cybersprite",
+      "method_detail": "grid authored in src/assets.py; painted with CyberSprite op draw_rows, validated and exported (indexed PNG) by CyberSprite",
+      "cybersprite_project": "src/csprite/icon-method.csprite",
+      "validation": {
+        "ok": true,
+        "error": 0,
+        "warning": 0,
+        "info": 1
+      },
+      "issues": [
+        "Q-PAL-02"
+      ],
+      "export": {
+        "validation_ok": true,
+        "verified": true,
+        "revision": 1,
+        "sha256": "8c9e0fec756f53190a0574bc2f1285669306378d7b153677eaae72a7061af8af"
+      },
+      "bytes": 189
+    },
+    {
+      "name": "type-cq",
+      "file": "png/type-cq.png",
+      "group": "type",
+      "width": 16,
+      "height": 16,
+      "use": "記事の型アイコン: 臨床疑問（cq）。型ラベル文字と併記",
+      "display_scales": [
+        1,
+        2
+      ],
+      "method": "cybersprite",
+      "method_detail": "grid authored in src/assets.py; painted with CyberSprite op draw_rows, validated and exported (indexed PNG) by CyberSprite",
+      "cybersprite_project": "src/csprite/type-cq.csprite",
+      "validation": {
+        "ok": true,
+        "error": 0,
+        "warning": 0,
+        "info": 2
+      },
+      "issues": [
+        "Q-PAL-02",
+        "Q-PIX-02"
+      ],
+      "export": {
+        "validation_ok": true,
+        "verified": true,
+        "revision": 1,
+        "sha256": "3da3efb5510f906ced714d3a2097a1c465f5b6a32f4d77bc1638788c9f5ce5bb"
+      },
+      "bytes": 180
+    },
+    {
+      "name": "type-paper",
+      "file": "png/type-paper.png",
+      "group": "type",
+      "width": 16,
+      "height": 16,
+      "use": "記事の型アイコン: 論文（paper）。型ラベル文字と併記",
+      "display_scales": [
+        1,
+        2
+      ],
+      "method": "cybersprite",
+      "method_detail": "grid authored in src/assets.py; painted with CyberSprite op draw_rows, validated and exported (indexed PNG) by CyberSprite",
+      "cybersprite_project": "src/csprite/type-paper.csprite",
+      "validation": {
+        "ok": true,
+        "error": 0,
+        "warning": 0,
+        "info": 2
+      },
+      "issues": [
+        "Q-PAL-02",
+        "Q-PIX-02"
+      ],
+      "export": {
+        "validation_ok": true,
+        "verified": true,
+        "revision": 1,
+        "sha256": "f49e429ad25d778bd2423d8e061ff29bc432d56fd65dadacebd736451cd1d025"
+      },
+      "bytes": 186
+    },
+    {
+      "name": "type-term",
+      "file": "png/type-term.png",
+      "group": "type",
+      "width": 16,
+      "height": 16,
+      "use": "記事の型アイコン: 用語（term）。型ラベル文字と併記",
+      "display_scales": [
+        1,
+        2
+      ],
+      "method": "cybersprite",
+      "method_detail": "grid authored in src/assets.py; painted with CyberSprite op draw_rows, validated and exported (indexed PNG) by CyberSprite",
+      "cybersprite_project": "src/csprite/type-term.csprite",
+      "validation": {
+        "ok": true,
+        "error": 0,
+        "warning": 0,
+        "info": 2
+      },
+      "issues": [
+        "Q-PAL-02",
+        "Q-PIX-02"
+      ],
+      "export": {
+        "validation_ok": true,
+        "verified": true,
+        "revision": 1,
+        "sha256": "23635a6423d28336b1549beacb0dbc0dd4643e6e41216d77e2fb381c048d26af"
+      },
+      "bytes": 177
+    },
+    {
+      "name": "type-daily",
+      "file": "png/type-daily.png",
+      "group": "type",
+      "width": 16,
+      "height": 16,
+      "use": "記事の型アイコン: 日常の疑問（daily）。型ラベル文字と併記",
+      "display_scales": [
+        1,
+        2
+      ],
+      "method": "cybersprite",
+      "method_detail": "grid authored in src/assets.py; painted with CyberSprite op draw_rows, validated and exported (indexed PNG) by CyberSprite",
+      "cybersprite_project": "src/csprite/type-daily.csprite",
+      "validation": {
+        "ok": true,
+        "error": 0,
+        "warning": 0,
+        "info": 2
+      },
+      "issues": [
+        "Q-PAL-02",
+        "Q-PIX-02"
+      ],
+      "export": {
+        "validation_ok": true,
+        "verified": true,
+        "revision": 1,
+        "sha256": "786d00a1987f1a2b9040d93cd9ed7acddc902864972b9caf79eddb961b739418"
+      },
+      "bytes": 187
+    },
+    {
+      "name": "type-criteria",
+      "file": "png/type-criteria.png",
+      "group": "type",
+      "width": 16,
+      "height": 16,
+      "use": "記事の型アイコン: 診断基準（criteria）。型ラベル文字と併記",
+      "display_scales": [
+        1,
+        2
+      ],
+      "method": "cybersprite",
+      "method_detail": "grid authored in src/assets.py; painted with CyberSprite op draw_rows, validated and exported (indexed PNG) by CyberSprite",
+      "cybersprite_project": "src/csprite/type-criteria.csprite",
+      "validation": {
+        "ok": true,
+        "error": 0,
+        "warning": 0,
+        "info": 2
+      },
+      "issues": [
+        "Q-PAL-02",
+        "Q-PIX-02"
+      ],
+      "export": {
+        "validation_ok": true,
+        "verified": true,
+        "revision": 1,
+        "sha256": "afb93bd6a642efe4b4203ed97d9435289442600cbf12331886436680f52c2fd5"
+      },
+      "bytes": 171
+    },
+    {
+      "name": "type-drug",
+      "file": "png/type-drug.png",
+      "group": "type",
+      "width": 16,
+      "height": 16,
+      "use": "記事の型アイコン: 薬剤（drug）。型ラベル文字と併記",
+      "display_scales": [
+        1,
+        2
+      ],
+      "method": "cybersprite",
+      "method_detail": "grid authored in src/assets.py; painted with CyberSprite op draw_rows, validated and exported (indexed PNG) by CyberSprite",
+      "cybersprite_project": "src/csprite/type-drug.csprite",
+      "validation": {
+        "ok": true,
+        "error": 0,
+        "warning": 0,
+        "info": 2
+      },
+      "issues": [
+        "Q-PAL-02",
+        "Q-PIX-02"
+      ],
+      "export": {
+        "validation_ok": true,
+        "verified": true,
+        "revision": 1,
+        "sha256": "d05c6ecb465cda8a0a15f9f51407be8ea204e2258284169846ce499bf31d58f1"
+      },
+      "bytes": 192
+    },
+    {
+      "name": "type-test",
+      "file": "png/type-test.png",
+      "group": "type",
+      "width": 16,
+      "height": 16,
+      "use": "記事の型アイコン: 検査（test）。型ラベル文字と併記",
+      "display_scales": [
+        1,
+        2
+      ],
+      "method": "cybersprite",
+      "method_detail": "grid authored in src/assets.py; painted with CyberSprite op draw_rows, validated and exported (indexed PNG) by CyberSprite",
+      "cybersprite_project": "src/csprite/type-test.csprite",
+      "validation": {
+        "ok": true,
+        "error": 0,
+        "warning": 0,
+        "info": 2
+      },
+      "issues": [
+        "Q-PAL-02",
+        "Q-PIX-02"
+      ],
+      "export": {
+        "validation_ok": true,
+        "verified": true,
+        "revision": 1,
+        "sha256": "82f548a2d7fad717bcc3e4d41ca5c20971c0c56b6b4a203ee83dc69b581531ec"
+      },
+      "bytes": 191
+    },
+    {
+      "name": "type-disease",
+      "file": "png/type-disease.png",
+      "group": "type",
+      "width": 16,
+      "height": 16,
+      "use": "記事の型アイコン: 疾患（disease）。型ラベル文字と併記",
+      "display_scales": [
+        1,
+        2
+      ],
+      "method": "cybersprite",
+      "method_detail": "grid authored in src/assets.py; painted with CyberSprite op draw_rows, validated and exported (indexed PNG) by CyberSprite",
+      "cybersprite_project": "src/csprite/type-disease.csprite",
+      "validation": {
+        "ok": true,
+        "error": 0,
+        "warning": 0,
+        "info": 2
+      },
+      "issues": [
+        "Q-PAL-02",
+        "Q-PIX-02"
+      ],
+      "export": {
+        "validation_ok": true,
+        "verified": true,
+        "revision": 1,
+        "sha256": "d42d3ef2d593ef58db8b054cadbc60ba615fd6220950fdf9fc9dc24abb151406"
+      },
+      "bytes": 189
+    },
+    {
+      "name": "type-provisional",
+      "file": "png/type-provisional.png",
+      "group": "type",
+      "width": 16,
+      "height": 16,
+      "use": "記事の型アイコン: 仮型（新設された型。点線枠）。型ラベル文字と併記",
+      "display_scales": [
+        1,
+        2
+      ],
+      "method": "cybersprite",
+      "method_detail": "grid authored in src/assets.py; painted with CyberSprite op draw_rows, validated and exported (indexed PNG) by CyberSprite",
+      "cybersprite_project": "src/csprite/type-provisional.csprite",
+      "validation": {
+        "ok": true,
+        "error": 0,
+        "warning": 0,
+        "info": 1
+      },
+      "issues": [
+        "Q-PAL-02"
+      ],
+      "export": {
+        "validation_ok": true,
+        "verified": true,
+        "revision": 1,
+        "sha256": "36a61fce5c4715419c6a4df0f39867c3e77dee33a92d9707b72abd3a262f249c"
+      },
+      "bytes": 177
+    },
+    {
+      "name": "badge-certainty-high",
+      "file": "png/badge-certainty-high.png",
+      "group": "badge",
+      "width": 12,
+      "height": 12,
+      "use": "確実性: 高（3 本とも塗り）＋文字ラベル",
+      "display_scales": [
+        1,
+        2
+      ],
+      "method": "cybersprite",
+      "method_detail": "grid authored in src/assets.py; painted with CyberSprite op draw_rows, validated and exported (indexed PNG) by CyberSprite",
+      "cybersprite_project": "src/csprite/badge-certainty-high.csprite",
+      "validation": {
+        "ok": true,
+        "error": 0,
+        "warning": 0,
+        "info": 1
+      },
+      "issues": [
+        "Q-PAL-02"
+      ],
+      "export": {
+        "validation_ok": true,
+        "verified": true,
+        "revision": 1,
+        "sha256": "20418f0ba044360b9409f6c79a909c7df34237890932bb9dfa14762a6d94369f"
+      },
+      "bytes": 145
+    },
+    {
+      "name": "badge-certainty-moderate",
+      "file": "png/badge-certainty-moderate.png",
+      "group": "badge",
+      "width": 12,
+      "height": 12,
+      "use": "確実性: 中（2 本＋空の台 1）＋文字ラベル",
+      "display_scales": [
+        1,
+        2
+      ],
+      "method": "cybersprite",
+      "method_detail": "grid authored in src/assets.py; painted with CyberSprite op draw_rows, validated and exported (indexed PNG) by CyberSprite",
+      "cybersprite_project": "src/csprite/badge-certainty-moderate.csprite",
+      "validation": {
+        "ok": true,
+        "error": 0,
+        "warning": 0,
+        "info": 1
+      },
+      "issues": [
+        "Q-PAL-02"
+      ],
+      "export": {
+        "validation_ok": true,
+        "verified": true,
+        "revision": 1,
+        "sha256": "2d035282f0efbdfe7f34988e15398be493eda4504ad42cf3fd12a79bd9cfda79"
+      },
+      "bytes": 146
+    },
+    {
+      "name": "badge-certainty-low",
+      "file": "png/badge-certainty-low.png",
+      "group": "badge",
+      "width": 12,
+      "height": 12,
+      "use": "確実性: 低（1 本＋空の台 2）＋文字ラベル",
+      "display_scales": [
+        1,
+        2
+      ],
+      "method": "cybersprite",
+      "method_detail": "grid authored in src/assets.py; painted with CyberSprite op draw_rows, validated and exported (indexed PNG) by CyberSprite",
+      "cybersprite_project": "src/csprite/badge-certainty-low.csprite",
+      "validation": {
+        "ok": true,
+        "error": 0,
+        "warning": 0,
+        "info": 1
+      },
+      "issues": [
+        "Q-PAL-02"
+      ],
+      "export": {
+        "validation_ok": true,
+        "verified": true,
+        "revision": 1,
+        "sha256": "7e1153fe354b43a639cdbf42ce23b4855efe52cc3d5e5947b82ec43bb6ea8f94"
+      },
+      "bytes": 144
+    },
+    {
+      "name": "badge-certainty-very-low",
+      "file": "png/badge-certainty-very-low.png",
+      "group": "badge",
+      "width": 12,
+      "height": 12,
+      "use": "確実性: 非常に低（3 本とも空＝低い台のみ）＋文字ラベル",
+      "display_scales": [
+        1,
+        2
+      ],
+      "method": "cybersprite",
+      "method_detail": "grid authored in src/assets.py; painted with CyberSprite op draw_rows, validated and exported (indexed PNG) by CyberSprite",
+      "cybersprite_project": "src/csprite/badge-certainty-very-low.csprite",
+      "validation": {
+        "ok": true,
+        "error": 0,
+        "warning": 0,
+        "info": 1
+      },
+      "issues": [
+        "Q-PAL-02"
+      ],
+      "export": {
+        "validation_ok": true,
+        "verified": true,
+        "revision": 1,
+        "sha256": "f7f623355e2ad26b6e1a8cf5b5755913e40931380163c7550617f48891b92f09"
+      },
+      "bytes": 139
+    },
+    {
+      "name": "badge-certainty-none",
+      "file": "png/badge-certainty-none.png",
+      "group": "badge",
+      "width": 12,
+      "height": 12,
+      "use": "確実性: 評価なし（点線の円に横棒）＋文字ラベル",
+      "display_scales": [
+        1,
+        2
+      ],
+      "method": "cybersprite",
+      "method_detail": "grid authored in src/assets.py; painted with CyberSprite op draw_rows, validated and exported (indexed PNG) by CyberSprite",
+      "cybersprite_project": "src/csprite/badge-certainty-none.csprite",
+      "validation": {
+        "ok": true,
+        "error": 0,
+        "warning": 0,
+        "info": 1
+      },
+      "issues": [
+        "Q-PAL-02"
+      ],
+      "export": {
+        "validation_ok": true,
+        "verified": true,
+        "revision": 1,
+        "sha256": "e755e841f20c245e1603f5b6a80089c4c7172c9b643237b9c0babb8613ee7ef5"
+      },
+      "bytes": 161
+    },
+    {
+      "name": "badge-japan-direct",
+      "file": "png/badge-japan-direct.png",
+      "group": "badge",
+      "width": 12,
+      "height": 12,
+      "use": "日本適用: そのまま使える（塗りの円＋チェック）＋文字ラベル",
+      "display_scales": [
+        1,
+        2
+      ],
+      "method": "cybersprite",
+      "method_detail": "grid authored in src/assets.py; painted with CyberSprite op draw_rows, validated and exported (indexed PNG) by CyberSprite",
+      "cybersprite_project": "src/csprite/badge-japan-direct.csprite",
+      "validation": {
+        "ok": true,
+        "error": 0,
+        "warning": 0,
+        "info": 1
+      },
+      "issues": [
+        "Q-PAL-02"
+      ],
+      "export": {
+        "validation_ok": true,
+        "verified": true,
+        "revision": 1,
+        "sha256": "8e1c69840970d4b1fcb62dc065fca5cce1a38a8a183fd5873407404574ccf8f5"
+      },
+      "bytes": 175
+    },
+    {
+      "name": "badge-japan-conditional",
+      "file": "png/badge-japan-conditional.png",
+      "group": "badge",
+      "width": 12,
+      "height": 12,
+      "use": "日本適用: 条件付き（輪＋チェック）＋文字ラベル",
+      "display_scales": [
+        1,
+        2
+      ],
+      "method": "cybersprite",
+      "method_detail": "grid authored in src/assets.py; painted with CyberSprite op draw_rows, validated and exported (indexed PNG) by CyberSprite",
+      "cybersprite_project": "src/csprite/badge-japan-conditional.csprite",
+      "validation": {
+        "ok": true,
+        "error": 0,
+        "warning": 0,
+        "info": 1
+      },
+      "issues": [
+        "Q-PAL-02"
+      ],
+      "export": {
+        "validation_ok": true,
+        "verified": true,
+        "revision": 1,
+        "sha256": "4a2f97e9b39f8edad1b7d171fdebd757057bbf41dd830e9b755a993a55df39cc"
+      },
+      "bytes": 171
+    },
+    {
+      "name": "badge-japan-unapproved",
+      "file": "png/badge-japan-unapproved.png",
+      "group": "badge",
+      "width": 12,
+      "height": 12,
+      "use": "日本適用: 未承認・適応外（輪＋斜線）＋文字ラベル",
+      "display_scales": [
+        1,
+        2
+      ],
+      "method": "cybersprite",
+      "method_detail": "grid authored in src/assets.py; painted with CyberSprite op draw_rows, validated and exported (indexed PNG) by CyberSprite",
+      "cybersprite_project": "src/csprite/badge-japan-unapproved.csprite",
+      "validation": {
+        "ok": true,
+        "error": 0,
+        "warning": 0,
+        "info": 1
+      },
+      "issues": [
+        "Q-PAL-02"
+      ],
+      "export": {
+        "validation_ok": true,
+        "verified": true,
+        "revision": 1,
+        "sha256": "4be50293b1d775edec93f11c16ab338673af9f7b379ff17b1f4b64c0fecd7ecb"
+      },
+      "bytes": 173
+    },
+    {
+      "name": "badge-japan-unknown",
+      "file": "png/badge-japan-unknown.png",
+      "group": "badge",
+      "width": 12,
+      "height": 12,
+      "use": "日本適用: 未確認＝既定（点線の輪＋？）＋文字ラベル",
+      "display_scales": [
+        1,
+        2
+      ],
+      "method": "cybersprite",
+      "method_detail": "grid authored in src/assets.py; painted with CyberSprite op draw_rows, validated and exported (indexed PNG) by CyberSprite",
+      "cybersprite_project": "src/csprite/badge-japan-unknown.csprite",
+      "validation": {
+        "ok": true,
+        "error": 0,
+        "warning": 0,
+        "info": 2
+      },
+      "issues": [
+        "Q-PAL-02",
+        "Q-PIX-02"
+      ],
+      "export": {
+        "validation_ok": true,
+        "verified": true,
+        "revision": 1,
+        "sha256": "f80b1a49bb27fbc2504d9e3683a074245a4711d67c01f17e24a7fc37b0ce538d"
+      },
+      "bytes": 165
+    },
+    {
+      "name": "badge-fresh-latest",
+      "file": "png/badge-fresh-latest.png",
+      "group": "badge",
+      "width": 12,
+      "height": 12,
+      "use": "鮮度: 最新確認済み（若葉）＋文字ラベル（確認日を併記）",
+      "display_scales": [
+        1,
+        2
+      ],
+      "method": "cybersprite",
+      "method_detail": "grid authored in src/assets.py; painted with CyberSprite op draw_rows, validated and exported (indexed PNG) by CyberSprite",
+      "cybersprite_project": "src/csprite/badge-fresh-latest.csprite",
+      "validation": {
+        "ok": true,
+        "error": 0,
+        "warning": 0,
+        "info": 1
+      },
+      "issues": [
+        "Q-PAL-02"
+      ],
+      "export": {
+        "validation_ok": true,
+        "verified": true,
+        "revision": 1,
+        "sha256": "db6b0b335deaf58093b8e76d8bd4dc7fbbb7532d0eef1adac163493a606c42ba"
+      },
+      "bytes": 166
+    },
+    {
+      "name": "badge-fresh-newer",
+      "file": "png/badge-fresh-newer.png",
+      "group": "badge",
+      "width": 12,
+      "height": 12,
+      "use": "鮮度: 新版あり（更新の矢印）＋文字ラベル",
+      "display_scales": [
+        1,
+        2
+      ],
+      "method": "cybersprite",
+      "method_detail": "grid authored in src/assets.py; painted with CyberSprite op draw_rows, validated and exported (indexed PNG) by CyberSprite",
+      "cybersprite_project": "src/csprite/badge-fresh-newer.csprite",
+      "validation": {
+        "ok": true,
+        "error": 0,
+        "warning": 0,
+        "info": 1
+      },
+      "issues": [
+        "Q-PAL-02"
+      ],
+      "export": {
+        "validation_ok": true,
+        "verified": true,
+        "revision": 1,
+        "sha256": "49d24d72014ff2d12b535cd42d8f4460211607b66689d2fa7f5e19b705a0d0cc"
+      },
+      "bytes": 166
+    },
+    {
+      "name": "badge-fresh-unknown",
+      "file": "png/badge-fresh-unknown.png",
+      "group": "badge",
+      "width": 12,
+      "height": 12,
+      "use": "鮮度: 鮮度不明（砂時計）＋文字ラベル（理由を併記）",
+      "display_scales": [
+        1,
+        2
+      ],
+      "method": "cybersprite",
+      "method_detail": "grid authored in src/assets.py; painted with CyberSprite op draw_rows, validated and exported (indexed PNG) by CyberSprite",
+      "cybersprite_project": "src/csprite/badge-fresh-unknown.csprite",
+      "validation": {
+        "ok": true,
+        "error": 0,
+        "warning": 0,
+        "info": 1
+      },
+      "issues": [
+        "Q-PAL-02"
+      ],
+      "export": {
+        "validation_ok": true,
+        "verified": true,
+        "revision": 1,
+        "sha256": "f7cd8e116e036a7d9daeefcd7d0989ce6fed8333bafd3b268bff6967a61cb40f"
+      },
+      "bytes": 172
+    },
+    {
+      "name": "badge-edge-contrast",
+      "file": "png/badge-edge-contrast.png",
+      "group": "badge",
+      "width": 12,
+      "height": 12,
+      "use": "関連の辺: 対照（逆向きの矢印）＋文字ラベル",
+      "display_scales": [
+        1,
+        2
+      ],
+      "method": "cybersprite",
+      "method_detail": "grid authored in src/assets.py; painted with CyberSprite op draw_rows, validated and exported (indexed PNG) by CyberSprite",
+      "cybersprite_project": "src/csprite/badge-edge-contrast.csprite",
+      "validation": {
+        "ok": true,
+        "error": 0,
+        "warning": 0,
+        "info": 1
+      },
+      "issues": [
+        "Q-PAL-02"
+      ],
+      "export": {
+        "validation_ok": true,
+        "verified": true,
+        "revision": 1,
+        "sha256": "f32045f241c612537d951de0cab4b5faadaaa89d300979a7e906047e969c3db8"
+      },
+      "bytes": 158
+    },
+    {
+      "name": "badge-edge-successor",
+      "file": "png/badge-edge-successor.png",
+      "group": "badge",
+      "width": 12,
+      "height": 12,
+      "use": "関連の辺: 版の後継（二重の山形。旧＝灰、新＝ティール）＋文字ラベル",
+      "display_scales": [
+        1,
+        2
+      ],
+      "method": "cybersprite",
+      "method_detail": "grid authored in src/assets.py; painted with CyberSprite op draw_rows, validated and exported (indexed PNG) by CyberSprite",
+      "cybersprite_project": "src/csprite/badge-edge-successor.csprite",
+      "validation": {
+        "ok": true,
+        "error": 0,
+        "warning": 0,
+        "info": 1
+      },
+      "issues": [
+        "Q-PAL-02"
+      ],
+      "export": {
+        "validation_ok": true,
+        "verified": true,
+        "revision": 1,
+        "sha256": "78320af2d5decf3b187960e6b5d39ef767d5c279b84c4d0ae2e64b95b0e24ee2"
+      },
+      "bytes": 146
+    },
+    {
+      "name": "badge-edge-prerequisite",
+      "file": "png/badge-edge-prerequisite.png",
+      "group": "badge",
+      "width": 12,
+      "height": 12,
+      "use": "関連の辺: 前提→応用（土台の塗りの上に、枠の積み木）＋文字ラベル",
+      "display_scales": [
+        1,
+        2
+      ],
+      "method": "cybersprite",
+      "method_detail": "grid authored in src/assets.py; painted with CyberSprite op draw_rows, validated and exported (indexed PNG) by CyberSprite",
+      "cybersprite_project": "src/csprite/badge-edge-prerequisite.csprite",
+      "validation": {
+        "ok": true,
+        "error": 0,
+        "warning": 0,
+        "info": 1
+      },
+      "issues": [
+        "Q-PAL-02"
+      ],
+      "export": {
+        "validation_ok": true,
+        "verified": true,
+        "revision": 1,
+        "sha256": "04622ad57e3bf89f53522300f751fbc366e262df9b038d0a7d3e5254efa0024c"
+      },
+      "bytes": 148
+    },
+    {
+      "name": "badge-edge-shared-evidence",
+      "file": "png/badge-edge-shared-evidence.png",
+      "group": "badge",
+      "width": 12,
+      "height": 12,
+      "use": "関連の辺: 根拠の共有（出典の紙）＋文字ラベル",
+      "display_scales": [
+        1,
+        2
+      ],
+      "method": "cybersprite",
+      "method_detail": "grid authored in src/assets.py; painted with CyberSprite op draw_rows, validated and exported (indexed PNG) by CyberSprite",
+      "cybersprite_project": "src/csprite/badge-edge-shared-evidence.csprite",
+      "validation": {
+        "ok": true,
+        "error": 0,
+        "warning": 0,
+        "info": 2
+      },
+      "issues": [
+        "Q-PAL-02",
+        "Q-PIX-02"
+      ],
+      "export": {
+        "validation_ok": true,
+        "verified": true,
+        "revision": 1,
+        "sha256": "4b898551761d269d586ca8b9381ad6f24fa5df2ce55c1a8e2e7080c2c7484c9f"
+      },
+      "bytes": 166
+    },
+    {
+      "name": "badge-edge-shared-entity",
+      "file": "png/badge-edge-shared-entity.png",
+      "group": "badge",
+      "width": 12,
+      "height": 12,
+      "use": "関連の辺: 実体の共有（重なる 2 つの輪）＋文字ラベル",
+      "display_scales": [
+        1,
+        2
+      ],
+      "method": "cybersprite",
+      "method_detail": "grid authored in src/assets.py; painted with CyberSprite op draw_rows, validated and exported (indexed PNG) by CyberSprite",
+      "cybersprite_project": "src/csprite/badge-edge-shared-entity.csprite",
+      "validation": {
+        "ok": true,
+        "error": 0,
+        "warning": 0,
+        "info": 1
+      },
+      "issues": [
+        "Q-PAL-02"
+      ],
+      "export": {
+        "validation_ok": true,
+        "verified": true,
+        "revision": 1,
+        "sha256": "d48f7a581e994a1fa2e2944e85a36ff2fa052f637388270332e42c9261be70a7"
+      },
+      "bytes": 167
+    },
+    {
+      "name": "badge-warning-harm",
+      "file": "png/badge-warning-harm.png",
+      "group": "warning",
+      "width": 12,
+      "height": 12,
+      "use": "害・警告（重大な副作用、ゲート関連の注意）。赤は警告専用。文字ラベル必須",
+      "display_scales": [
+        1,
+        2
+      ],
+      "method": "cybersprite",
+      "method_detail": "grid authored in src/assets.py; painted with CyberSprite op draw_rows, validated and exported (indexed PNG) by CyberSprite",
+      "cybersprite_project": "src/csprite/badge-warning-harm.csprite",
+      "validation": {
+        "ok": true,
+        "error": 0,
+        "warning": 0,
+        "info": 1
+      },
+      "issues": [
+        "Q-PAL-02"
+      ],
+      "export": {
+        "validation_ok": true,
+        "verified": true,
+        "revision": 1,
+        "sha256": "c815bfd129b6d21d642ca45a7b6c123418002dec322f1b60cb0abf2639f193e3"
+      },
+      "bytes": 167
+    },
+    {
+      "name": "badge-warning-gap",
+      "file": "png/badge-warning-gap.png",
+      "group": "warning",
+      "width": 12,
+      "height": 12,
+      "use": "害の情報不足（淡色の三角＋！。害は塗りの三角）。赤は警告専用。文字ラベル必須",
+      "display_scales": [
+        1,
+        2
+      ],
+      "method": "cybersprite",
+      "method_detail": "grid authored in src/assets.py; painted with CyberSprite op draw_rows, validated and exported (indexed PNG) by CyberSprite",
+      "cybersprite_project": "src/csprite/badge-warning-gap.csprite",
+      "validation": {
+        "ok": true,
+        "error": 0,
+        "warning": 0,
+        "info": 1
+      },
+      "issues": [
+        "Q-PAL-02"
+      ],
+      "export": {
+        "validation_ok": true,
+        "verified": true,
+        "revision": 1,
+        "sha256": "e2571ee9c98dc668de5a8869b3104ed2b28cddaabba8a921a8712674c0e66357"
+      },
+      "bytes": 168
+    },
+    {
+      "name": "badge-warning-contraindication",
+      "file": "png/badge-warning-contraindication.png",
+      "group": "warning",
+      "width": 12,
+      "height": 12,
+      "use": "禁忌（赤い円に白の横棒）。赤は警告専用。文字ラベル必須",
+      "display_scales": [
+        1,
+        2
+      ],
+      "method": "cybersprite",
+      "method_detail": "grid authored in src/assets.py; painted with CyberSprite op draw_rows, validated and exported (indexed PNG) by CyberSprite",
+      "cybersprite_project": "src/csprite/badge-warning-contraindication.csprite",
+      "validation": {
+        "ok": true,
+        "error": 0,
+        "warning": 0,
+        "info": 1
+      },
+      "issues": [
+        "Q-PAL-02"
+      ],
+      "export": {
+        "validation_ok": true,
+        "verified": true,
+        "revision": 1,
+        "sha256": "7545653670df78df9ba314241e95d319492c9e4ab0872c45b87c5806be2fdbbb"
+      },
+      "bytes": 163
+    },
+    {
+      "name": "motif-header-strip",
+      "file": "png/motif-header-strip.png",
+      "group": "motif",
+      "width": 32,
+      "height": 8,
+      "use": "ヘッダー下の細帯。横方向に繰り返し（background-repeat: repeat-x）",
+      "display_scales": [
+        1,
+        2
+      ],
+      "method": "cybersprite",
+      "method_detail": "grid authored in src/assets.py; painted with CyberSprite op draw_rows, validated and exported (indexed PNG) by CyberSprite",
+      "cybersprite_project": "src/csprite/motif-header-strip.csprite",
+      "validation": {
+        "ok": true,
+        "error": 0,
+        "warning": 0,
+        "info": 2
+      },
+      "issues": [
+        "Q-PAL-02",
+        "Q-PIX-02"
+      ],
+      "export": {
+        "validation_ok": true,
+        "verified": true,
+        "revision": 1,
+        "sha256": "9f1807ef76f247ee97e63ff0109d399b255e94e6c72380143fe857b726b3f7ef"
+      },
+      "bytes": 174
+    },
+    {
+      "name": "motif-divider",
+      "file": "png/motif-divider.png",
+      "group": "motif",
+      "width": 64,
+      "height": 7,
+      "use": "節の区切り飾り（中央配置、本文領域の外）",
+      "display_scales": [
+        1,
+        2
+      ],
+      "method": "cybersprite",
+      "method_detail": "grid authored in src/assets.py; painted with CyberSprite op draw_rows, validated and exported (indexed PNG) by CyberSprite",
+      "cybersprite_project": "src/csprite/motif-divider.csprite",
+      "validation": {
+        "ok": true,
+        "error": 0,
+        "warning": 0,
+        "info": 2
+      },
+      "issues": [
+        "Q-PAL-02",
+        "Q-PIX-02"
+      ],
+      "export": {
+        "validation_ok": true,
+        "verified": true,
+        "revision": 1,
+        "sha256": "f1329400ad42279d41fa9ae38c908780860aa4b05d759f9770ce380b6b549feb"
+      },
+      "bytes": 183
+    },
+    {
+      "name": "motif-board-tile",
+      "file": "png/motif-board-tile.png",
+      "group": "motif",
+      "width": 16,
+      "height": 16,
+      "use": "基板の地紋タイル（縦横繰り返し。フッター・空状態の背景など、本文の下には敷かない）",
+      "display_scales": [
+        1,
+        2
+      ],
+      "method": "cybersprite",
+      "method_detail": "grid authored in src/assets.py; painted with CyberSprite op draw_rows, validated and exported (indexed PNG) by CyberSprite",
+      "cybersprite_project": "src/csprite/motif-board-tile.csprite",
+      "validation": {
+        "ok": true,
+        "error": 0,
+        "warning": 0,
+        "info": 2
+      },
+      "issues": [
+        "Q-PAL-02",
+        "Q-PIX-02"
+      ],
+      "export": {
+        "validation_ok": true,
+        "verified": true,
+        "revision": 1,
+        "sha256": "66862bae41063a086fd32f8405fd45606f768ee8bbcac65a2ce4070128b6af15"
+      },
+      "bytes": 177
+    },
+    {
+      "name": "empty-search",
+      "file": "png/empty-search.png",
+      "group": "empty",
+      "width": 64,
+      "height": 48,
+      "use": "空状態: 検索 0 件（文言は HTML 側）",
+      "display_scales": [
+        1,
+        2
+      ],
+      "method": "cybersprite",
+      "method_detail": "grid authored in src/assets.py; painted with CyberSprite op draw_rows, validated and exported (indexed PNG) by CyberSprite",
+      "cybersprite_project": "src/csprite/empty-search.csprite",
+      "validation": {
+        "ok": true,
+        "error": 0,
+        "warning": 0,
+        "info": 2
+      },
+      "issues": [
+        "Q-PAL-02",
+        "Q-PIX-02"
+      ],
+      "export": {
+        "validation_ok": true,
+        "verified": true,
+        "revision": 1,
+        "sha256": "36c34dd9bb72f6c56d640c96b675554d93e85451f2f8dbaf30b5f4c6adbb4156"
+      },
+      "bytes": 348
+    },
+    {
+      "name": "empty-404",
+      "file": "png/empty-404.png",
+      "group": "empty",
+      "width": 64,
+      "height": 48,
+      "use": "空状態: 404 ページが見つからない（文言は HTML 側）",
+      "display_scales": [
+        1,
+        2
+      ],
+      "method": "cybersprite",
+      "method_detail": "grid authored in src/assets.py; painted with CyberSprite op draw_rows, validated and exported (indexed PNG) by CyberSprite",
+      "cybersprite_project": "src/csprite/empty-404.csprite",
+      "validation": {
+        "ok": true,
+        "error": 0,
+        "warning": 0,
+        "info": 2
+      },
+      "issues": [
+        "Q-PAL-02",
+        "Q-PIX-02"
+      ],
+      "export": {
+        "validation_ok": true,
+        "verified": true,
+        "revision": 1,
+        "sha256": "affb44f654bdfe81a5e9eb57a043f3652eb37057b0322af5f198851584f0430b"
+      },
+      "bytes": 323
+    },
+    {
+      "name": "empty-articles",
+      "file": "png/empty-articles.png",
+      "group": "empty",
+      "width": 64,
+      "height": 48,
+      "use": "空状態: 記事なし（ハブ・一覧が空のとき。文言は HTML 側）",
+      "display_scales": [
+        1,
+        2
+      ],
+      "method": "cybersprite",
+      "method_detail": "grid authored in src/assets.py; painted with CyberSprite op draw_rows, validated and exported (indexed PNG) by CyberSprite",
+      "cybersprite_project": "src/csprite/empty-articles.csprite",
+      "validation": {
+        "ok": true,
+        "error": 0,
+        "warning": 0,
+        "info": 2
+      },
+      "issues": [
+        "Q-PAL-02",
+        "Q-PIX-02"
+      ],
+      "export": {
+        "validation_ok": true,
+        "verified": true,
+        "revision": 1,
+        "sha256": "712340dd2197a4f5a487832bc3489c7484ce03a3d565b7b7ecaa76f0e0adddec"
+      },
+      "bytes": 345
+    },
+    {
+      "name": "favicon",
+      "file": "png/favicon.ico",
+      "group": "favicon",
+      "width": 48,
+      "height": 48,
+      "sizes": [
+        16,
+        32,
+        48
+      ],
+      "use": "マルチサイズ favicon.ico（16=favicon-16, 32=favicon-32, 48=logo-square-48）",
+      "display_scales": [
+        1
+      ],
+      "method": "code",
+      "method_detail": "Pillow packs the CyberSprite-exported PNGs into ICO (src/build.py make_ico)",
+      "bytes": 1203
+    }
+  ],
+  "total_bytes": 12288,
+  "budget_bytes": 307200,
+  "within_budget": true
+}

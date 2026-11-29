@@ -8,6 +8,7 @@ from harness.research import s1_classify, s2_plan, s3_collect
 from harness.services import FetchResult, SearchHit
 from tests.fixtures_research import data
 from tests.fixtures_research import helpers as h
+from tests.fixtures_research.budgets import SMALL_CONFIG
 
 
 class S3Base(unittest.TestCase):
@@ -102,12 +103,13 @@ class CollectionTests(S3Base):
 
     def test_model_selects_when_candidates_exceed_cap(self):
         hits = dict(data.CQ_HITS)
+        # THIN_FIX (D-101): fetch_per_query is 4 now, so 6 candidates exceed the cap.
         hits[data.Q4] = [{"title": f"Levodopa trial {i}", "url": f"https://www.mhlw.go.jp/trial{i}.html",
-                          "snippet": "", "source_hint": "guideline"} for i in range(4)]
+                          "snippet": "", "source_hint": "guideline"} for i in range(6)]
         services = h.cq_services(self.dir, extra_research={"research_select": [
             {"selected": [{"index": 3, "reason": "最新"}, {"index": 1, "reason": "日本"}]}]})
         services.searcher.hits = hits
-        for i in range(4):
+        for i in range(6):
             url = f"https://www.mhlw.go.jp/trial{i}.html"
             services.fetcher.results[url] = FetchResult(url, True, 200, util.new_id("source_version", url, "x"),
                                                         "text", "text/html")
@@ -123,9 +125,15 @@ class CollectionTests(S3Base):
 
 
 class BudgetTests(S3Base):
+    # THIN_FIX (D-101): the budget mechanisms run on the old REQ §6.5 table (reachable limits).
+    def small(self):
+        services = h.cq_services(self.dir)
+        services.config = SMALL_CONFIG
+        return self.prepared(services)
+
     def test_harm_search_runs_on_reserve_after_efficacy_exhausted(self):
-        ctx = self.prepared()
-        ledger = BudgetLedger(self.dir, h.CONFIG)
+        ctx = self.small()
+        ledger = BudgetLedger(self.dir, SMALL_CONFIG)
         for _ in range(10):                                   # efficacy ceiling = 15 - 5 reserved
             ledger.consume(ctx.job_id, "search", "efficacy")
         out = ctx.run("S3", s3_collect.run)                   # the stage succeeds
@@ -141,8 +149,8 @@ class BudgetTests(S3Base):
         self.assertEqual(sum(state["used"]["search"].values()), 13)
 
     def test_fetch_budget_exhaustion_is_a_truncation(self):
-        ctx = self.prepared()
-        ledger = BudgetLedger(self.dir, h.CONFIG)
+        ctx = self.small()
+        ledger = BudgetLedger(self.dir, SMALL_CONFIG)
         for _ in range(20):
             try:
                 ledger.consume(ctx.job_id, "fetch", "harm")

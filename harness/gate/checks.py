@@ -2,8 +2,9 @@
 
     run_checks(article, draft, rendered, ckg_view, cache, biblio, job_record) -> [CheckResult]
 
-``CheckResult = {"id", "passed", "blocking": "gate"|"build"|"advice", "gate": "G1".."G4"|None,
-"details": [str]}``.
+``CheckResult = {"id", "passed", "blocking": "gate"|"build"|"repair"|"advice"|"record",
+"gate": "G1".."G4"|None, "details": [str]}``. ``record`` (WS-7 writing checks WA-1..WA-4)
+is recorded only: no blocking, no repair round, no advice return.
 
 Existing checks are reused, not re-implemented: the structure checks of the
 writer (``harness.write.run_structure_checks``: MC-4..7, MC-13, MC-14 and
@@ -29,6 +30,7 @@ import tomllib
 from html.parser import HTMLParser
 from typing import Any, Iterable
 
+from harness import label_scope as LS
 from harness import util
 from harness.sources.biblio import titles_match
 from harness.write import draft as DR
@@ -49,6 +51,9 @@ BUILD = {"MC-4", "MC-5", "MC-7", "MC-9", "MC-10", "MC-12", "MC-13", "MC-14", "MC
 # D-67: repaired while the repair budget lasts, kept as a residual afterwards (never
 # blocks): participant-flow numbers of the evidence that the article does not show.
 REPAIR_ONLY = {"NP-2"}
+# WS-7: writing checks, recorded only (S9 ``writing_checks``). Never blocking, never a
+# repair round and never the advice return (G-1; WS-6 の引き継ぎ 12).
+RECORD = {"WA-1", "WA-2", "WA-3", "WA-4"}
 GATE_NAMES = {"G1": "G1 捏造引用", "G2": "G2 数字の誤り", "G3": "G3 禁忌・重大な害の欠落",
               "G4": "G4 害の十分性未達"}
 CHECK_ORDER = [f"MC-{i}" for i in range(1, 17)] + ["D-10", "draft_schema", "slots_required", "R-7-7", "R-14-6",
@@ -56,14 +61,16 @@ CHECK_ORDER = [f"MC-{i}" for i in range(1, 17)] + ["D-10", "draft_schema", "slot
 # Structure-check results folded into an MC (same requirement, one report line).
 FOLD_INTO = {"R-7-11": "MC-2", "num_refs": "MC-2", "R-6-13": "MC-8", "D-37": "MC-14"}
 
-LABEL_NOT_STATED = "記載なし"
+LABEL_NOT_STATED = LS.LABEL_NOT_STATED
+evidence_chain = LS.evidence_chain
 _WHERE_RE = re.compile(r"^([a-z0-9_]+)/([a-z_]+)\[(\d+)\]")
 
 
 def result(cid: str, details: Iterable[str]) -> dict:
     details = list(dict.fromkeys(details))
     gate = GATE_OF.get(cid)
-    blocking = "gate" if gate else ("build" if cid in BUILD else ("repair" if cid in REPAIR_ONLY else "advice"))
+    blocking = "gate" if gate else ("build" if cid in BUILD else ("repair" if cid in REPAIR_ONLY else (
+        "record" if cid in RECORD else "advice")))
     return {"id": cid, "passed": not details, "blocking": blocking, "gate": gate, "details": details}
 
 
@@ -101,17 +108,6 @@ def used_claim_ids(article: dict, body: dict) -> list[str]:
 
 def _claims(ckg: Any, ids: Iterable[str]) -> list[dict]:
     return [c for c in (ckg.get("claim", i) for i in ids) if c]
-
-
-def evidence_chain(claim: dict, ckg: Any) -> list[tuple[str, dict | None, dict | None, dict | None]]:
-    """(snippet_id, snippet, source_version, source) for every evidence item of a claim."""
-    out = []
-    for snp_id in claim.get("evidence", []) or []:
-        snp = ckg.get("snippet", snp_id)
-        sv = ckg.get("source_version", snp.get("source_version_id")) if snp else None
-        src = ckg.get("source", sv.get("source_id")) if sv else None
-        out.append((snp_id, snp, sv, src))
-    return out
 
 
 class _NumParser(HTMLParser):
@@ -564,66 +560,18 @@ def check_tiers(article: dict, body: dict, rendered: Any, ckg: Any) -> dict:
 # ---------------------------------------------------------------------------
 
 def drug_entities(article: dict, body: dict, ckg: Any, s1: dict | None) -> list[str]:
-    """Drugs that are the subject or the intervention of the article (by entity role)."""
-    def is_drug(eid):
-        ent = ckg.get("entity", eid)
-        return bool(ent) and ent.get("entity_type") == "drug"
+    """Drugs that are the subject or the intervention of the article (by entity role).
 
-    out: dict[str, None] = {}
-    for ref in article.get("entities", []) or []:
-        if ref.get("role") in ("subject", "primary") and is_drug(ref["entity_id"]):
-            out.setdefault(ref["entity_id"], None)
-    pico = (s1 or {}).get("pico") or {}
-    inter = pico.get("intervention") if isinstance(pico, dict) else None
-    if isinstance(inter, dict) and inter.get("entity_id") and is_drug(inter["entity_id"]):
-        out.setdefault(inter["entity_id"], None)
-    # REQ MC-16 scopes this to the article's subject / intervention drugs. Drugs
-    # merely tagged on a conclusion claim (e.g. a comparator group of a
-    # meta-analysis) are not added (PL-0 A, D-58).
-    return list(out)
+    The rule lives in ``harness.label_scope`` so that S5's H1 (D-92) uses the same set.
+    """
+    return LS.drug_entity_ids(article.get("entities"), s1, ckg)
 
 
-def _drug_names(ent: dict) -> set[str]:
-    names = [ent.get("name_ja"), ent.get("name_en")]
-    names += [a.get("text") if isinstance(a, dict) else a for a in ent.get("aliases") or []]
-    return {n for n in (util.normalize_for_match(x or "") for x in names) if len(n) >= 3}
-
-
-def drug_related(ckg: Any, drug_id: str, entity_id: str) -> bool:
-    """The claim entity is the drug itself, or a drug whose name contains / is contained in
-    one of the drug's names (class or ingredient -> product: レボドパ -> レボドパ・カルビドパ水和物,
-    ドパミンアゴニスト [alias プラミペキソール] -> プラミペキソール塩酸塩水和物)."""
-    if entity_id == drug_id:
-        return True
-    drug, ent = ckg.get("entity", drug_id), ckg.get("entity", entity_id)
-    if not drug or not ent or ent.get("entity_type") != "drug":
-        return False
-    mine, theirs = _drug_names(drug), _drug_names(ent)
-    return any(a in b or b in a for a in mine for b in theirs)
-
-
-def _from_label(claim: dict, ckg: Any) -> bool:
-    return any(src and src.get("source_type") == "label" for _i, _s, _v, src in evidence_chain(claim, ckg))
-
-
-def label_claims(ckg: Any, drug_id: str) -> dict[str, list[dict]]:
-    """Active label-derived claims about a drug: contraindication / severe harm / 「記載なし」."""
-    out: dict[str, list[dict]] = {"contraindication": [], "severe_harm": [], "not_stated": []}
-    for c in ckg.iter("claim"):
-        if c.get("status", "active") != "active":
-            continue
-        if not _from_label(c, ckg):
-            continue
-        if not any(drug_related(ckg, drug_id, e.get("entity_id")) for e in c.get("entities", []) or []):
-            continue
-        t = c.get("claim_type")
-        if LABEL_NOT_STATED in (c.get("text") or "") and t in ("contraindication", "harm", "uncertainty"):
-            out["not_stated"].append(c)
-        elif t == "contraindication":
-            out["contraindication"].append(c)
-        elif t == "harm" and c.get("severe"):
-            out["severe_harm"].append(c)
-    return out
+# Kept under their old names (moved to harness.label_scope, COND1_FIX2 D-92).
+_drug_names = LS.drug_names
+drug_related = LS.drug_related
+_from_label = LS.from_label
+label_claims = LS.label_claims
 
 
 def required_label_claim_ids(article: dict, body: dict, ckg: Any, s1: dict | None) -> list[str]:

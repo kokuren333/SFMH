@@ -67,15 +67,17 @@ class ConfigTests(unittest.TestCase):
                         load_config(CONFIG)
 
     def test_budget_table_matches_all_eight_types(self):
+        # THIN_FIX (D-101, 本人 2026-11-29): safety valves, not "do not over-research" caps. The old
+        # REQ §6.5 table is in tests/fixtures_research/budgets.py; REQ §6.5 is to be revised.
         expected = {
-            "cq": ([10, 15], [15, 20], 30, "always"),
-            "disease": ([8, 10], [10, 14], 20, "always"),
-            "drug": ([6, 10], [8, 12], 40, "always"),
-            "criteria": ([5, 8], [6, 10], 0, "not_applicable"),
-            "test": ([6, 8], [8, 10], 20, "always"),
-            "paper": ([3, 5], [4, 8], 20, "always"),
-            "daily": ([4, 6], [5, 8], 20, "intervention_only"),
-            "term": ([2, 3], [2, 4], 0, "not_applicable"),
+            "cq": ([35, 70], [35, 280], 30, "always"),
+            "disease": ([30, 60], [30, 240], 20, "always"),
+            "drug": ([25, 50], [25, 200], 40, "always"),
+            "criteria": ([30, 60], [30, 240], 0, "not_applicable"),
+            "test": ([30, 70], [30, 280], 20, "always"),
+            "paper": ([25, 45], [25, 180], 20, "always"),
+            "daily": ([20, 45], [20, 180], 20, "intervention_only"),
+            "term": ([25, 60], [25, 240], 0, "not_applicable"),
         }
         actual = {key: tuple(value[field] for field in
                             ("searches", "fetches", "harm_percent", "harm_scope"))
@@ -107,7 +109,7 @@ class ConfigTests(unittest.TestCase):
     def test_malformed_toml_and_types_are_config_errors(self):
         for before, after in (("noindex = true", "noindex = ["),
                               ("max_parallel = 3", "max_parallel = true"),
-                              ("searches = [10, 15]", "searches = [15, 10]")):
+                              ("searches = [35, 70]", "searches = [70, 35]")):
             with self.subTest(after=after), self.assertRaises(ConfigError):
                 self.load_changed(before, after)
 

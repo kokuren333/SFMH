@@ -23,9 +23,7 @@
 {{ m.blocks(ch.blocks) }}
 {% if ch.slot == "caveats" %}
 {% for c in ch.caveat_items %}
-{% if c.kind == "disagree" %}
-<p class="caveat-disagree" data-caveat="disagree" data-claim-id="{{ c.claim.id }}">【二重抽出の不一致】{{ c.claim.text }}{{ c.cites }} — 第1抽出: {{ c.first }}／第2抽出: {{ c.second }}。値が一致しないため本文には数値を載せていません。</p>
-{% elif c.kind == "harm" %}
+{% if c.kind == "harm" %}
 <div class="harm-insufficient" data-caveat="harm-insufficient"><p><strong>害の情報は不足</strong>しています。未確認: {% for u in c.unmet %}{{ u.id }} {{ u.label }}{% if u.note %}（{{ u.note }}）{% endif %}{% if not loop.last %}、{% endif %}{% endfor %}</p></div>
 {% elif c.kind == "unreached" %}
 <p data-caveat="unreached">届かなかった一次情報が {{ c.count }} 件あります{% if c.has_module %}（<a href="unreached/">未取得の一次情報</a>）{% endif %}。</p>
@@ -59,4 +57,15 @@
 {% endif %}
 {{ m.references(refs, slot_titles.sources) }}
 {% if not refs %}<section class="text-block refs" id="sources" data-slot="sources"><h2>{{ slot_titles.sources }}</h2><p>引用した出典はありません。</p></section>{% endif %}
+{% if number_record %}
+{# WS-6 (G2 の 10, core-maker-info-after, visual-callouts): the record of disagreeing numbers is back matter, folded, without the warning color. #}
+<details class="number-record" id="{{ record_anchor }}" data-record="number-disagree">
+<summary>数値の読み取りの記録（{{ number_record|length }} 件）</summary>
+<p>次の主張の数値は、資料からの独立した 2 回の読み取り（第1抽出・第2抽出）で値が一致せず、機械の照合でも決着しなかったため、本文には載せていません。</p>
+<ul>
+{% for r in number_record %}<li data-record="disagree" data-claim-id="{{ r.claim.id }}">{{ r.claim.text }}{{ r.cites }}<br>第1抽出: {{ r.first }}／第2抽出: {{ r.second }}</li>
+{% endfor %}
+</ul>
+</details>
+{% endif %}
 {% include "disclosure.html" %}

@@ -63,11 +63,18 @@ def config(ctx) -> dict:
 
 
 def load_type(ctx, type_id: str) -> dict:
+    """One type definition; provisional types come from the job's data directory (WP-M2-03)."""
+    type_defs.remember_data_dir(ctx.services.data_dir)
+    if type_defs.is_provisional_id(type_id):
+        return type_defs.load_provisional(type_id, ctx.services.data_dir, config=config(ctx))
     return type_defs.load_type(type_id, ctx.services.extra.get("types_dir"), config=config(ctx))
 
 
 def load_types(ctx) -> dict[str, dict]:
-    return type_defs.load_all(ctx.services.extra.get("types_dir"), config=config(ctx))
+    """Official definitions plus the provisional types stored under the data directory."""
+    type_defs.remember_data_dir(ctx.services.data_dir)
+    return type_defs.load_all_with_provisional(ctx.services.extra.get("types_dir"),
+                                               data_dir=ctx.services.data_dir, config=config(ctx))
 
 
 def ckg_store(services):
@@ -209,3 +216,42 @@ def fill(template: str, values: dict[str, str]) -> str:
     """Substitute {name} placeholders; unknown placeholders become empty."""
     out = re.sub(r"\{([a-z_]+)\}", lambda m: values.get(m.group(1), "") or "", template)
     return re.sub(r"\s+", " ", out).strip()
+
+
+# ---------------------------------------------------------------------------
+# Type-driven rules shared by S2/S3/S5 (WP-M2-01)
+# ---------------------------------------------------------------------------
+
+def job_includes_intervention(s1: dict, defn: dict) -> bool:
+    """Whether this job handles an intervention (budget harm scope, REQ §6.5).
+
+    Fixed by the type (`includes_intervention`) or, for types such as daily whose
+    budget reserves harm only with an intervention, decided from S1's entities
+    by the type's `intervention_detect.entity_types`.
+    """
+    if defn.get("includes_intervention"):
+        return True
+    detect = defn.get("intervention_detect") or {}
+    kinds = set(detect.get("entity_types") or [])
+    if not kinds:
+        return bool(s1.get("includes_intervention"))
+    if "drug" in kinds and s1.get("drug_involved"):
+        return True
+    return any(e.get("entity_type") in kinds for e in s1.get("entities", []))
+
+
+def scope_asked(text: str, defn: dict) -> bool:
+    """True when the question itself asks about the scope's guarded topics (insurance etc.)."""
+    scope = type_defs.research_scope(defn)
+    lowered = unicodedata.normalize("NFKC", text or "").casefold()
+    return any(unicodedata.normalize("NFKC", k).casefold() in lowered for k in scope["asked_keywords"])
+
+
+def off_topic_keyword(text: str, defn: dict) -> str | None:
+    """The first off-topic keyword found in `text`, or None (LEDGER §5 PL-0 C)."""
+    scope = type_defs.research_scope(defn)
+    lowered = unicodedata.normalize("NFKC", text or "").casefold()
+    for keyword in scope["off_topic_keywords"]:
+        if unicodedata.normalize("NFKC", keyword).casefold() in lowered:
+            return keyword
+    return None

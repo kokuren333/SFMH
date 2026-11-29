@@ -1,0 +1,169 @@
+# 型定義: 日常の医学的疑問（REQ §4.1・§4.2）
+# 数値の予算は config/sfmh.toml の [budgets.<budget_ref>] を参照する（ここに数値を書かない）。
+
+id = "daily"
+name = "日常の医学的疑問"
+description = "「〜は遺伝しますか」「〜しても大丈夫か」のような素朴な疑問に、日本の資料で確かめた答えを短く示す。疑問が介入（薬・食品・手技）を含むときだけ害を調べる。"
+status = "official"
+use_count = 0
+lane = "light"
+research_depth = "light"
+budget_ref = "daily"
+has_pico = false
+includes_intervention = false
+
+# 介入を含むかどうかは型では決めず、ジョブの実体から決める（config の harm_scope = "intervention_only"）。
+# S1 の実体にこの種類が 1 つでもあれば、そのジョブは介入を含むものとして害の予約枠と H1〜H3 を使う。
+[intervention_detect]
+entity_types = ["drug", "procedure"]
+
+# 分類の手がかり（規則）。です・ます の疑問文と、素朴な疑問の言い回し。
+[classify]
+patterns = [
+  "(ますか|ですか|でしょうか|のはなぜ|なのはなぜ|大丈夫|いいの|ダメ|だめ|本当)\\s*[?？]?$",
+  "(遺伝し|うつる|うつり|移る|治る|治りますか|やめたほうが|控えたほうが|気をつけ)",
+]
+keywords = ["素朴な疑問", "日常"]
+negative_keywords = ["診断基準", "分類基準"]
+
+[[slots]]
+id = "conclusion"
+name = "結論ボックス"
+requirement = "required"
+
+[[slots]]
+id = "glossary"
+name = "用語集"
+requirement = "conditional"
+condition = "専門語が 1 つでもあれば必須"
+
+[[slots]]
+id = "summary"
+name = "本文要約"
+requirement = "required"
+
+[[slots]]
+id = "key_numbers"
+name = "キーナンバー"
+requirement = "conditional"
+condition = "数値（リスク・頻度）が答えを左右する場合に必須（Q-09 暫定）"
+
+[[slots]]
+id = "japan_box"
+name = "日本基準ボックス"
+requirement = "conditional"
+condition = "疑問が介入・診断・検査に関わる場合に必須"
+
+[[slots]]
+id = "uncertainty"
+name = "まだ分からないこと・留保"
+requirement = "required"
+
+[[slots]]
+id = "detail_cards"
+name = "詳細カード群"
+requirement = "conditional"
+condition = "詳細ページがあれば必須"
+
+[[slots]]
+id = "sources"
+name = "出典リンク"
+requirement = "required"
+
+# 標準モジュール（REQ §7.5 の daily 列はすべて ○）
+[[modules]]
+id = "pico"
+use = "conditional"
+condition = "疑問が介入の効果を問う形で、PICO に分けられる場合"
+
+[[modules]]
+id = "harm"
+use = "conditional"
+condition = "疑問が介入を含み、害の資料を取得できた場合"
+
+[[modules]]
+id = "japan"
+use = "conditional"
+condition = "日本のガイドライン・承認・保険での扱いが答えに関わる場合"
+
+[[modules]]
+id = "mechanism"
+use = "conditional"
+condition = "しくみ（病態・作用機序）の説明が答えの理解に必要な場合"
+
+[[modules]]
+id = "counter"
+use = "conditional"
+condition = "通説と食い違う知見が見つかった場合"
+
+[sufficiency]
+harm_not_applicable = false
+harm_not_applicable_note = "介入を含まない疑問のため、害の十分性チェックは該当なし（R-6-14・REQ §6.5）"
+
+[[sufficiency.efficacy]]
+id = "DY1"
+label = "日本の資料で確認した（記載なしならその事実を uncertainty claim にする）"
+check = "jp_position"
+claim_types = ["recommendation", "conclusion", "background", "epidemiology", "definition", "regulatory_jp", "mechanism"]
+tiers = ["A", "B"]
+shortfall = "日本の資料で確認できていない（記載なしの claim もない）"
+query = "{subject} 日本 ガイドライン 解説"
+step = 1
+alt_queries = ["{subject} 学会 解説", "{subject} 厚生労働省"]
+
+[[sufficiency.harm]]
+id = "H1"
+label = "添付文書の「重大な副作用」「禁忌」を確認した（薬剤が関わる場合）"
+
+[[sufficiency.harm]]
+id = "H2"
+label = "PMDA の安全性情報を確認した"
+
+[[sufficiency.harm]]
+id = "H3"
+label = "主要 SR の有害事象を確認した"
+
+# 調査の順序（R-6-9: daily は 1・3 と必要なら 5）。5 は介入を含むジョブだけ辿る（when = "intervention"）。
+# max_queries_per_step・fetch_per_query は暴走止めの値（普通の計画が届かない水準、THIN_FIX D-101）。
+[research]
+order = [1, 3, 5]
+max_queries_per_step = 6
+fetch_per_query = 4
+
+[[research.steps]]
+step = 1
+label = "日本のガイドライン・公的な解説"
+looking_for = "疑問に答える日本の診療ガイドライン・学会や公的機関の解説"
+purpose = "efficacy"
+
+[[research.steps]]
+step = 3
+label = "国際ガイドライン／SR"
+looking_for = "日本の資料が沈黙している点を埋める海外のガイドライン・SR"
+purpose = "efficacy"
+
+[[research.steps]]
+step = 5
+label = "PMDA／添付文書"
+looking_for = "疑問に出てくる薬剤の添付文書（重大な副作用・禁忌）と PMDA の安全性情報"
+purpose = "harm"
+when = "intervention"
+
+[[research.harm_queries]]
+step = 5
+query = "{intervention} 添付文書 重大な副作用 禁忌"
+
+[[research.harm_queries]]
+step = 3
+query = "{intervention} systematic review adverse events"
+
+[research.scope]
+off_topic_keywords = ["施設基準", "算定要件", "疑義解釈", "診療報酬点数", "点数表"]
+asked_keywords = ["保険", "診療報酬", "施設基準", "算定", "費用", "自己負担", "点数"]
+source_type_limits = { insurance = 1 }
+
+[chapters]
+summary = "答えの根拠"
+key_numbers = "数字で確かめる"
+japan_box = "日本の資料ではどう書かれているか"
+caveats = "まだ分からないこと"

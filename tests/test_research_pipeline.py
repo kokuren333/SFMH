@@ -51,7 +51,10 @@ class ExecutorIntegrationTests(unittest.TestCase):
         for stage in ("S1", "S2", "S3", "S5"):
             self.assertEqual(db.stages(job_id)[stage]["status"], "COMPLETED")
 
-    def test_criteria_job_without_return(self):
+    def test_criteria_job_returns_for_the_source_floor_then_ends(self):
+        # THIN_FIX (D-101/D-103): before, the criteria job ended without a return (C1-C3 met).
+        # Now the floor (a source per condition) is short, S5 returns to S3 for each sharing line,
+        # and research ends when the queries ran out (not at the return limit, a safety valve).
         clock = "2020-06-01T12:00:00+09:00"
         db = JobDB(self.dir, clock=lambda: clock)
         services = h.cr_services(self.dir, now=clock)
@@ -59,12 +62,15 @@ class ExecutorIntegrationTests(unittest.TestCase):
         Worker(db, self.pipeline(h.fake_s4_criteria), services, sleep=lambda s: None,
                retry_delay=lambda r: 0).run_until_idle()
         self.assertEqual(db.get(job_id)["state"], "DONE", db.get(job_id).get("error"))
-        self.assertFalse([e for e in db.events(job_id) if e["kind"] == "goto"])
+        gotos = [e for e in db.events(job_id) if e["kind"] == "goto"]
+        self.assertTrue(gotos)
+        self.assertLess(len(gotos), services.config["research"]["max_s5_s3_returns"])
+        self.assertFalse([e for e in db.events(job_id) if e["kind"] == "return_limit"])
         s5 = read_json(db.workspace(job_id) / "stages/S5/output.json")
         self.assertEqual({r["id"]: r["status"] for r in s5["table"]},
-                         {"C1": "pass", "C2": "pass", "C3": "pass", "H1": "not_applicable",
-                          "H2": "not_applicable", "H3": "not_applicable"})
-
+                         {"C1": "pass", "C2": "pass", "C3": "pass", "C4": "pass", "C5": "pass", "C9": "fail",
+                          "H1": "not_applicable", "H2": "not_applicable", "H3": "not_applicable"})
+        self.assertEqual(s5["research_end"], "exhausted")
 
 if __name__ == "__main__":
     unittest.main()

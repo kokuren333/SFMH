@@ -1,0 +1,305 @@
+{
+ "job_id": "job_77587ca239bd4578",
+ "note": "S3 search hits (url, title, source_hint) and the S3 outcome before D-90/D-91; snippets omitted",
+ "queries": [
+  {
+   "step": 1,
+   "purpose": "efficacy",
+   "query": "2024 JCS JHRS ガイドライン フォーカスアップデート 不整脈治療 心房細動 抗凝固療法 DOAC ワルファリン CQ 推奨 文献検索終了",
+   "hits": [
+    {
+     "url": "https://www.j-circ.or.jp/cms/wp-content/uploads/2024/03/JCS2024_Iwasaki.pdf",
+     "title": "2024 年JCS/JHRS ガイドラインフォーカスアップデート版不整脈治療",
+     "source_hint": "公的ガイドライン（日本循環器学会・日本不整脈心電学会）"
+    },
+    {
+     "url": "https://www.jstage.jst.go.jp/article/circj/89/7/89_CJ-24-0073/_html/-char/en",
+     "title": "JCS/JHRS 2024 Guideline Focused Update on Management of Cardiac Arrhythmias",
+     "source_hint": "査読付きガイドライン（英語版、J-STAGE）"
+    },
+    {
+     "url": "https://www.j-circ.or.jp/english/topics/new-releases-jcs-jhrs-2024-guideline-focused-update-on-management-of-cardiac-arrhythmias/",
+     "title": "New Releases: JCS/JHRS 2024 Guideline Focused Update on Management of Cardiac Arrhythmias",
+     "source_hint": "学会公式告知"
+    }
+   ]
+  },
+  {
+   "step": 1,
+   "purpose": "efficacy",
+   "query": "日本循環器学会 日本不整脈心電学会 2020年改訂版 不整脈薬物治療ガイドライン 非弁膜症性心房細動 DOAC ワルファリン 推奨 Q&A",
+   "hits": [
+    {
+     "url": "https://www.j-circ.or.jp/cms/wp-content/uploads/2020/01/JCS2020_Ono.pdf",
+     "title": "2020年改訂版 不整脈薬物治療ガイドライン",
+     "source_hint": "学会公式ガイドライン（PDF）"
+    },
+    {
+     "url": "https://www.j-circ.or.jp/guideline/guideline-series/",
+     "title": "ガイドラインシリーズ｜一般社団法人 日本循環器学会",
+     "source_hint": "学会公式ガイドライン一覧"
+    },
+    {
+     "url": "https://www.j-circ.or.jp/topics/jcs2020_ono_modify/",
+     "title": "「2020年改訂版 不整脈薬物治療ガイドライン」の修正について",
+     "source_hint": "学会公式修正情報"
+    }
+   ]
+  },
+  {
+   "step": 2,
+   "purpose": "efficacy",
+   "query": "JCS JHRS 2024 guideline atrial fibrillation anticoagulation cited RE-LY ROCKET AF ARISTOTLE ENGAGE AF-TIMI 48 primary trial outcome tables systematic review",
+   "hits": [
+    {
+     "url": "https://www.jstage.jst.go.jp/article/circj/89/7/89_CJ-24-0073/_html/-char/en",
+     "title": "JCS/JHRS 2024 Guideline Focused Update on Management of Cardiac Arrhythmias",
+     "source_hint": "Professional society guideline; open full text"
+    },
+    {
+     "url": "https://www.nejm.org/doi/full/10.1056/NEJMoa0905561",
+     "title": "Dabigatran versus Warfarin in Patients with Atrial Fibrillation",
+     "source_hint": "Primary randomized controlled trial"
+    },
+    {
+     "url": "https://www.nejm.org/doi/full/10.1056/nejmoa1009638",
+     "title": "Rivaroxaban versus Warfarin in Nonvalvular Atrial Fibrillation",
+     "source_hint": "Primary randomized controlled trial"
+    },
+    {
+     "url": "https://www.nejm.org/doi/full/10.1056/NEJMoa1107039",
+     "title": "Apixaban versus Warfarin in Patients with Atrial Fibrillation",
+     "source_hint": "Primary randomized controlled trial"
+    },
+    {
+     "url": "https://www.nejm.org/doi/full/10.1056/nejmoa1310907",
+     "title": "Edoxaban versus Warfarin in Patients with Atrial Fibrillation",
+     "source_hint": "Primary randomized controlled trial"
+    },
+    {
+     "url": "https://www.sciencedirect.com/science/article/pii/S0140673613623430",
+     "title": "Comparison of the efficacy and safety of new oral anticoagulants with warfarin in patients with atrial fibrillation: a meta-analysis of randomised trials",
+     "source_hint": "Systematic review and meta-analysis of randomized trials"
+    },
+    {
+     "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC4054633/",
+     "title": "Systematic review and network meta-analysis comparing antithrombotic agents for the prevention of stroke and major bleeding in patients with atrial fibrillation",
+     "source_hint": "Systematic review and network meta-analysis; open full text"
+    },
+    {
+     "url": "https://professional.heart.org/-/media/Files/Professional/Quality-Improvement/Get-With-the-Guidelines/Get-With-The-Guidelines-AFIB/AFib-Month/joglaretal20232023accahaaccphrsguidelineforthediagnosisandmanagementofatrialfibrillation.pdf",
+     "title": "2023 ACC/AHA/ACCP/HRS Guideline for the Diagnosis and Management of Atrial Fibrillation",
+     "source_hint": "Professional society guideline; open PDF"
+    }
+   ]
+  },
+  {
+   "step": 3,
+   "purpose": "efficacy",
+   "query": "2024 ESC atrial fibrillation guideline DOAC versus warfarin stroke systemic embolism bleeding mortality recommendation",
+   "hits": [
+    {
+     "url": "https://academic.oup.com/eurheartj/article/45/36/3314/7738779",
+     "title": "2024 ESC Guidelines for the management of atrial fibrillation",
+     "source_hint": "Original clinical practice guideline"
+    },
+    {
+     "url": "https://www.acc.org/Latest-in-Cardiology/ten-points-to-remember/2024/09/17/04/05/2024-esc-guidelines-for-af-esc-2024",
+     "title": "2024 ESC Guidelines for Management of Atrial Fibrillation: Key Points",
+     "source_hint": "Professional society guideline summary"
+    }
+   ]
+  },
+  {
+   "step": 3,
+   "purpose": "efficacy",
+   "query": "Cochrane direct oral anticoagulants versus warfarin non-valvular atrial fibrillation systematic review stroke major bleeding intracranial gastrointestinal bleeding mortality discontinuation",
+   "hits": [
+    {
+     "url": "https://www.cochrane.org/evidence/CD011373_direct-oral-anticoagulants-prevention-stroke-atrial-fibrillation-patients-chronic-kidney-disease",
+     "title": "Direct oral anticoagulants for prevention of stroke in atrial fibrillation patients with chronic kidney disease",
+     "source_hint": "Cochrane systematic review; public evidence summary"
+    },
+    {
+     "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC6485997/",
+     "title": "Direct oral anticoagulants versus warfarin for preventing stroke and systemic embolic events among atrial fibrillation patients with chronic kidney disease",
+     "source_hint": "Cochrane Database of Systematic Reviews; public full text"
+    },
+    {
+     "url": "https://pubmed.ncbi.nlm.nih.gov/29105079/",
+     "title": "Direct oral anticoagulants versus warfarin for preventing stroke and systemic embolic events among atrial fibrillation patients with chronic kidney disease",
+     "source_hint": "Cochrane review abstract"
+    },
+    {
+     "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC8800560/",
+     "title": "Direct Oral Anticoagulants Versus Warfarin in Patients With Atrial Fibrillation: Patient-Level Network Meta-Analyses of Randomized Clinical Trials With Interaction Testing by Age and Sex",
+     "source_hint": "Primary research; patient-level network meta-analysis"
+    }
+   ]
+  },
+  {
+   "step": 3,
+   "purpose": "efficacy",
+   "query": "direct oral anticoagulants versus warfarin atrial fibrillation conflicting evidence gastrointestinal bleeding treatment discontinuation warfarin quality time in therapeutic range",
+   "hits": [
+    {
+     "url": "https://www.escardio.org/Guidelines/Clinical-Practice-Guidelines/Atrial-Fibrillation",
+     "title": "2024 ESC Guidelines for the management of atrial fibrillation developed in collaboration with the European Association for Cardio-Thoracic Surgery (EACTS)",
+     "source_hint": "Clinical practice guideline"
+    },
+    {
+     "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC8375644/",
+     "title": "Direct-acting oral anticoagulants versus warfarin in relation to risk of gastrointestinal bleeding: a systematic review and meta-analysis of randomized controlled trials",
+     "source_hint": "Systematic review and meta-analysis of randomized trials"
+    },
+    {
+     "url": "https://doi.org/10.1080/07853890.2024.2364825",
+     "title": "Time-in-therapeutic-range defined warfarin and direct oral anticoagulants in atrial fibrillation: a Nationwide Cohort Study",
+     "source_hint": "Nationwide observational cohort study"
+    },
+    {
+     "url": "https://www.cghjournal.org/article/S1542-3565(20)31563-9/fulltext",
+     "title": "Restarting Warfarin vs Direct Oral Anticoagulants After Major Gastrointestinal Bleeding and Associated Outcomes in Atrial Fibrillation: A Cohort Study",
+     "source_hint": "Retrospective cohort study"
+    },
+    {
+     "url": "https://www.bmj.com/content/351/bmj.h5876",
+     "title": "Stroke and recurrent haemorrhage associated with antithrombotic treatment after gastrointestinal bleeding in patients with atrial fibrillation: nationwide cohort study",
+     "source_hint": "Nationwide observational cohort study"
+    },
+    {
+     "url": "https://www.ahajournals.org/doi/10.1161/CIR.0000000000001193",
+     "title": "2023 ACC/AHA/ACCP/HRS Guideline for the Diagnosis and Management of Atrial Fibrillation",
+     "source_hint": "Clinical practice guideline"
+    }
+   ]
+  },
+  {
+   "step": 4,
+   "purpose": "efficacy",
+   "query": "atrial fibrillation new anticoagulation initiation direct oral anticoagulant versus warfarin randomized trial 2020 2026 stroke major bleeding",
+   "hits": [
+    {
+     "url": "https://www.jacc.org/doi/10.1016/j.jacc.2023.08.017",
+     "title": "2023 ACC/AHA/ACCP/HRS Guideline for the Diagnosis and Management of Atrial Fibrillation",
+     "source_hint": "Professional society clinical practice guideline"
+    },
+    {
+     "url": "https://academic.oup.com/eurheartj/article/45/36/3314/7738779",
+     "title": "2024 ESC Guidelines for the management of atrial fibrillation",
+     "source_hint": "Professional society guideline"
+    },
+    {
+     "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC11104284/",
+     "title": "2023 ACC/AHA/ACCP/HRS Guideline for the Diagnosis and Management of Atrial Fibrillation",
+     "source_hint": "Professional society guideline / evidence synthesis"
+    }
+   ]
+  },
+  {
+   "step": 5,
+   "purpose": "harm",
+   "query": "PMDA 添付文書 ダビガトラン リバーロキサバン アピキサバン エドキサバン ワルファリン 非弁膜症性心房細動 禁忌 警告 用法 用量 安全性情報",
+   "hits": [
+    {
+     "url": "https://www.pmda.go.jp/PmdaSearch/iyakuDetail/ResultDataSetPDF/650168_3339001M1024_1_19",
+     "title": "プラザキサカプセル 添付文書",
+     "source_hint": "PMDA・医薬品電子添文（一次資料）"
+    },
+    {
+     "url": "https://www.pmda.go.jp/PmdaSearch/iyakuDetail/ResultDataSetPDF/430574_3339002F1020_1_18",
+     "title": "エドキサバン錠 添付文書",
+     "source_hint": "PMDA・医薬品電子添文（一次資料）"
+    },
+    {
+     "url": "https://www.pmda.go.jp/PmdaSearch/iyakuSearch/",
+     "title": "医療用医薬品 添付文書等情報検索",
+     "source_hint": "PMDA公式検索"
+    },
+    {
+     "url": "https://www.pmda.go.jp/safety/info-services/drugs/calling-attention/revision-of-precautions/0226.html",
+     "title": "使用上の注意改訂情報（平成23年8月12日指示分）",
+     "source_hint": "PMDA・安全性情報"
+    },
+    {
+     "url": "https://www.pmda.go.jp/files/000263933.pdf",
+     "title": "ダビガトランエテキシラートメタンスルホン酸塩の「使用上の注意」の改訂について",
+     "source_hint": "PMDA・安全性情報"
+    }
+   ]
+  },
+  {
+   "step": 5,
+   "purpose": "harm",
+   "query": "直接作用型経口抗凝固薬 添付文書 重大な副作用 禁忌",
+   "hits": [
+    {
+     "url": "https://www.pmda.go.jp/PmdaSearch/rdDetail/iyaku/3339004F1029_1?user=1",
+     "title": "エリキュース錠2.5mg／エリキュース錠5mg｜PMDA 医療用医薬品情報",
+     "source_hint": "規制当局・医療用医薬品情報"
+    },
+    {
+     "url": "https://www.pmda.go.jp/files/000278020.pdf",
+     "title": "経口抗凝固薬の「使用上の注意」の改訂について",
+     "source_hint": "規制当局・使用上の注意改訂通知"
+    },
+    {
+     "url": "https://www.pmda.go.jp/PmdaSearch/iyakuSearch/",
+     "title": "医療用医薬品 添付文書等情報検索",
+     "source_hint": "規制当局・添付文書検索"
+    }
+   ]
+  },
+  {
+   "step": 5,
+   "purpose": "harm",
+   "query": "直接作用型経口抗凝固薬 PMDA 安全性情報",
+   "hits": [
+    {
+     "url": "https://www.pmda.go.jp/files/000278020.pdf",
+     "title": "経口抗凝固薬の「使用上の注意」の改訂について",
+     "source_hint": "PMDA安全性情報・使用上の注意改訂"
+    },
+    {
+     "url": "https://www.pmda.go.jp/files/000265464.pdf",
+     "title": "経口抗凝固薬の「使用上の注意」の改訂について",
+     "source_hint": "PMDA安全性情報・使用上の注意改訂"
+    }
+   ]
+  }
+ ],
+ "before": {
+  "collected": [
+   "https://pubmed.ncbi.nlm.nih.gov/29105079/",
+   "https://www.cochrane.org/evidence/CD011373_direct-oral-anticoagulants-prevention-stroke-atrial-fibrillation-patients-chronic-kidney-disease",
+   "https://www.pmda.go.jp/PmdaSearch/iyakuDetail/ResultDataSetPDF/430574_3339002F1020_1_18",
+   "https://www.pmda.go.jp/PmdaSearch/iyakuDetail/ResultDataSetPDF/650168_3339001M1024_1_19",
+   "https://www.pmda.go.jp/PmdaSearch/rdDetail/iyaku/3339004F1029_1?user=1",
+   "https://www.pmda.go.jp/files/000265464.pdf",
+   "https://www.pmda.go.jp/files/000278020.pdf"
+  ],
+  "needs_review": [
+   "https://academic.oup.com/eurheartj/article/45/36/3314/7738779",
+   "https://doi.org/10.1080/07853890.2024.2364825",
+   "https://pmc.ncbi.nlm.nih.gov/articles/PMC11104284/",
+   "https://pmc.ncbi.nlm.nih.gov/articles/PMC4054633/",
+   "https://pmc.ncbi.nlm.nih.gov/articles/PMC6485997/",
+   "https://pmc.ncbi.nlm.nih.gov/articles/PMC8375644/",
+   "https://pmc.ncbi.nlm.nih.gov/articles/PMC8800560/",
+   "https://professional.heart.org/-/media/Files/Professional/Quality-Improvement/Get-With-the-Guidelines/Get-With-The-Guidelines-AFIB/AFib-Month/joglaretal20232023accahaaccphrsguidelineforthediagnosisandmanagementofatrialfibrillation.pdf",
+   "https://www.acc.org/Latest-in-Cardiology/ten-points-to-remember/2024/09/17/04/05/2024-esc-guidelines-for-af-esc-2024",
+   "https://www.ahajournals.org/doi/10.1161/CIR.0000000000001193",
+   "https://www.bmj.com/content/351/bmj.h5876",
+   "https://www.cghjournal.org/article/S1542-3565(20)31563-9/fulltext",
+   "https://www.escardio.org/Guidelines/Clinical-Practice-Guidelines/Atrial-Fibrillation",
+   "https://www.j-circ.or.jp/cms/wp-content/uploads/2020/01/JCS2020_Ono.pdf",
+   "https://www.j-circ.or.jp/cms/wp-content/uploads/2024/03/JCS2024_Iwasaki.pdf",
+   "https://www.j-circ.or.jp/english/topics/new-releases-jcs-jhrs-2024-guideline-focused-update-on-management-of-cardiac-arrhythmias/",
+   "https://www.j-circ.or.jp/guideline/guideline-series/",
+   "https://www.j-circ.or.jp/topics/jcs2020_ono_modify/",
+   "https://www.jacc.org/doi/10.1016/j.jacc.2023.08.017",
+   "https://www.jstage.jst.go.jp/article/circj/89/7/89_CJ-24-0073/_html/-char/en",
+   "https://www.sciencedirect.com/science/article/pii/S0140673613623430"
+  ]
+ }
+}

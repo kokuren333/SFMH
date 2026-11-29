@@ -1,0 +1,208 @@
+# 型定義: 薬剤（REQ §4.1・§4.2）
+# 数値の予算は config/sfmh.toml の [budgets.<budget_ref>] を参照する（ここに数値を書かない）。
+
+id = "drug"
+name = "薬剤"
+description = "一般名・商品名で問われた薬剤について、日本の承認状態・用法用量・重大な副作用と禁忌を添付文書から確かめ、作用機序と位置づけを整理する。添付文書の取得は必須。"
+status = "official"
+use_count = 0
+lane = "standard"
+research_depth = "medium"
+budget_ref = "drug"
+has_pico = false
+includes_intervention = true
+
+# 分類の手がかり（規則）。一般名は語幹（-mab・-nib・-pril など）とカタカナの語尾で、入力が薬剤名だけのときに拾う。
+[classify]
+patterns = [
+  "(添付文書|用法・?用量|効能・?効果|薬価|後発品|後発医薬品|ジェネリック|インタビューフォーム)",
+  "^[ァ-ヶー]{3,}(ミド|マブ|ニブ|プリル|サルタン|スタチン|ジピン|ドパ|ペキソール|ゾール|マイシン|シリン|フロキサシン|グリプチン|グリフロジン)(錠|カプセル|注|内用液|貼付剤)?$",
+  "(?i)^[a-z]{4,}(mab|nib|pril|sartan|statin|dipine|dopa|pexole|zole|mycin|cillin|floxacin|gliptin|gliflozin|amide)$",
+  "\\d+\\s*(mg|mcg|μg|ｍｇ)\\b",
+]
+keywords = ["一般名", "商品名", "添付文書", "package insert", "prescribing information"]
+negative_keywords = ["診断基準", "分類基準"]
+
+[[slots]]
+id = "conclusion"
+name = "結論ボックス"
+requirement = "required"
+
+[[slots]]
+id = "glossary"
+name = "用語集"
+requirement = "conditional"
+condition = "専門語が 1 つでもあれば必須"
+
+[[slots]]
+id = "summary"
+name = "本文要約"
+requirement = "required"
+
+[[slots]]
+id = "key_numbers"
+name = "キーナンバー"
+requirement = "conditional"
+condition = "有効性・害の数値（効果量・頻度）が結論を左右する場合に必須（Q-09 暫定）"
+
+[[slots]]
+id = "japan_box"
+name = "日本基準ボックス"
+requirement = "required"
+condition = "介入（薬剤）を扱う記事のため必須"
+
+[[slots]]
+id = "uncertainty"
+name = "まだ分からないこと・留保"
+requirement = "required"
+
+[[slots]]
+id = "detail_cards"
+name = "詳細カード群"
+requirement = "conditional"
+condition = "詳細ページがあれば必須"
+
+[[slots]]
+id = "sources"
+name = "出典リンク"
+requirement = "required"
+
+# 標準モジュール（REQ §7.5 の drug 列）。standard=●、conditional=○
+[[modules]]
+id = "harm"
+use = "standard"
+
+[[modules]]
+id = "japan"
+use = "standard"
+
+[[modules]]
+id = "mechanism"
+use = "standard"
+
+[[modules]]
+id = "dose"
+use = "standard"
+
+[[modules]]
+id = "trials"
+use = "conditional"
+condition = "承認の根拠になった主要試験を一次研究として取得できた場合"
+
+[[modules]]
+id = "effect"
+use = "conditional"
+condition = "主要試験・SR から効果量と信頼区間を取得できた場合"
+
+[[modules]]
+id = "gl_compare"
+use = "conditional"
+condition = "国内と海外のガイドラインで位置づけ・推奨が食い違う場合"
+
+[[modules]]
+id = "evidence_timeline"
+use = "conditional"
+condition = "承認・効能追加・安全性情報の改訂が 3 件以上あり、時系列で扱いが変わった場合"
+
+[[modules]]
+id = "counter"
+use = "conditional"
+condition = "有効性・安全性に対する批判的な検証研究や否定的な試験が見つかった場合"
+
+# 十分性チェック（REQ §6.4。PICO を持たないため有効性チェックを置き換える＝R-6-14）
+# check は harness/research/s5_sufficiency.py の判定規則の名前。
+[sufficiency]
+harm_not_applicable = false
+
+[[sufficiency.efficacy]]
+id = "DR1"
+label = "添付文書を取得した（必須）"
+check = "sources"
+source_types = ["label"]
+jurisdiction = "JP"
+shortfall = "添付文書を取得していない"
+query = "{subject} 添付文書"
+step = 5
+alt_queries = ["{subject} 添付文書 PMDA", "{subject} インタビューフォーム"]
+
+[[sufficiency.efficacy]]
+id = "DR2"
+label = "日本の承認状態と用法・用量を確認した"
+check = "claims"
+claim_type_groups = [
+  { label = "承認状態", types = ["regulatory_jp"] },
+  { label = "用法・用量", types = ["dosage"] },
+]
+jurisdiction = "JP"
+shortfall = "日本の承認状態・用法用量の claim がない"
+query = "{subject} 承認 用法・用量 添付文書"
+step = 5
+alt_queries = ["{subject} 審査報告書 用法・用量", "{subject} PMDA 承認 効能・効果"]
+
+[[sufficiency.harm]]
+id = "H1"
+label = "添付文書の「重大な副作用」「禁忌」を確認した"
+
+[[sufficiency.harm]]
+id = "H2"
+label = "PMDA の安全性情報を確認した"
+
+[[sufficiency.harm]]
+id = "H3"
+label = "主要 SR の有害事象を確認した"
+
+# 調査の順序（REQ §6.3 R-6-8・R-6-9）。drug は 5（添付文書）を起点に 1 へ、続けて 3。
+# order の先頭だけは起点として番号順の外に置ける。2 番目以降は昇順（types.py が検証）。
+# max_queries_per_step・fetch_per_query は暴走止めの値（普通の計画が届かない水準、THIN_FIX D-101）。
+[research]
+order = [5, 1, 3]
+max_queries_per_step = 6
+fetch_per_query = 4
+
+[[research.steps]]
+step = 5
+label = "添付文書・PMDA"
+looking_for = "日本の添付文書（効能・効果、用法・用量、重大な副作用、禁忌）と PMDA の審査報告書・安全性情報"
+purpose = "harm"
+default_query = "{subject} 添付文書"
+
+[[research.steps]]
+step = 1
+label = "日本のガイドライン"
+looking_for = "その薬剤を扱う日本の診療ガイドラインでの位置づけ・推奨"
+purpose = "efficacy"
+
+[[research.steps]]
+step = 3
+label = "国際ガイドライン／SR"
+looking_for = "海外の主要ガイドラインでの位置づけと、有効性・有害事象を扱う SR/MA"
+purpose = "efficacy"
+
+[[research.harm_queries]]
+step = 5
+query = "{subject} 添付文書 重大な副作用 禁忌"
+
+[[research.harm_queries]]
+step = 5
+query = "{subject} PMDA 安全性情報"
+
+[[research.harm_queries]]
+step = 3
+query = "{subject} systematic review adverse events"
+
+[[research.counter_queries]]
+step = 3
+query = "{subject} negative trial OR no benefit"
+
+# 調査の範囲（LEDGER §5 PL-0 C の脱線の抑止）。問いが求めないときは、保険の施設基準などを収集しない。
+[research.scope]
+off_topic_keywords = ["施設基準", "算定要件", "疑義解釈", "診療報酬点数", "点数表"]
+asked_keywords = ["保険", "診療報酬", "施設基準", "算定", "薬価", "費用", "自己負担", "点数"]
+source_type_limits = { insurance = 1 }
+
+# 記事トップの章の名前（D-68。スロットの順序・ID は REQ §7.2 のまま）
+[chapters]
+summary = "薬のはたらきと使われ方"
+key_numbers = "数字で確かめる"
+japan_box = "日本ではどう承認され、どう使われているか"
+caveats = "使うときの注意と、まだ分からないこと"

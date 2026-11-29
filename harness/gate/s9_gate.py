@@ -11,14 +11,25 @@ for number defects). While the repair budget lasts every review defect goes back
 to S7. Once it is spent, review defects stop blocking and are kept as
 ``residual_review_defects``; a ``number`` defect is kept as residual only when
 its target claims pass MC-2 for that claim (``checks.claim_number_check``,
-deterministic, independent of the reviewer's wording). A number defect whose
-target claim cannot be identified, or whose target claim fails the per-claim
-MC-2, keeps blocking (``number_check`` on the defect says which).
+deterministic, independent of the reviewer's wording), or (D-69) when every
+target claim has no number field at all (no ``numeric`` payload and no number
+reference in the draft), so the defect cannot be a number mismatch. A number
+defect whose target claim cannot be identified, whose target claim fails the
+per-claim MC-2 or is named in S8's MC-2 details, or whose number-bearing target
+claims yield no checkable value, keeps blocking (``number_check`` on the defect
+says which).
 
 On failure: ``{"_goto": "S7", "_repair": True, "repairs": [...], "_reason": ...}``.
 The executor counts the returns against ``quality.gate_repair_limit``; when the
 limit is reached it sets GATE_BLOCKED with ``_reason`` (gate names and the gist
 of the failing places), which S9 therefore always fills on failure.
+
+WS-7: the writing checks WA-1..WA-4 (``harness.write.writing_checks``) are run on
+the draft and recorded as ``writing_checks``. They never change ``passed``, the
+returns, the repairs or the advice return. Only when the output already goes back
+to S7 (a repair round or the advice return) does it carry ``writing_hints``
+(WA-3 and the writer's own WA-4 sentences), which S7 passes along with the
+existing instructions for blocks it rewrites anyway.
 """
 
 from __future__ import annotations
@@ -27,6 +38,7 @@ from typing import Any
 
 from harness.errors import PermanentError
 from harness.write import draft as DR
+from harness.write import writing_checks as WC
 
 from . import checks as C
 from . import repair as R
@@ -36,6 +48,25 @@ STAGE = "S9"
 
 
 def run(ctx: Any) -> dict:
+    out = _run(ctx)
+    writing, hints = _writing_checks(ctx)
+    out = dict(out, writing_checks=writing)
+    if out.get("_goto") == "S7" and hints:  # ride along a return that happens anyway
+        out["writing_hints"] = hints
+    return out
+
+
+def _writing_checks(ctx: Any) -> tuple[dict, list[dict]]:
+    """WS-7 record (never raises: a failure here must not change the gate)."""
+    try:
+        body = DR.load(ctx.workspace) or {}
+        results = WC.run_for(body, ckg_view(ctx))
+        return WC.record(results), WC.repair_hints(results)
+    except Exception as exc:  # noqa: BLE001 - recording only
+        return {"version": WC.VERSION, "error": f"{type(exc).__name__}: {exc}"}, []
+
+
+def _run(ctx: Any) -> dict:
     s8 = stage_output(ctx, "S8")
     if not s8 or "checks" not in s8:
         raise PermanentError("S9 needs the S8 output (machine checks)")
@@ -64,10 +95,12 @@ def run(ctx: Any) -> dict:
     }
     if residual_checks:
         base["residual_checks"] = [{"id": r["id"], "details": r["details"]} for r in residual_checks]
-    # D-50 / D-65 (REQ 9.5 / R-9-10): gates are the machine checks. LLM review defects
-    # are sent back for repair while returns remain; once the repair budget is spent
-    # they no longer block, except number defects that the machine cannot clear:
-    # target claim not identifiable, or the target claim failing MC-2 (D-65).
+    # D-50 / D-65 / D-69 (REQ 9.5 / R-9-10): gates are the machine checks. LLM review
+    # defects are sent back for repair while returns remain; once the repair budget is
+    # spent they no longer block, except number defects that the machine cannot clear:
+    # target claim not identifiable, the target claim failing MC-2, or number-bearing
+    # target claims with no checkable value (D-65). A number defect whose target claims
+    # all lack a number field is residual (``no_numeric``, D-69) unless MC-2 names them.
     residual = []
     if not failures and defects and returns >= limit:
         body = DR.load(ctx.workspace) or {}
@@ -79,7 +112,7 @@ def run(ctx: Any) -> dict:
                 residual.append(d)
                 continue
             d = dict(d, number_check=number_defect_check(d, body, ckg, mc2.get("details") or []))
-            (residual if d["number_check"]["status"] == "verified" else kept).append(d)
+            (residual if d["number_check"]["status"] in R.NUMBER_RESIDUAL_STATUSES else kept).append(d)
         defects = kept
         base["residual_review_defects"] = residual
         base["defects"] = len(defects)
@@ -106,7 +139,7 @@ def run(ctx: Any) -> dict:
 
 
 # ---------------------------------------------------------------------------
-# D-65: number defects after the repair budget
+# D-65 / D-69: number defects after the repair budget
 # ---------------------------------------------------------------------------
 
 def target_claim_ids(defect: dict, body: dict) -> list[str]:
@@ -143,28 +176,64 @@ def target_claim_ids(defect: dict, body: dict) -> list[str]:
     return list(shown)
 
 
-def number_defect_check(defect: dict, body: dict, ckg, mc2_details: list[str]) -> dict:
-    """``{"status": "verified"|"mc2_failed"|"unidentified", "claim_ids", "values_checked", "failures"}``.
+def has_number_field(claim: dict, body: dict) -> bool:
+    """D-69: whether a claim carries any number field (conservative: doubt -> True).
 
+    False only when ``numeric`` is missing, None, not a dict or an empty dict,
+    and the draft has no number reference ``{{num:<id>:...}}`` to the claim
+    (blocks or glossary). A non-empty ``numeric`` dict counts as a field even if
+    all its values are empty.
+    """
+    num = claim.get("numeric")
+    if isinstance(num, dict) and num:
+        return True
+    cid = claim.get("id")
+    texts = [t for _p, _s, _i, block in DR.iter_blocks(body) for t in DR.block_texts(block)]
+    texts += [item.get("definition") or "" for item in (body.get("top") or {}).get("glossary") or []]
+    return any(ref == cid for text in texts for ref, _path in DR.num_refs(text))
+
+
+def number_defect_check(defect: dict, body: dict, ckg, mc2_details: list[str]) -> dict:
+    """``{"status": "verified"|"no_numeric"|"mc2_failed"|"unidentified", "claim_ids", "values_checked", "failures", "reason"}``.
+
+    Residual (``R.NUMBER_RESIDUAL_STATUSES``):
     verified: target claims identified, at least one of their values checked,
     none failing the per-claim MC-2 nor named in S8's MC-2 details.
-    unidentified (blocks, safe side): no target claim, a target claim missing
-    from the CKG, or no checkable value on the target claims — the machine
-    cannot show that the disputed number is in the source.
+    no_numeric (D-69): target claims identified and none of them has a number
+    field (``has_number_field``) nor is named in S8's MC-2 details — the defect
+    cannot be a number mismatch.
+
+    Blocking:
+    mc2_failed: a target claim fails the per-claim MC-2 or is named in S8's MC-2
+    details. Only the claims with a number field are recomputed; the others are
+    just not recomputed.
+    unidentified (safe side): no target claim, a target claim missing from the
+    CKG, or target claims with a number field but no checkable value — the
+    machine cannot show that the disputed number is in the source.
     """
     ids = target_claim_ids(defect, body)
     out = {"claim_ids": ids, "values_checked": 0, "failures": []}
     if not ids:
         return dict(out, status="unidentified", reason="指摘の対象 claim を下書きから特定できない")
+    claims = []
     for cid in ids:
         claim = ckg.get("claim", cid) if ckg is not None else None
         if claim is None:
             return dict(out, status="unidentified", reason=f"対象 claim {cid} が CKG にない")
-        checked, failures = C.claim_number_check(claim, body, ckg)
-        out["values_checked"] += checked
-        out["failures"] += failures + [d for d in mc2_details if cid in d]
+        claims.append((cid, claim))
+    numbered = 0
+    for cid, claim in claims:
+        if has_number_field(claim, body):
+            numbered += 1
+            checked, failures = C.claim_number_check(claim, body, ckg)
+            out["values_checked"] += checked
+            out["failures"] += failures
+        out["failures"] += [d for d in mc2_details if cid in d]
     if out["failures"]:
         return dict(out, status="mc2_failed", reason="対象 claim の数値が根拠スニペットの原文にない（MC-2）")
+    if not numbered:
+        return dict(out, status="no_numeric",
+                    reason="対象 claim のすべてに数値の欄（numeric）が無く、数値の不一致の指摘になりえない（D-69）")
     if not out["values_checked"]:
         return dict(out, status="unidentified", reason="対象 claim に照合できる数値がない")
     return dict(out, status="verified", reason="対象 claim の数値は根拠スニペットの原文にある（MC-2 合格）")

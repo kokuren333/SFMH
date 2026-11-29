@@ -1,0 +1,233 @@
+# 型定義: 用語・略称（REQ §4.1・§4.2）
+# 数値の予算は config/sfmh.toml の [budgets.<budget_ref>] を参照する（ここに数値を書かない）。
+
+id = "term"
+name = "用語・略称"
+description = "医学用語・略語の意味を、定義の出典と略称の展開・別名から短く整理する。詳細ページは原則として作らない（R-7-15）。"
+status = "official"
+use_count = 0
+lane = "light"
+research_depth = "minimal"
+budget_ref = "term"
+has_pico = false
+includes_intervention = false
+
+# 分類の手がかり（規則）。「〜とは」、略語だけの入力、意味・略称を問う言い方。
+[classify]
+patterns = [
+  "とは\\s*[?？]?$",
+  "^[A-Za-z][A-Za-z0-9-]{1,9}\\s*(とは|って何|ってなに|の意味|の略)?\\s*[?？]?$",
+  "(の略|略語|略称|正式名称|の意味|って何|ってなに|の読み方|語源|旧称)",
+  "(?i)(what does .+ stand for|abbreviation|meaning of)",
+]
+keywords = ["用語", "略語", "略称"]
+negative_keywords = ["診断基準", "分類基準"]
+
+[[slots]]
+id = "conclusion"
+name = "結論ボックス"
+requirement = "required"
+
+[[slots]]
+id = "glossary"
+name = "用語集"
+requirement = "conditional"
+condition = "専門語が 1 つでもあれば必須"
+
+[[slots]]
+id = "summary"
+name = "本文要約"
+requirement = "required"
+condition = "全型で必須。term は短く（REQ §7.2）"
+
+[[slots]]
+id = "key_numbers"
+name = "キーナンバー"
+requirement = "optional"
+
+[[slots]]
+id = "japan_box"
+name = "日本基準ボックス"
+requirement = "optional"
+
+[[slots]]
+id = "uncertainty"
+name = "まだ分からないこと・留保"
+requirement = "required"
+
+[[slots]]
+id = "detail_cards"
+name = "詳細カード群"
+requirement = "conditional"
+condition = "詳細ページがあれば必須（term は原則として詳細ページなし、R-7-15）"
+
+[[slots]]
+id = "sources"
+name = "出典リンク"
+requirement = "required"
+
+# 標準モジュール（REQ §7.5 の term 列は history の ○ だけ）
+[[modules]]
+id = "history"
+use = "conditional"
+condition = "名称の変遷・旧称・略称の展開の出典が見つかった場合"
+
+[sufficiency]
+harm_not_applicable = true
+harm_not_applicable_note = "用語・略称は介入を扱わないため、害の十分性チェックは該当なし（R-6-14）"
+
+# THIN_FIX（D-102・D-103、本人 2026-11-29）: 用語は定義・別名に加えて、日本の出典（TM3）と関連する
+# 尺度・概念の出典（TM4）をそろえる。主題が評価尺度・スコア（[profiles.scale]）なら、検査の型と同じ
+# 線（SC1 原典、SC2 採点の内訳、SC3 ガイドライン・教科書水準）を課す。日本の出典は TM3 が兼ねる。
+# 出典の下限は TM9（条件ごとに別の出典で満たす）。調べた問いが尽きても見つからない日本の出典・原典は
+# 「未確認」（探した問いと結果を表に残す）で止まる（allow_unverified）。
+
+[[sufficiency.efficacy]]
+id = "TM1"
+label = "定義の出典（ティア A/B）を取得した"
+check = "claims"
+claim_types = ["definition"]
+tiers = ["A", "B"]
+shortfall = "定義の出典（ティア A/B）から定義の claim を取得していない"
+query = "{subject} 定義"
+alt_queries = ["{subject_en} definition", "{subject} とは 解説 学会"]
+step = 0
+
+[[sufficiency.efficacy]]
+id = "TM2"
+label = "略称の展開・別名を出典で確認した"
+check = "aliases"
+alias_types = ["abbr", "en", "ja", "former"]
+fallback_claim_types = ["definition", "background"]
+shortfall = "略称の展開・別名を出典で確認していない"
+query = "{subject} 略語 正式名称"
+alt_queries = ["{subject_en} abbreviation full name"]
+step = 0
+
+[[sufficiency.efficacy]]
+id = "TM3"
+label = "日本での使われ方を日本の出典（日本語、ティア A/B）で確認した（無ければ探した記録を残して未確認）"
+check = "jp_source"
+allow_unverified = true
+shortfall = "日本の出典で主題を扱う claim がない"
+query = "{subject} 日本 ガイドライン"
+alt_queries = ["{subject} 日本語版", "{subject} 学会 解説"]
+step = 1
+
+[[sufficiency.efficacy]]
+id = "TM4"
+label = "関連する尺度・概念を出典で確認した（主題と別の概念を結ぶ claim）"
+check = "related_concept"
+shortfall = "主題と関連する尺度・概念を結ぶ claim がない"
+query = "{subject} 関連 用語 概念"
+alt_queries = ["{subject_en} related terms"]
+profile_queries = { scale = ["{subject} 他の評価尺度 比較", "{subject_en} compared with other scales"] }
+step = 3
+
+[[sufficiency.efficacy]]
+id = "SC1"
+label = "尺度の原典（開発の論文など）または教科書の標準的な定義を取得した（無ければ探した記録を残して未確認）"
+check = "origin_source"
+profile = "scale"
+allow_unverified = true
+shortfall = "尺度の原典（開発の論文）を取得していない"
+query = "{subject_en} original publication"
+alt_queries = ["{subject_en} original article development", "{subject} 原典 開発 論文"]
+step = 2
+
+[[sufficiency.efficacy]]
+id = "SC2"
+label = "採点の内訳（採点の項目・項目ごとの点数・総点の範囲・解釈の区分）が claim としてそろった"
+check = "scale_scoring"
+profile = "scale"
+shortfall = "採点の内訳が claim としてそろっていない"
+query = "{subject} 評価項目 点数 採点方法"
+alt_queries = ["{subject_en} scoring items total score interpretation", "{subject} 合計点 カットオフ 重症度"]
+step = 2
+
+[[sufficiency.efficacy]]
+id = "SC3"
+label = "ガイドラインまたは教科書水準の出典（ガイドライン・教科書・SR・総説）が主題を扱っている"
+check = "guideline_level"
+profile = "scale"
+source_types = ["guideline", "textbook", "sr_ma", "review"]
+shortfall = "ガイドライン・教科書水準の出典で主題を扱う claim がない"
+query = "{subject} 診療ガイドライン"
+alt_queries = ["{subject_en} guideline", "{subject_en} review"]
+step = 3
+
+[[sufficiency.efficacy]]
+id = "TM9"
+label = "出典の下限: 条件ごとに別の出典で満たした（用語 3＝定義・日本・関連、尺度 4＝原典・採点・ガイドライン水準・日本）"
+check = "source_floor"
+counts = ["TM1", "TM3", "TM4"]
+profile_counts = { scale = ["SC1", "SC2", "SC3", "TM3"] }
+shortfall = "条件を別々の出典で満たしていない"
+query = "{subject} 解説"
+alt_queries = ["{subject_en} overview", "{subject} 教科書"]
+step = 3
+
+# 主題の種類（THIN_FIX D-102）。評価尺度・スコアは略語だけで問われると規則で term に入る（GCS・NIHSS・
+# MoCA・EDSS・UPDRS）。型は term のまま（slug・URL・重複判定の鍵を変えない）、尺度として調べる。
+# 判定は主題のすべての名前（入力・題名・主題の日本語名と実体の種類・CKG の英語名と別名）に当てる。
+[profiles.scale]
+label = "評価尺度・スコア"
+# 実体の種類では決めない（検査値の HbA1c や基準の McDonald は尺度ではない）。名前で決める。
+entity_types = []
+# 略語だけで問われ、S1 の実体名も略語のままのとき（「GCS」）に当てる既知の尺度の略称（大文字小文字・
+# 空白・記号は区別しない）。
+known_names = ["GCS", "JCS", "NIHSS", "MoCA", "MMSE", "HDS-R", "EDSS", "UPDRS", "MDS-UPDRS", "mRS",
+               "CDR", "ADAS-cog", "FIM", "NPI", "PDQ-39", "HAM-D", "HAM-A", "BDI", "PHQ-9",
+               "SOFA", "qSOFA", "APACHE II", "CHADS2", "CHA2DS2-VASc", "HAS-BLED", "ABCD2",
+               "ALSFRS-R", "SARA", "UMSARS", "PSPRS", "Hoehn-Yahr"]
+name_patterns = [
+  "(尺度|スケール|スコア|評点|認知評価|重症度評価|評価表|質問票)",
+  "(?<![a-z])(scale|score|rating scale|cognitive assessment|inventory|questionnaire)s?(?![a-z])",
+]
+
+# 調査の順序。R-6-9（term は 1 と定義の出典のみ）は THIN_FIX（本人 2026-11-29「調べすぎは避けなくて
+# いい」、D-101）で改めた: 定義の出典 → 日本 → （尺度なら）原典 → 国際の定義・ガイドライン。
+# max_queries_per_step・fetch_per_query は暴走止めの値（普通の計画が届かない水準、D-101）。
+[research]
+order = [0, 1, 2, 3]
+max_queries_per_step = 6
+fetch_per_query = 4
+
+[[research.steps]]
+step = 0
+label = "定義の出典"
+looking_for = "学会の用語集・公的機関の解説・教科書など、用語の定義と略称の展開を載せた資料"
+purpose = "efficacy"
+default_query = "{subject} 定義 略語"
+
+[[research.steps]]
+step = 1
+label = "日本のガイドライン"
+looking_for = "その用語を使う日本の診療ガイドライン・指定難病の解説・日本語版の資料での定義と使われ方"
+purpose = "efficacy"
+
+[[research.steps]]
+step = 2
+label = "尺度の原典"
+looking_for = "尺度を開発した原著論文・公式の評価用紙（採点の項目・点数の範囲を載せたもの）"
+purpose = "efficacy"
+when = "scale"
+default_query = "{subject_en} original publication scoring"
+
+[[research.steps]]
+step = 3
+label = "国際の定義・ガイドライン／SR"
+looking_for = "国際的なガイドライン・教科書・SR での定義と使われ方"
+purpose = "efficacy"
+default_query = "{subject_en} definition guideline"
+
+[research.scope]
+off_topic_keywords = ["施設基準", "算定要件", "疑義解釈", "診療報酬点数", "点数表"]
+asked_keywords = ["保険", "診療報酬", "施設基準", "算定", "費用", "自己負担", "点数"]
+source_type_limits = { insurance = 0 }
+
+[chapters]
+summary = "言葉の意味"
+key_numbers = "数字で見る"
+japan_box = "日本での使われ方"
+caveats = "使うときの注意"

@@ -60,7 +60,8 @@ def _routes(article: RenderedArticle) -> dict[str, str]:
         raise BuildError("invalid article slug")
     if not math.isfinite(article.hub_score):
         raise BuildError("invalid hub score")
-    if not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", article.article_type):
+    # M2 (D-78): provisional type IDs are `prov_<slug>` (underscore allowed in the type only).
+    if not re.fullmatch(r"[a-z0-9]+(?:[-_][a-z0-9]+)*", article.article_type):
         raise BuildError("invalid article type")
     routes = {}
     for route, body in sorted(article.pages.items()):

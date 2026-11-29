@@ -27,18 +27,23 @@ class TypeFileTests(unittest.TestCase):
         self.defs = types.load_all(config=CONFIG)
 
     def test_both_m1_types_validate(self):
-        self.assertEqual(sorted(self.defs), ["cq", "criteria"])
+        # M2: 8 型（WP-M2-01）。8 型の網羅は tests/test_types_m2.py が受け持つ
+        self.assertTrue({"cq", "criteria"} <= set(self.defs))
         for defn in self.defs.values():
             self.assertEqual(types.validate_type(defn, CONFIG), [])
 
     def test_slots_follow_fixed_skeleton_and_required_set(self):
         for tid, defn in self.defs.items():
             self.assertEqual([(s["id"], s["name"]) for s in defn["slots"]], list(types.FIXED_SLOTS))
+            if tid not in REQ_REQUIRED_SLOTS:
+                continue
             required = {k for k, v in types.slot_requirements(defn).items() if v == "required"}
             self.assertEqual(required, REQ_REQUIRED_SLOTS[tid], tid)
 
     def test_modules_match_req_table(self):
         for tid, defn in self.defs.items():
+            if tid not in REQ_MODULES:
+                continue
             self.assertEqual(set(types.standard_modules(defn)), REQ_MODULES[tid]["standard"], tid)
             conditional = types.conditional_modules(defn)
             self.assertEqual(set(conditional), REQ_MODULES[tid]["conditional"], tid)
@@ -49,7 +54,8 @@ class TypeFileTests(unittest.TestCase):
         self.assertEqual(cq, [("E1", "efficacy"), ("E2", "efficacy"), ("E3", "efficacy"),
                               ("H1", "harm"), ("H2", "harm"), ("H3", "harm")])
         cr = types.sufficiency_items(self.defs["criteria"])
-        self.assertEqual([r["id"] for r in cr], ["C1", "C2", "C3", "H1", "H2", "H3"])
+        # THIN_FIX (D-102/D-103): C4 international/validation, C5 the original, C9 the source floor
+        self.assertEqual([r["id"] for r in cr], ["C1", "C2", "C3", "C4", "C5", "C9", "H1", "H2", "H3"])
         self.assertIn("原典", cr[0]["label"])
         self.assertIn("指定難病", cr[1]["label"])
         self.assertIn("原表", cr[2]["label"])

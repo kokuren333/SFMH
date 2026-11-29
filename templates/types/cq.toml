@@ -123,14 +123,23 @@ harm_not_applicable = false
 [[sufficiency.efficacy]]
 id = "E1"
 label = "PICO の各要素（対象・介入・比較・アウトカム）に、ティア A の裏づけ claim がある"
+check = "pico_tier_a"
 
 [[sufficiency.efficacy]]
 id = "E2"
 label = "日本の立場を一次の日本語資料で確認した（記載なしならその事実を uncertainty claim にする）"
+check = "jp_position"
+claim_types = ["recommendation", "conclusion", "regulatory_jp", "insurance", "dosage"]
+# D-92: 日本の立場の claim（と「記載なし」の claim）は日本のガイドラインの出典に基づくこと。
+# 添付文書の用法・用量や PMDA のページだけでは合格にしない。
+source_types = ["guideline"]
+alt_queries = ["{subject} {intervention} ガイドライン 推奨 日本", "{intervention} {subject} 日本 学会 指針"]
 
 [[sufficiency.efficacy]]
 id = "E3"
 label = "キーナンバーを一次研究（または SR の原表）から直接取得した"
+check = "key_number_primary"
+alt_queries = ["{intervention} {outcome} systematic review meta-analysis", "{intervention} {subject} pivotal trial"]
 
 [[sufficiency.harm]]
 id = "H1"
@@ -145,10 +154,11 @@ id = "H3"
 label = "主要 SR の有害事象を確認した"
 
 # 調査の順序（REQ §6.3 R-6-8・R-6-9）。order の段階だけを、昇順で辿る。
+# max_queries_per_step・fetch_per_query は暴走止めの値（普通の計画が届かない水準、THIN_FIX D-101）。
 [research]
 order = [1, 2, 3, 4, 5]
-max_queries_per_step = 4
-fetch_per_query = 2
+max_queries_per_step = 6
+fetch_per_query = 4
 
 [[research.steps]]
 step = 1
@@ -204,3 +214,9 @@ summary = "根拠をたどる"
 key_numbers = "数字で確かめる"
 japan_box = "日本ではどう扱われているか"
 caveats = "まだ分からないこと"
+
+# 調査の範囲（LEDGER §5 PL-0 C の脱線の抑止。M2 WP-M2-01 で追加）。問いが求めないときは、保険の施設基準などを収集しない。
+[research.scope]
+off_topic_keywords = ["施設基準", "算定要件", "疑義解釈", "診療報酬点数", "点数表"]
+asked_keywords = ["保険", "診療報酬", "施設基準", "算定", "費用", "自己負担", "点数"]
+source_type_limits = { insurance = 1 }

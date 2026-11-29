@@ -1,0 +1,18 @@
+# モジュール定義（書式は ddx.toml の先頭の注記を参照）。
+# 年は claim の数値ペイロード（measure が年の指標で、値が年）から描く。出典の発行日からは作らない（R-8-2、D-67）。
+id = "evidence_timeline"
+title = "エビデンス年表"
+desc = "主要試験・ガイドライン改訂の時系列"
+needs = "試験・ガイドライン改訂などの年を数値に持つ claim（2 件以上）"
+render = "evidence_timeline"
+figure = "evidence_timeline"
+output = "図（エビデンス年表）＋同じ内容の代替表"
+guide = """試験とガイドライン改訂の流れは、このあと機械が claim の年から年表にします。図の前には、何が変わってきたかを短い文で示してください。年は claim の数値参照で書き、claim にない年を足さないでください。"""
+
+[[inputs]]
+name = "dated"
+label = "年を数値に持つ claim"
+numeric_measure_exact = ["年", "year", "西暦", "公表年", "発表年", "改訂年", "発行年", "publication year"]
+# 暫定（Q 番号なし。統括へ確認）: 年表は 2 点以上で意味を持つ（型定義の条件「改訂が 2 回以上」とも合う）。
+min = 2
+required = true

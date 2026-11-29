@@ -25,6 +25,9 @@ from .checks import GATE_NAMES, evidence_chain, where_of
 
 DROP_CHECKS = {"MC-1", "MC-3", "MC-9", "MC-10", "MC-15"}
 MC2_PAYLOAD = "が根拠スニペットの原文にない"
+# D-65 / D-69: ``number_check`` statuses (S9) under which a number defect is kept as a
+# residual after the repair budget; every other status keeps blocking.
+NUMBER_RESIDUAL_STATUSES = ("verified", "no_numeric")
 _CLM_RE = re.compile(r"clm_[0-9a-f]{16}")
 _SNP_RE = re.compile(r"snp_[0-9a-f]{16}")
 _SRC_RE = re.compile(r"src_[0-9a-f]{16}")
@@ -51,7 +54,7 @@ INSTRUCTIONS = {
     "MC-14": "開示パネルの項目を揃えること（機械で組み立て直す）。",
     "MC-15": "ティア X の出典に基づく claim を使わないこと。結論はティア A の根拠を持つ claim で書くか、二次情報に基づくことを明示する。",
     "MC-16": "薬剤の禁忌と重大な害（添付文書由来）の claim を記事トップで使うこと。既存のブロックは残し、該当 claim を引くブロックを加える。",
-    "D-10": "二重抽出が不一致の数値を本文に書かないこと（留保に自動で出る）。",
+    "D-10": "二重抽出が不一致の数値を本文に書かないこと（両方の値はページ末尾の記録に自動で出る）。",
     "draft_schema": "下書きのスキーマ違反を直すこと。",
     "slots_required": "必須スロットを空にしないこと。",
     "R-7-7": "相対指標には絶対指標を併記するか、「絶対値は原典に記載なし」を示すこと（absolute_claim_ids / absolute_unavailable）。",
@@ -228,9 +231,16 @@ def block_reason(failures: list[dict], defects: list[dict], *, limit: int = 3) -
 
 
 def _number_note(defect: dict) -> str:
-    """D-65: why a number defect still blocks after the repair budget."""
+    """D-65 / D-69: why a number defect still blocks after the repair budget.
+
+    A status in ``NUMBER_RESIDUAL_STATUSES`` does not block, so its reason is
+    shown as the judgement, not as a reason to stop.
+    """
     check = defect.get("number_check") or {}
-    return f"（停止理由: {check['reason']}）" if check.get("reason") else ""
+    if not check.get("reason"):
+        return ""
+    label = "数値の判定" if check.get("status") in NUMBER_RESIDUAL_STATUSES else "停止理由"
+    return f"（{label}: {check['reason']}）"
 
 
 def _loc(defect: dict) -> str:

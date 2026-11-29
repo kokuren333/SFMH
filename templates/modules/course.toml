@@ -1,0 +1,19 @@
+# モジュール定義（書式は ddx.toml の先頭の注記を参照）。
+# 時間・病期の指標（numeric.measure にこの語を含む claim）。換算しないので、単位ごとに別の列に並べる。
+id = "course"
+title = "臨床経過"
+desc = "自然歴と病期"
+needs = "経過の時間・病期を数値に持つ claim（2 件以上）"
+render = "course"
+figure = "course_timeline"
+output = "図（臨床経過タイムライン。単位ごとに値の順）＋同じ内容の代替表"
+guide = """自然歴と病期は、このあと機械が claim の数値から経過のタイムラインにします。図の前には、経過のおおまかな流れを短い文で示してください。単位の違う時間を換算したり、つないだりしないでください。"""
+
+[[inputs]]
+name = "timepoints"
+label = "経過の時間・病期を数値に持つ claim"
+claim_types = ["background", "epidemiology", "definition", "uncertainty", "key_number"]
+numeric_measures = ["発症から", "罹病期間", "経過", "期間", "生存", "病期", "time to", "duration", "survival", "stage", "hoehn"]
+# 暫定（Q 番号なし。統括へ確認）: 1 点だけのタイムラインは経過を示さないので 2 件以上で採用。
+min = 2
+required = true

@@ -9,6 +9,16 @@ Rules
   with `same_as_candidates` (never merge entities automatically).
 - Entities created during this run are remembered locally, because the
   CKGView snapshot does not see diff writes made after it was opened.
+- Aliases (and names appended as aliases) pass `aliases.AliasChecker` before they
+  are written (WP-M2-10): one that names another entity, is only a part of the
+  entity's own name, or does not fit its alias type is not written and is
+  recorded in `alias_rejections`.
+- A candidate found by the lookup is merged only if
+  `merge_rules.alias_merge_allowed` allows it (WP-M2-10b): a different type, an
+  English name that clearly differs, or a match carried only by aliases that fail
+  the alias checks is not merged; a new entity is created with the refused
+  candidate in `same_as_candidates`, and the refusal is recorded in
+  `merge_refusals`. Correct merges (ja/en, abbreviation, brand, old name) are unchanged.
 
 Not thread-safe: call from the stage's main thread only.
 """
@@ -19,6 +29,8 @@ from typing import Any
 
 from harness import util
 from harness.ckg.diff import alias_key, resolve_now
+from harness.extract.aliases import AliasChecker
+from harness.extract.merge_rules import alias_merge_allowed
 
 
 class EntityResolver:
@@ -31,6 +43,9 @@ class EntityResolver:
         self.local: dict[str, dict] = {}            # new entities created in this run
         self.new_count = 0
         self.aliases_added = 0
+        self.checker = AliasChecker(lambda text: self._find([text]), self.get)
+        self._siblings: frozenset = frozenset()
+        self.merge_refusals: list[dict] = []        # merges refused by alias_merge_allowed
         # S1 subject entities: {normalised name -> entity_id} (only ids that exist).
         self.preferred: dict[str, str] = {}
         for ent in preferred or []:
@@ -65,7 +80,20 @@ class EntityResolver:
         return found
 
     # -- resolve ----------------------------------------------------------------
-    def resolve(self, ent: dict, *, source_id: str | None) -> str:
+    @property
+    def alias_rejections(self) -> list[dict]:
+        return self.checker.rejections
+
+    def resolve(self, ent: dict, *, source_id: str | None, siblings: set[str] | None = None) -> str:
+        """Entity id for an extracted entity. `siblings`: normalised names of the other
+        entities of the same claim (an alias equal to one of them is not written)."""
+        self._siblings = frozenset(siblings or ())
+        try:
+            return self._resolve(ent, source_id=source_id)
+        finally:
+            self._siblings = frozenset()
+
+    def _resolve(self, ent: dict, *, source_id: str | None) -> str:
         name_ja = (ent.get("name_ja") or "").strip() or (ent.get("name_en") or "").strip()
         if not name_ja:
             raise ValueError("entity without a name")
@@ -81,9 +109,16 @@ class EntityResolver:
                     self._append(eid, name_ja, name_en, aliases, source_id)
                     return eid
 
+        proposal = {"name_ja": name_ja, "name_en": name_en, "entity_type": etype, "aliases": aliases}
         strong = self._find([name_ja] + ([name_en] if name_en else []))
         weak = self._find([a["text"] for a in aliases]) - strong
         same_strong = sorted(e for e in strong if (self.get(e) or {}).get("entity_type") == etype)
+        if same_strong:
+            allowed = [e for e in same_strong if self._merge_ok(e, proposal)]
+            if not allowed:
+                return self._create(etype, name_ja, name_en, aliases, source_id,
+                                    candidates=sorted(strong | weak))
+            same_strong = allowed
         if len(same_strong) == 1:
             self._append(same_strong[0], name_ja, name_en, aliases, source_id)
             return same_strong[0]
@@ -96,11 +131,23 @@ class EntityResolver:
             return self._create(etype, name_ja, name_en, aliases, source_id, candidates=same_strong)
         same_weak = sorted(e for e in weak if (self.get(e) or {}).get("entity_type") == etype)
         non_abbr = [a for a in aliases if a.get("alias_type") != "abbr"]
-        if len(same_weak) == 1 and non_abbr and self._find([a["text"] for a in non_abbr]) & set(same_weak):
+        if len(same_weak) == 1 and non_abbr and self._find([a["text"] for a in non_abbr]) & set(same_weak)                 and self._merge_ok(same_weak[0], proposal):
             self._append(same_weak[0], name_ja, name_en, aliases, source_id)
             return same_weak[0]
         return self._create(etype, name_ja, name_en, aliases, source_id,
                             candidates=sorted(strong | weak))
+
+    def _merge_ok(self, eid: str, proposal: dict) -> bool:
+        rec = self.get(eid) or {}
+
+        def alias_reason(alias: dict) -> str | None:
+            return self.checker.reason(alias, entity=proposal, entity_id=eid, siblings=self._siblings)
+
+        ok, why = alias_merge_allowed(rec, proposal, alias_reason=alias_reason)
+        if not ok:
+            self.merge_refusals.append({"entity_id": eid, "entity": rec.get("name_ja"),
+                                        "proposal": proposal["name_ja"], "reason": why})
+        return ok
 
     # -- writes -----------------------------------------------------------------
     def _alias_dicts(self, items: list[dict], source_id: str | None) -> list[dict]:
@@ -128,6 +175,7 @@ class EntityResolver:
                 continue  # already the canonical name
             seen.add(key)
             new.append(a)
+        new = self.checker.filter(new, entity=rec, entity_id=eid, siblings=self._siblings)
         if not new:
             return
         if eid in self.local:
@@ -147,6 +195,8 @@ class EntityResolver:
             if key and key not in seen:
                 seen.add(key)
                 items.append({"text": a["text"], "alias_type": a.get("alias_type") or "ja"})
+        items = self.checker.filter(items, entity={"name_ja": name_ja, "name_en": name_en, "entity_type": etype},
+                                    entity_id=None, siblings=self._siblings)
         rec = {"id": util.new_id("entity"), "record_type": "entity", "schema_version": 1,
                "entity_type": etype, "name_ja": name_ja, "name_en": name_en, "codes": {},
                "aliases": self._alias_dicts(items, source_id),

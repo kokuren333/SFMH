@@ -1,0 +1,75 @@
+# Test-only type definition (WP-M2-02): every M2 module is standard here.
+id = "disease_m2"
+name = "疾患概念（M2 モジュールの試験用）"
+status = "official"
+has_pico = false
+includes_intervention = false
+
+[[slots]]
+id = "conclusion"
+requirement = "required"
+
+[[slots]]
+id = "glossary"
+requirement = "conditional"
+
+[[slots]]
+id = "summary"
+requirement = "required"
+
+[[slots]]
+id = "key_numbers"
+requirement = "conditional"
+
+[[slots]]
+id = "japan_box"
+requirement = "required"
+
+[[slots]]
+id = "uncertainty"
+requirement = "required"
+
+[[slots]]
+id = "detail_cards"
+requirement = "conditional"
+
+[[slots]]
+id = "sources"
+requirement = "required"
+
+
+[[modules]]
+id = "certainty"
+use = "standard"
+
+[[modules]]
+id = "evidence_timeline"
+use = "standard"
+
+[[modules]]
+id = "mechanism"
+use = "standard"
+
+[[modules]]
+id = "course"
+use = "standard"
+
+[[modules]]
+id = "ddx"
+use = "standard"
+
+[[modules]]
+id = "epi"
+use = "standard"
+
+[[modules]]
+id = "tx_overview"
+use = "standard"
+
+[[modules]]
+id = "dose"
+use = "standard"
+
+[[modules]]
+id = "appraisal"
+use = "standard"

@@ -1,0 +1,105 @@
+{
+  "format": "cybersprite-project",
+  "schema_version": 1,
+  "revision": 1,
+  "name": "icon-japan",
+  "canvas": {
+    "width": 16,
+    "height": 16,
+    "grid": {
+      "x": 0,
+      "y": 0,
+      "w": 16,
+      "h": 16
+    },
+    "pixel_ratio": {
+      "w": 1,
+      "h": 1
+    },
+    "color_profile": "srgb"
+  },
+  "palette": {
+    "transparent_index": 0,
+    "frozen": false,
+    "colors": [
+      "#00000000",
+      "#ffffffff",
+      "#eef6f8ff",
+      "#e6f4f5ff",
+      "#bfeff9ff",
+      "#b9dde6ff",
+      "#19c3e6ff",
+      "#0a86a8ff",
+      "#0f6e73ff",
+      "#43606eff",
+      "#0b2a3aff",
+      "#c62828ff",
+      "#fdececff"
+    ],
+    "names": {}
+  },
+  "frames": [
+    {
+      "duration_ms": 100
+    }
+  ],
+  "layers": [
+    {
+      "id": "L1",
+      "name": "Layer 1",
+      "type": "image",
+      "visible": true,
+      "locked": false,
+      "opacity": 255,
+      "blend_mode": "normal",
+      "background": false,
+      "continuous": false,
+      "cels": [
+        {
+          "frame": 0,
+          "x": 1,
+          "y": 1,
+          "w": 14,
+          "h": 14,
+          "opacity": 255,
+          "z_index": 0,
+          "pixels": [
+            "0a00000000000000000000000000",
+            "0a0a0a0a0a0a0a0a0a0a0a0a0a0a",
+            "0a0101010101010101010101010a",
+            "0a0101010108080808010101010a",
+            "0a0101010808080808080101010a",
+            "0a0101010808080808080101010a",
+            "0a0101010808080808080101010a",
+            "0a0101010808080808080101010a",
+            "0a0101010108080808010101010a",
+            "0a0101010101010101010101010a",
+            "0a0a0a0a0a0a0a0a0a0a0a0a0a0a",
+            "0a00000000000000000000000000",
+            "0a00000000000000000000000000",
+            "0a00000000000000000000000000"
+          ]
+        }
+      ]
+    }
+  ],
+  "tags": [],
+  "slices": [],
+  "tilesets": [],
+  "validation": {
+    "palette_max": 256,
+    "colors_per_frame_max": null,
+    "orphan_pixels_max": null,
+    "min_cluster": 2,
+    "require_tag_coverage": false,
+    "silhouette_jitter_max": null,
+    "severity": {}
+  },
+  "id_counters": {
+    "layer": 1,
+    "tag": 0,
+    "slice": 0,
+    "tileset": 0
+  },
+  "extensions": {}
+}

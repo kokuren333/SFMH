@@ -1,0 +1,15 @@
+# モジュール定義（書式は ddx.toml の先頭の注記を参照）。
+id = "epi"
+title = "疫学"
+desc = "有病率・発症年齢などの数字"
+needs = "疫学（有病率・発症年齢など）の claim"
+render = "epi"
+output = "表（指標・値・対象集団・法域。値は数値ペイロードから）"
+guide = """有病率・発症年齢などの数字は、このあと機械が claim の数値から表にします。表の前には、どの集団の数字かを短い文で示してください。国や調査の違う数字を混ぜたり、平均したりしないでください。"""
+
+[[inputs]]
+name = "epidemiology"
+label = "有病率・発症年齢などの claim"
+claim_types = ["epidemiology"]
+required = true
+min = 1

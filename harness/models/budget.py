@@ -22,20 +22,28 @@ class BudgetLedger:
     def open(self, job_id, type_id, includes_intervention=False):
         path = self._path(job_id)
         with FileMutex(path.with_suffix(".lock")):
+            cfg = self.config["budgets"][type_id]
+            active = cfg["harm_scope"] == "always" or (
+                cfg["harm_scope"] == "intervention_only" and includes_intervention)
+            limits = {"search": cfg["searches"][-1], "fetch": cfg["fetches"][-1]}
+            reserved = {k: math.ceil(v * cfg["harm_percent"] / 100) if active else 0 for k, v in limits.items()}
             if path.exists():
                 state = util.read_json(path)
                 if (state["type_id"], state["includes_intervention"]) != (type_id, includes_intervention):
                     raise ValueError("Cannot change an existing job's budget")
+                # THIN_FIX (D-101): a job opened under smaller limits (a redo after the limits became
+                # safety valves) gets the configured ones. Limits only ever grow; usage is kept.
+                if any(limits[k] > state["limits"].get(k, 0) for k in limits):
+                    state.setdefault("limits_history", []).append(
+                        {"limits": state["limits"], "reserved": state["reserved"]})
+                    state["limits"] = {k: max(limits[k], state["limits"].get(k, 0)) for k in limits}
+                    state["reserved"] = {k: max(reserved[k], state["reserved"].get(k, 0)) for k in limits}
+                    util.atomic_write_json(path, state)
             else:
-                cfg = self.config["budgets"][type_id]
-                active = cfg["harm_scope"] == "always" or (
-                    cfg["harm_scope"] == "intervention_only" and includes_intervention)
-                limits = {"search": cfg["searches"][-1], "fetch": cfg["fetches"][-1]}
                 state = {"job_id": job_id, "type_id": type_id,
                          "includes_intervention": includes_intervention, "limits": limits,
                          "harm_percent": cfg["harm_percent"], "harm_scope": cfg["harm_scope"],
-                         "reserved": {k: math.ceil(v * cfg["harm_percent"] / 100) if active else 0
-                                      for k, v in limits.items()},
+                         "reserved": reserved,
                          "used": {k: {"harm": 0, "efficacy": 0, "general": 0} for k in limits},
                          "cache_hits": 0}
                 util.atomic_write_json(path, state)

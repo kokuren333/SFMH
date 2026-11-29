@@ -10,6 +10,7 @@ from urllib.parse import urljoin, urlsplit, urlunsplit
 from harness import util
 from harness.models.slots import FileMutex
 from harness.services import FetchResult
+from . import failure_page
 from .cache import SourceCache, normalize_url
 from .extract_text import extract
 
@@ -84,6 +85,8 @@ class Fetcher:
         self.limiter = HostLimiter(data_dir, self.config["per_host_interval_seconds"], clock=clock, sleep=sleep)
         self._robots = {}
         self._robots_lock = threading.Lock()
+        # D-91: failure pages served with HTTP 2xx (error page, cookie/JS requirement).
+        self.failure_rules = failure_page.rules_from_config(config)
 
     def _read(self, url):
         for attempt in range(self.config["retries"] + 1):
@@ -131,10 +134,14 @@ class Fetcher:
             sv_id = self.cache.lookup_url(normalized)
             if sv_id:
                 meta = self.cache.get_meta(sv_id)
-                if self.budget:
-                    self.budget.count_cache_hit(job_id)
-                return FetchResult(url, True, meta.get("status", 200), sv_id,
-                                   self.cache.get_text(sv_id), meta["content_type"], True)
+                cached_text = self.cache.get_text(sv_id)
+                # D-91: a failure page cached before the check existed is not reused;
+                # the URL is fetched afresh (and the result checked again below).
+                if failure_page.detect(cached_text, self.failure_rules) is None:
+                    if self.budget:
+                        self.budget.count_cache_hit(job_id)
+                    return FetchResult(url, True, meta.get("status", 200), sv_id,
+                                       cached_text, meta["content_type"], True)
             current, consumed = normalized, False
             for _ in range(11):
                 if not self._allowed(current):
@@ -167,6 +174,11 @@ class Fetcher:
                     return FetchResult(url, False, status, None, content_type=content_type, reason=str(exc))
                 except Exception:
                     return FetchResult(url, False, status, None, content_type=content_type, reason="unsupported_format")
+                found = failure_page.detect(text, self.failure_rules)
+                if found is not None:
+                    # Not cached: the page is not the document (D-91).
+                    return FetchResult(url, False, status, None, content_type=content_type,
+                                       reason=found["reason"], detail=failure_page.detail_of(found))
                 sv_id = self.cache.put(normalized, raw, text, final_url=current,
                                        content_type=content_type, status=status, **metadata)
                 return FetchResult(url, True, status, sv_id, text, content_type)

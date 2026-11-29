@@ -17,6 +17,12 @@ class LeaseLost(RuntimeError):
     """Execution must stop when this worker no longer owns the job."""
 
 
+# WP-M2-07B: stages that may stop the job to ask the user (D-33 scene 1, `_wait_user`).
+# The stage writes its question to `<workspace>/clarify/request.json`; the job moves to
+# WAITING_USER and the stage stays unfinished, so the resume after the answer runs it again.
+WAIT_USER_STAGES = frozenset({"S1"})
+
+
 class StageContext:
     def __init__(self, executor, job_id, stage, generation):
         self._executor = executor
@@ -142,8 +148,12 @@ class Executor:
             raise PermanentError("Only S10 may mark a job BUILT")
         if result.get("_block") and stage in {"S11", "S12"}:
             raise PermanentError("Publication/reporting cannot return a quality gate result")
-        if sum(bool(result.get(key)) for key in ("_goto", "_block", "_built")) > 1:
+        if sum(bool(result.get(key)) for key in ("_goto", "_block", "_built", "_wait_user")) > 1:
             raise PermanentError("Conflicting stage control results")
+        if result.get("_wait_user"):
+            if stage not in WAIT_USER_STAGES:
+                raise PermanentError("Only S1 may stop to ask the user")
+            return self._wait_user(job_id, stage, result)
         workspace = self.db.workspace(job_id)
         relative = f"stages/{stage}/output.json"
         # File is durable before the DB references it. Orphan files after a
@@ -182,6 +192,20 @@ class Executor:
                 conn.execute("UPDATE jobs SET owner=NULL,heartbeat_at=NULL WHERE id=?", (job_id,))
                 return "STOP"
         return None
+
+    def _wait_user(self, job_id, stage, result):
+        """RUNNING -> WAITING_USER; the stage run stays unfinished (status WAITING) and its
+        result is kept apart from output.json, so a resume reruns the stage."""
+        atomic_write_json(self.db.workspace(job_id) / "stages" / stage / "waiting.json", result)
+        with self.db.transaction() as conn:
+            self._owned(conn, job_id)
+            conn.execute("UPDATE stage_runs SET status='WAITING',finished_at=? WHERE job_id=? AND stage=?",
+                         (self.db.clock(), job_id, stage))
+            if not self.db._transition(conn, job_id, "RUNNING", "WAITING_USER", owner=self.owner):
+                raise LeaseLost("Job ownership changed")
+            self.db._event(conn, job_id, "waiting_user", stage, request_id=result.get("request_id"))
+            conn.execute("UPDATE jobs SET owner=NULL,heartbeat_at=NULL WHERE id=?", (job_id,))
+        return "STOP"
 
     def _error(self, job_id, stage, exc, attempt):
         transient = isinstance(exc, TransientError)

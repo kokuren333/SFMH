@@ -94,3 +94,104 @@ def check_figures(html: str, claims_by_id: dict[str, dict]) -> list[str]:
     parser.feed(html)
     parser.finish()
     return list(dict.fromkeys(parser.issues))
+
+
+# ---------------------------------------------------------------------------
+# WP-M2-02: non-numeric mapping of the M2 figures (certainty level, mechanism ends).
+# Not part of check_figures / MC-11: numbers of the M2 figures go through check_figures as
+# before; this mapping check is offered separately so that the gate rules stay unchanged.
+# ---------------------------------------------------------------------------
+
+class _MappingChecker(HTMLParser):
+    LABEL_TAGS = {"text", "tspan", "span", "td", "th"}
+
+    def __init__(self, claims):
+        super().__init__(convert_charrefs=True)
+        self.claims = claims
+        self.issues = []
+        self.stack = []
+
+    def _claim(self, cid, what):
+        if not cid:
+            self.issues.append(f"Missing claim on {what}")
+            return None
+        if cid not in self.claims:
+            self.issues.append(f"Unknown claim: {cid}")
+            return None
+        return self.claims[cid]
+
+    def _roles(self, claim, entity_id):
+        return {e.get("role") for e in claim.get("entities", []) or [] if e.get("entity_id") == entity_id}
+
+    def handle_starttag(self, tag, attributes):
+        from .common import DOWN_ROLES, UP_ROLES, text_field_label, text_field_value
+        a = dict(attributes)
+        item = {"tag": tag, "expect": None, "text": [], "cid": a.get("data-claim-id")}
+        if "data-text-field" in a or "data-text-value" in a:
+            claim = self._claim(a.get("data-claim-id"), "text field")
+            field, shown = a.get("data-text-field"), a.get("data-text-value")
+            if claim is not None:
+                try:
+                    actual = text_field_value(claim, field or "")
+                except (KeyError, TypeError):
+                    self.issues.append(f"Invalid text reference: {item['cid']} {field}")
+                else:
+                    if shown is None or str(actual) != shown:
+                        self.issues.append(f"Claim text mismatch: {item['cid']} {field}")
+                    elif tag in self.LABEL_TAGS:
+                        item["expect"] = (field, text_field_label(field, actual))
+        if "data-from-entity-id" in a or "data-to-entity-id" in a:
+            claim = self._claim(a.get("data-claim-id"), "edge")
+            if claim is not None:
+                if not self._roles(claim, a.get("data-from-entity-id")) & set(UP_ROLES):
+                    self.issues.append(f"Edge start not an upstream entity of claim: {item['cid']}")
+                if not self._roles(claim, a.get("data-to-entity-id")) & set(DOWN_ROLES):
+                    self.issues.append(f"Edge end not a downstream entity of claim: {item['cid']}")
+        elif "data-entity-id" in a and a.get("data-claim-id"):
+            claim = self._claim(a.get("data-claim-id"), "node")
+            if claim is not None:
+                roles = self._roles(claim, a["data-entity-id"])
+                want = {"from": set(UP_ROLES), "to": set(DOWN_ROLES)}.get(a.get("data-end"))
+                if not roles or (want is not None and not roles & want):
+                    self.issues.append(f"Node entity not in claim: {item['cid']} {a['data-entity-id']}")
+        if tag not in {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr"}:
+            self.stack.append(item)
+
+    def handle_startendtag(self, tag, attrs):
+        self.handle_starttag(tag, attrs)
+        if self.stack and self.stack[-1]["tag"] == tag:
+            self._finish(self.stack.pop())
+
+    def handle_data(self, data):
+        for item in self.stack:
+            if item["expect"] is not None:
+                item["text"].append(data)
+
+    def _finish(self, item):
+        if item["expect"] is None:
+            return
+        field, label = item["expect"]
+        if util.normalize_for_match("".join(item["text"]).strip()) != util.normalize_for_match(label):
+            self.issues.append(f"Text label mismatch: {item['cid']} {field}")
+
+    def handle_endtag(self, tag):
+        for index in range(len(self.stack) - 1, -1, -1):
+            if self.stack[index]["tag"] == tag:
+                while len(self.stack) > index:
+                    self._finish(self.stack.pop())
+                break
+
+
+def check_figure_mapping(html: str, claims_by_id: dict[str, dict]) -> list[str]:
+    """Non-numeric claim mapping of the M2 figures; empty means agreement.
+
+    ``data-text-field``/``data-text-value`` must equal the claim field and the visible label;
+    an arrow's ``data-from-entity-id`` must be an upstream-role and ``data-to-entity-id`` a
+    downstream-role entity of its claim; a box's ``data-entity-id`` must be in its claim.
+    """
+    parser = _MappingChecker(claims_by_id)
+    parser.feed(html)
+    parser.close()
+    while parser.stack:
+        parser._finish(parser.stack.pop())
+    return list(dict.fromkeys(parser.issues))

@@ -37,12 +37,17 @@ def _abandon_slot(root):
         os._exit(0)
 
 
+from tests.fixtures_research.budgets import small_budget_config  # noqa: E402
+
+
 class BudgetTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)
-        self.config = load_config(ROOT / "config/sfmh.toml")
+        # THIN_FIX (D-101): the ledger's mechanisms on the old REQ §6.5 table (reachable limits);
+        # the configured safety-valve values are checked in tests/test_thinfix_budget.py.
+        self.config = small_budget_config(load_config(ROOT / "config/sfmh.toml"))
         self.ledger = BudgetLedger(self.root, self.config)
 
     def test_cq_reservation_and_resume(self):

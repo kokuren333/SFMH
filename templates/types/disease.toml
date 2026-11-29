@@ -1,0 +1,251 @@
+# 型定義: 疾患概念（REQ §4.1・§4.2）
+# 数値の予算は config/sfmh.toml の [budgets.<budget_ref>] を参照する（ここに数値を書かない）。
+
+id = "disease"
+name = "疾患概念"
+description = "疾患名・症候群名で問われた疾患について、日本の診療ガイドライン・指定難病の記載を起点に、病態・経過・疫学・診断と鑑別・治療の概観を整理する。"
+status = "official"
+use_count = 0
+lane = "standard"
+research_depth = "medium"
+budget_ref = "disease"
+has_pico = false
+includes_intervention = false
+
+# 分類の手がかり（規則）。入力が疾患名だけのとき（語尾が「病」「症候群」など）と、病気そのものを問う言い方。
+[classify]
+patterns = [
+  "^[^\\s、。,?？とは]{2,30}(病|症|症候群|障害|麻痺|萎縮症|変性症|炎|腫瘍|がん|癌|肉腫|白血病|リンパ腫)$",
+  "(どんな病気|どういう病気|の原因は|の経過|の予後|の疫学|有病率|の病態|の症状は)",
+  "(?i)^[a-z' -]{3,40}(disease|syndrome|disorder|palsy|atrophy|sclerosis)$",
+]
+keywords = ["疾患概念", "病気の概要", "指定難病とは"]
+negative_keywords = ["診断基準", "分類基準"]
+
+[[slots]]
+id = "conclusion"
+name = "結論ボックス"
+requirement = "required"
+
+[[slots]]
+id = "glossary"
+name = "用語集"
+requirement = "conditional"
+condition = "専門語が 1 つでもあれば必須"
+
+[[slots]]
+id = "summary"
+name = "本文要約"
+requirement = "required"
+
+[[slots]]
+id = "key_numbers"
+name = "キーナンバー"
+requirement = "conditional"
+condition = "疫学・予後の数値が結論を左右する場合に必須（Q-09 暫定）"
+
+[[slots]]
+id = "japan_box"
+name = "日本基準ボックス"
+requirement = "required"
+condition = "診断を扱う記事のため必須"
+
+[[slots]]
+id = "uncertainty"
+name = "まだ分からないこと・留保"
+requirement = "required"
+
+[[slots]]
+id = "detail_cards"
+name = "詳細カード群"
+requirement = "conditional"
+condition = "詳細ページがあれば必須"
+
+[[slots]]
+id = "sources"
+name = "出典リンク"
+requirement = "required"
+
+# 標準モジュール（REQ §7.5 の disease 列）
+[[modules]]
+id = "japan"
+use = "standard"
+
+[[modules]]
+id = "mechanism"
+use = "standard"
+
+[[modules]]
+id = "course"
+use = "standard"
+
+[[modules]]
+id = "dx"
+use = "standard"
+
+[[modules]]
+id = "ddx"
+use = "standard"
+
+[[modules]]
+id = "epi"
+use = "standard"
+
+[[modules]]
+id = "tx_overview"
+use = "standard"
+
+[[modules]]
+id = "trials"
+use = "conditional"
+condition = "治療の根拠になる主要試験を一次研究として取得できた場合"
+
+[[modules]]
+id = "harm"
+use = "conditional"
+condition = "主な治療の重大な副作用・禁忌の資料を取得できた場合"
+
+[[modules]]
+id = "gl_compare"
+use = "conditional"
+condition = "国内と海外のガイドラインで診断・治療の推奨が食い違う場合"
+
+[[modules]]
+id = "evidence_timeline"
+use = "conditional"
+condition = "疾患概念・診断基準の改訂が 2 回以上あり、旧版との違いが読者に必要な場合"
+
+[[modules]]
+id = "counter"
+use = "conditional"
+condition = "疾患概念や通説に対する批判的な研究が見つかった場合"
+
+[[modules]]
+id = "history"
+use = "conditional"
+condition = "病名の変遷・旧称・略称の展開が読者に必要な場合"
+
+[sufficiency]
+harm_not_applicable = false
+
+[[sufficiency.efficacy]]
+id = "DS1"
+label = "日本の診療ガイドライン・指定難病の記載を日本語の一次資料で確認した（記載なしならその事実を uncertainty claim にする）"
+check = "jp_position"
+claim_types = ["definition", "criteria_item", "recommendation", "regulatory_jp", "epidemiology", "background"]
+shortfall = "日本の診療ガイドライン・指定難病の記載を確認できていない（記載なしの claim もない）"
+query = "{subject} 診療ガイドライン 指定難病"
+step = 1
+alt_queries = ["{subject} 指定難病 概要 診断基準", "{subject} 学会 診療ガイドライン"]
+
+[[sufficiency.efficacy]]
+id = "DS2"
+label = "疫学・経過・診断をティア A の原典で確認した"
+check = "claims"
+tiers = ["A"]
+claim_type_groups = [
+  { label = "疫学", types = ["epidemiology"] },
+  { label = "経過・病態", types = ["background", "mechanism"] },
+  { label = "診断", types = ["criteria_item", "definition"] },
+]
+shortfall = "疫学・経過・診断のティア A の claim がそろっていない"
+query = "{subject} epidemiology natural history diagnosis review"
+step = 3
+alt_queries = ["{subject} review epidemiology prognosis", "{subject} diagnosis criteria review"]
+
+# THIN_FIX（D-103）: 出典の下限 2（日本の記載と、疫学・経過・診断の原典を別々の出典で）。
+[[sufficiency.efficacy]]
+id = "DS9"
+label = "出典の下限: 条件ごとに別の出典で満たした（2＝日本の記載・疫学経過診断の原典）"
+check = "source_floor"
+counts = ["DS1", "DS2"]
+shortfall = "条件を別々の出典で満たしていない"
+query = "{subject} review"
+alt_queries = ["{subject} 解説"]
+step = 3
+
+[[sufficiency.harm]]
+id = "H1"
+label = "主な治療薬の添付文書の「重大な副作用」「禁忌」を確認した（薬剤が関わる場合）"
+
+[[sufficiency.harm]]
+id = "H2"
+label = "PMDA の安全性情報を確認した"
+
+[[sufficiency.harm]]
+id = "H3"
+label = "主な治療の SR の有害事象を確認した"
+
+# max_queries_per_step・fetch_per_query は暴走止めの値（普通の計画が届かない水準、THIN_FIX D-101）。
+[research]
+order = [1, 2, 3, 5]
+max_queries_per_step = 6
+fetch_per_query = 4
+
+[[research.steps]]
+step = 1
+label = "日本のガイドライン・指定難病"
+looking_for = "日本の診療ガイドライン（関連章・Q&A を含む）と、厚生労働省の指定難病の概要・診断基準"
+purpose = "efficacy"
+
+[[research.steps]]
+step = 2
+label = "ガイドラインが引用する一次研究"
+looking_for = "疫学・自然歴・診断の根拠になっている原典"
+purpose = "efficacy"
+
+[[research.steps]]
+step = 3
+label = "国際ガイドライン／SR"
+looking_for = "海外の主要ガイドライン、疫学・治療の SR/MA"
+purpose = "efficacy"
+
+[[research.steps]]
+step = 5
+label = "PMDA／添付文書"
+looking_for = "主な治療薬の添付文書（重大な副作用・禁忌）と PMDA の安全性情報"
+purpose = "harm"
+
+[[research.harm_queries]]
+step = 5
+query = "{subject} 治療薬 添付文書 重大な副作用"
+
+[[research.harm_queries]]
+step = 3
+query = "{subject} treatment adverse events systematic review"
+
+[[research.counter_queries]]
+step = 3
+query = "{subject} controversy OR misdiagnosis"
+
+# 関連章と鑑別の規則（LEDGER §5 PL-1 所見 観点 1）。
+# when = "jp_guideline_collected" は、その段で日本のガイドラインを採ったときだけ S3 が辿る（{guideline} に題名が入る）。
+[[research.follow]]
+kind = "related_chapters"
+step = 1
+query = "{guideline} {subject} Q&A"
+when = "jp_guideline_collected"
+reason = "日本のガイドラインを採ったので、問いに関わる関連章（Q&A の節）を辿る"
+
+[[research.follow]]
+kind = "ddx"
+step = 1
+query = "{disease} 鑑別診断 ガイドライン"
+reason = "鑑別疾患（ddx モジュールの入力）について、日本のガイドラインの鑑別の章を集める"
+
+[[research.follow]]
+kind = "ddx"
+step = 3
+query = "{disease} differential diagnosis"
+reason = "鑑別疾患（ddx モジュールの入力）の一次資料・海外のガイドラインを集める"
+
+[research.scope]
+off_topic_keywords = ["施設基準", "算定要件", "疑義解釈", "診療報酬点数", "点数表"]
+asked_keywords = ["保険", "診療報酬", "施設基準", "算定", "費用", "自己負担", "点数", "医療費助成"]
+source_type_limits = { insurance = 1 }
+
+[chapters]
+summary = "どんな病気か"
+key_numbers = "数字で見る病気"
+japan_box = "日本ではどう扱われているか"
+caveats = "まだ分からないこと"
