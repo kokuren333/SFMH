@@ -123,12 +123,17 @@ class SourceWordingTests(unittest.TestCase):
                      "レボドパ量として1回200〜250 mg、1日3回。", "体制強化加算1・2が廃止された。"):
             self.assertEqual(SC.presentation_problems(text, None), [], text)
 
-    def test_conversion_rule_is_unchanged(self):
-        # D-97 does not touch _converted_refs: a numeric.value reference of a claim with a source
-        # wording still asks for the wording (even when the value was not converted; see the report).
-        self.assertTrue(SC._converted_refs(f"値は {ref(R2, 'numeric.value')} です。", CKG()))
+    def test_conversion_rule(self):
+        # D-97 did not touch _converted_refs; it then asked for the wording next to every value of a
+        # claim with a source wording, even one not converted (R2: "≧ 80" in "年齢≧ 80 歳").
+        # GATE_BOUNDARY D-112 (owner's approval 2026-11-30): only a converted value needs it
+        # (NP.value_converted; the converted cases are in test_number_presentation and test_gate_boundary).
+        self.assertEqual(SC._converted_refs(f"値は {ref(R2, 'numeric.value')} です。", CKG()), [])
         self.assertEqual(SC._converted_refs(f"値は {ref(R2, 'numeric.value')}（{ref(R2, 'numeric.source_expression')}）。",
                                             CKG()), [])
+        converted = CKG()
+        converted.r[R2] = claim(R2, {"value": 80, "source_expression": "年齢八十歳", "conversion": "漢数字を算用数字に換算"})
+        self.assertTrue(SC._converted_refs(f"値は {ref(R2, 'numeric.value')} です。", converted))
 
 
 class Job23feReplayTests(unittest.TestCase):

@@ -252,16 +252,17 @@ def number_spans(value: float, text: str) -> list[tuple[int, int]]:
     """Spans of `value` in the NFKC/dash-normalised `text` (same matching as util.number_in_text)."""
     norm = _norm(text)
     out = []
-    for m in _TOKEN_RE.finditer(norm):
-        token = m.group(0).replace(",", "")
+    # D-111: the same source-side tokens as util.number_in_text ("EDSS4.5 以上" included).
+    for start, end, group in util.source_number_tokens(norm):
+        token = group.replace(",", "")
         try:
             number = float(token)
         except ValueError:
             continue
         if number == value:
-            out.append((m.start(), m.end()))
+            out.append((start, end))
         elif value < 0 and number == -value and token[0] not in "+-":
-            k = m.start() - 1
+            k = start - 1
             while k >= 0 and norm[k] in " \t":
                 k -= 1
             if k >= 0 and norm[k] == "-":
@@ -269,7 +270,7 @@ def number_spans(value: float, text: str) -> list[tuple[int, int]]:
                 while j >= 0 and norm[j] in " \t":
                     j -= 1
                 if j < 0 or not norm[j].isdigit():
-                    out.append((k, m.end()))
+                    out.append((k, end))
     return out
 
 

@@ -9,8 +9,9 @@ processes together still respect them (REQ §10.3-10.4).
 """
 
 import threading
+import traceback
 
-from .executor import Executor
+from .executor import Executor, _log_error
 from .locks import make_owner
 from .scheduler import LanePolicy
 
@@ -73,12 +74,25 @@ class Worker:
         finished = threading.Condition()
         running, errors = {}, []
         handled = set()  # distinct jobs; a later publication claim is the same job
+        failed = set()   # jobs whose thread raised in this run: not claimed again by this run
 
         def work(job):
             try:
                 self._process(Executor(self.db, self.pipeline, self.services, **self.executor_options), job)
-            except BaseException as exc:  # surfaced by the coordinator, as run_once would
-                errors.append(exc)
+            except BaseException as exc:  # surfaced by the coordinator at the end, as run_once would
+                # GATE_BOUNDARY (D-113): one job's exception no longer stops the others from
+                # being claimed. It is logged (stderr and the job's events), the job is given
+                # back (QUEUED/BUILT) when this worker still owns it -- recover() never takes a
+                # job of a live owner -- and this run does not claim it again.
+                with finished:
+                    errors.append(exc)
+                    failed.add(job["id"])
+                _log_error(self.db, job["id"], "worker_error", exc,
+                           traceback="".join(traceback.format_exception(exc))[-2000:])
+                try:
+                    self.db.release(job["id"], self.owner, reason=f"{type(exc).__name__}: {exc}"[:300])
+                except Exception as release_exc:  # noqa: BLE001 - recover() on the next start
+                    _log_error(self.db, job["id"], "release_failed", release_exc)
             finally:
                 with finished:
                     running.pop(job["id"], None)
@@ -86,11 +100,11 @@ class Worker:
 
         with self._run_lock:
             try:
-                while not self.stop_event.is_set() and not errors:
+                while not self.stop_event.is_set():
                     self.db.recover(self.stale_seconds)
                     while len(running) < self.parallel and not self.stop_event.is_set():
                         with finished:
-                            mine = tuple(running)
+                            mine = tuple(running) + tuple(failed)
                         job = self._claim(exclude=mine)
                         if job is None:
                             break

@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import copy
 import json
+import re
 import tomllib
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -218,7 +219,7 @@ def _ref_hints(c: dict) -> list[str]:
         hints.append(f"{{{{num:{c['id']}:numeric.quantities.{q['index']}.value}}}}  （{q['label']}"
                      + (f"、段階: {stage}" if stage else "") + (f"、{q['analysis_set']}" if q.get("analysis_set") else "")
                      + (f"、理由: {q['reason']}" if q.get("reason") else "") + "）")
-    if num.get("source_expression"):
+    if num.get("source_expression") and NP.value_converted(c):  # D-112: only a converted value
         hints.append(f"{{{{num:{c['id']}:numeric.source_expression}}}}  （原文の表記。value は換算値なので必ず併記する）")
     return hints
 
@@ -334,7 +335,7 @@ _GLOSSARY_SCHEMA = {
 }
 
 
-def _complete_glossary(ctx, models, title: str, body: dict, entity_refs: list, ckg: Any) -> dict:
+def _complete_glossary(ctx, models, title: str, body: dict, entity_refs: list, ckg: Any, rw: str = "") -> dict:
     """Mechanical glossary curation (D-49, revised by D-64 after the owner's feedback).
 
     ``glossary.select`` ranks the article-specific technical terms (main
@@ -351,7 +352,7 @@ def _complete_glossary(ctx, models, title: str, body: dict, entity_refs: list, c
     out: dict = {}
     if missing:
         key = hashlib.sha256("".join(sorted(missing)).encode("utf-8")).hexdigest()[:12]
-        out = ctx.memo(f"glossary_{key}", lambda: models.call(
+        out = ctx.memo(f"glossary_{key}{rw}", lambda: models.call(
             "write", "write_glossary", input_text=_dump({"article_title": title, "terms": missing}),
             schema=_GLOSSARY_SCHEMA, job_id=ctx.job_id, stage=STAGE,
             variables={"title": title}).output) or {}
@@ -384,7 +385,24 @@ def _write_module(ctx, models, title, mid, payload) -> dict:
 def _check_body(body: dict) -> None:
     errs = DR.errors(body)
     if errs:
-        raise SchemaError("writer output violates draft schema: " + "; ".join(errs[:8]))
+        exc = SchemaError("writer output violates draft schema: " + "; ".join(errs[:8]))
+        exc.errors = errs
+        raise exc
+
+
+# GATE_BOUNDARY (D-114): the writer model sometimes drops a digit of a claim ID
+# ("clm_9475c16e9939102", 15 hex digits; MS略称・GCS in THIN_FIX). When every schema
+# violation of the written body is of that shape, S7 writes once more with fresh model calls
+# (the memo keys get ``REWRITE_SUFFIX``, so the memoised bad output is not reused, as a
+# ``redo --from S7`` would do with a new generation). The ID is never completed or repaired
+# by the harness; a second violation fails the stage as before.
+_CLAIM_ID_SHAPE = re.compile(r"/claim_ids/\d+: '[^']*' does not match \^clm_\[0-9a-f\]\{16\}\$$")
+REWRITE_SUFFIX = ".rw1"
+
+
+def claim_id_shape_only(errs: list[str]) -> bool:
+    """Every violation is a claim ID of the wrong shape in a ``claim_ids`` list."""
+    return bool(errs) and all(_CLAIM_ID_SHAPE.search(e) for e in errs)
 
 
 class _MemoMiss(Exception):
@@ -479,6 +497,22 @@ def _hint_allowed(hint: dict, allowed: set) -> bool:
 
 
 def run(ctx: Any) -> dict:
+    try:
+        return _run(ctx, "")
+    except SchemaError as exc:
+        errs = list(getattr(exc, "errors", None) or [])
+        if not claim_id_shape_only(errs):
+            raise
+        first = errs[:8]
+    try:
+        out = _run(ctx, REWRITE_SUFFIX)
+    except SchemaError as exc:
+        raise SchemaError(f"{exc} (S7 wrote once more after a claim ID shape error: {'; '.join(first)})") from exc
+    out["schema_rewrite"] = {"reason": "claim_id_shape", "errors": first, "memo_suffix": REWRITE_SUFFIX}
+    return out
+
+
+def _run(ctx: Any, rw: str) -> dict:
     services = ctx.services
     models = services.models
     if models is None:
@@ -605,7 +639,7 @@ def run(ctx: Any) -> dict:
                               variables={"title": title, "article_type": type_id, **writing})
             return dict(res.output, _writing=stamp, _prompt_version=res.prompt_version)
 
-        result = ctx.memo(f"repair_{key}", repair_call)
+        result = ctx.memo(f"repair_{key}{rw}", repair_call)
         applied = _apply_replacements(body, result.get("replacements") or [], allowed)
         dropped = {c for r in repairs for c in (r.get("drop_claim_ids") or [])}
         if dropped:
@@ -626,7 +660,7 @@ def run(ctx: Any) -> dict:
     else:
         top_payload = dict(common, slot_rules=M.slot_rules(type_def),
                            modules=[{"id": m, "title": M.CATALOG[m]["title"]} for m in pages_modules])
-        top = ctx.memo("draft_top", lambda: _write_top(ctx, models, title, type_id, type_def, top_payload))
+        top = ctx.memo(f"draft_top{rw}", lambda: _write_top(ctx, models, title, type_id, type_def, top_payload))
         ctx.checkpoint("mid")
         writable = [m for m in pages_modules if not M.CATALOG[m].get("machine_only")]
 
@@ -641,7 +675,7 @@ def run(ctx: Any) -> dict:
         written: dict[str, dict] = {}
         missing = []
         for mid in writable:
-            cached = _memo_get(ctx, f"draft_module_{mid}")
+            cached = _memo_get(ctx, f"draft_module_{mid}{rw}")
             if cached is None:
                 missing.append(mid)
             else:
@@ -649,7 +683,7 @@ def run(ctx: Any) -> dict:
         if missing:
             with ThreadPoolExecutor(max_workers=len(missing)) as pool:
                 for mid, value in pool.map(one, missing):
-                    written[mid] = ctx.memo(f"draft_module_{mid}", lambda value=value: value)
+                    written[mid] = ctx.memo(f"draft_module_{mid}{rw}", lambda value=value: value)
         body = DR.empty_body(type_id)
         body["top"] = {slot: top["top"].get(slot, []) for slot in DR.TOP_SLOTS}
         terms = list(dict.fromkeys(list(top.get("technical_terms") or []) +
@@ -665,7 +699,7 @@ def run(ctx: Any) -> dict:
         mode = "write"
 
     if mode != "reuse":
-        body = _complete_glossary(ctx, models, title, body, entity_refs, ckg)
+        body = _complete_glossary(ctx, models, title, body, entity_refs, ckg, rw)
 
     now = util.now_iso()
     article_base = {

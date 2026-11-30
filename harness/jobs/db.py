@@ -274,6 +274,25 @@ class JobDB:
                                 "AND state IN ('RUNNING','PUBLISHING')",
                                 (self.clock(), job_id, owner)).rowcount == 1
 
+    def release(self, job_id, owner, **data):
+        """Give back a job this owner still holds after its thread failed (GATE_BOUNDARY, D-113).
+
+        The same move as ``recover`` (RUNNING -> QUEUED, PUBLISHING -> BUILT), for a job whose
+        owner process is alive: ``recover`` never takes those, so before this the job stayed
+        RUNNING until the worker process ended. Only a job still owned by ``owner`` moves.
+        """
+        with self.transaction() as conn:
+            row = conn.execute("SELECT * FROM jobs WHERE id=? AND owner=? AND state IN ('RUNNING','PUBLISHING')",
+                               (job_id, owner)).fetchone()
+            if row is None:
+                return None
+            target = "QUEUED" if row["state"] == "RUNNING" else "BUILT"
+            conn.execute("UPDATE jobs SET state=?,owner=NULL,heartbeat_at=NULL,updated_at=? "
+                         "WHERE id=? AND state=? AND owner=?",
+                         (target, self.clock(), job_id, row["state"], owner))
+            self._event(conn, job_id, "released", source=row["state"], target=target, **data)
+            return target
+
     def recover(self, stale_seconds=30, *, alive=owner_alive):
         cutoff = (datetime.fromisoformat(self.clock()) - timedelta(seconds=stale_seconds)).isoformat()
         count = 0

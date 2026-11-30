@@ -9,8 +9,8 @@ is never merged), checks it with the existing gate functions and merges
 ``article`` (update) + ``draft`` (update) + one new ``revision`` (add) under the
 publish lock, the same way ``tools/apply_number_presentation.py --spec`` does.
 
-Preconditions (refused otherwise): the job is BUILT or GATE_BLOCKED and not
-owned; ``draft.json`` exists in the workspace; no ``publish_pending.json``; the
+Preconditions (refused otherwise): the job is BUILT or GATE_BLOCKED (or FAILED
+in S11 after S9, below) and not owned; ``draft.json`` exists in the workspace; no ``publish_pending.json``; the
 canonical CKG has the article and the job's draft record names the same
 article; every claim the draft (and the job's machine pages) refers to is an
 active claim of the canonical CKG.
@@ -56,8 +56,28 @@ stage that records this merge, and the regular S12 report; the job ends DONE.
 An event ``publish_rewritten`` is appended. Re-render and push afterwards with
 ``tools/rerender_published.py`` (printed at the end).
 
+``--with-research`` (D-109; THINFIX_DECISION §2 (b)): for a job that redid the
+research of a published article (``redo --from S2``..``S4``). The job's new
+sources, versions, snippets, claims and entities are laid onto the canonical
+CKG with ``harness.publish.republish`` (new records added, identical ones
+skipped, entity aliases unioned, duplicate sources re-pointed with D-66; an
+immutable record that differs from the canonical one refuses everything). The
+claim check, the candidate pool, S8's machine checks, S9 and the build check
+then run on canonical + the research of every job given; the merge diff holds
+the research records and the article / draft / revision, so all jobs merge or
+none. The revision is trigger ``refresh``, summary 「調査のやり直しによる改訂」.
+``--exclude-claim ID`` (repeatable, only with ``--with-research``) leaves a
+claim of the job diff out; a draft that uses it, a merged claim that refers to
+it, or a name found in no job's diff refuses. The CKG merge's own checks
+(``merge.plan_merge``) run in ``--dry-run`` too, and the report lists the plan
+per job (add / update / skip / excluded / rejected with IDs).
+
+A job FAILED in S11 after S9 passed on its current ``draft.json`` and S10
+rendered it (a redone published job stopped by S11's render_hash guard) is
+accepted like a BUILT one, with or without ``--with-research``.
+
 Usage: python -I tools/publish_rewritten.py --job JOB [--job JOB ...] [--edits PATH]
-           [--review] [--dry-run] [--report PATH]
+           [--review] [--dry-run] [--report PATH] [--with-research [--exclude-claim ID ...]]
 """
 from __future__ import annotations
 
@@ -76,11 +96,15 @@ if str(ROOT) not in sys.path:
 
 from harness import util  # noqa: E402
 from harness.ckg.diff import DiffWriter  # noqa: E402
+from harness.ckg.merge import load_diff, plan_merge  # noqa: E402
 from harness.ckg.store import CKGStore, CKGView  # noqa: E402
 from harness.config import load_config  # noqa: E402
+from harness.errors import MergeRejected  # noqa: E402
 from harness.gate import checks as C  # noqa: E402
 from harness.gate import s8_review, s9_gate  # noqa: E402
 from harness.jobs import JobDB  # noqa: E402
+from harness.publish import republish as RP  # noqa: E402
+from harness.publish import source_identity as SI  # noqa: E402
 from harness.publish.lock import publish_lock  # noqa: E402
 from harness.services import Services  # noqa: E402
 from harness.sources.cache import SourceCache  # noqa: E402
@@ -98,6 +122,9 @@ EVENT = "publish_rewritten"
 TRIGGER = "template"
 SUMMARY = "文章の書き直し（WS-9）"
 SUMMARY_EDITS = "文章の書き直し（WS-9）と、落ちた事実の補い"
+# --with-research (D-109): the rewrite rests on new evidence from a redone research.
+TRIGGER_RESEARCH = "refresh"
+SUMMARY_RESEARCH = "調査のやり直しによる改訂"
 STATES = ("BUILT", "GATE_BLOCKED")
 EDITABLE_TOP = tuple(s for s in DR.TOP_SLOTS if s not in DR.MACHINE_SLOTS and s != "glossary")
 _LOC_RE = re.compile(r"(?<![a-z0-9_])([a-z0-9_]+)/([a-z_]+)\[(\d+)\]")
@@ -144,16 +171,38 @@ def machine_claims(article: dict) -> dict[str, list[str]]:
     return out
 
 
-def load_job(db: JobDB, store: CKGStore, data: Path, job_id: str) -> dict:
-    """Everything the tool reads from the job; raises Refused when a precondition fails."""
+def failed_after_s9(row: dict, ws: Path) -> bool:
+    """FAILED in S11 after S9 passed on the current draft and S10 rendered it (D-109).
+
+    The regular S11 refuses a redone published job (render_hash, D-66); such a
+    job is as ready as a BUILT one.
+    """
+    if row["state"] != "FAILED" or row["current_stage"] != "S11":
+        return False
+    s9 = _stage_out(ws, "S9") or {}
+    body = DR.load(ws)
+    return (s9.get("passed") is True and body is not None and s9.get("draft_hash") == util.sha256_json(body)
+            and any((ws / "render").glob("*.json")))
+
+
+def load_job(db: JobDB, store: CKGStore, data: Path, job_id: str, *, research: "RP.ResearchPlan | None" = None,
+             view_dir: Path | None = None, excluded=()) -> dict:
+    """Everything the tool reads from the job; raises Refused when a precondition fails.
+
+    With ``research`` (``--with-research``) the job's article and draft records
+    come from the planned (D-66 remapped) diff, the body gets the same ID
+    substitution, and claims are looked up in the composite ``view_dir``
+    (canonical + the research of every job given) instead of the canonical CKG.
+    """
     row = db.get(job_id)
     if row is None:
         raise Refused(f"{job_id}: ジョブが無い")
-    if row["state"] not in STATES:
-        raise Refused(f"{job_id}: 状態が {row['state']}（BUILT か GATE_BLOCKED のときだけ扱う）")
+    ws = db.workspace(job_id)
+    if row["state"] not in STATES and not failed_after_s9(row, ws):
+        raise Refused(f"{job_id}: 状態が {row['state']}/{row['current_stage']}（BUILT か GATE_BLOCKED、"
+                      "または S9 合格の後に S11 で FAILED のときだけ扱う）")
     if row["owner"]:
         raise Refused(f"{job_id}: 実行中の所有者がいる（{row['owner']}）")
-    ws = db.workspace(job_id)
     body = DR.load(ws)
     if body is None:
         raise Refused(f"{job_id}: 作業フォルダに draft.json が無い")
@@ -161,6 +210,14 @@ def load_job(db: JobDB, store: CKGStore, data: Path, job_id: str) -> dict:
         raise Refused("data/site_build/publish_pending.json がある（先に片づける）")
     s7 = _stage_out(ws, "S7") or {}
     jw = DiffWriter(ws)
+    if research is not None:
+        if not research.ok:
+            raise Refused(f"{job_id}: 調査の差分を載せ直せない: " + "; ".join(research.rejected[:5])
+                          + (f" ほか {len(research.rejected) - 5} 件" if len(research.rejected) > 5 else ""))
+        if research.mapping:  # article / draft / claims from the D-66 remapped copy
+            jw = DiffWriter(Path(research.diff_dir).parent)
+            body = SI._substitute(body, research.mapping)
+            body = SI._fix_draft({"body": body}, SI.RemapPlan.from_dict(research.remap))["body"]
     job_articles = list(jw.iter("article"))
     job_drafts = list(jw.iter("draft"))
     article_id = s7.get("article_id") or (job_articles[0]["id"] if job_articles else None)
@@ -182,18 +239,23 @@ def load_job(db: JobDB, store: CKGStore, data: Path, job_id: str) -> dict:
     canonical_draft = store.get("draft", article_id)
     if canonical_draft is None:
         raise Refused(f"{job_id}: 正本の CKG に記事の draft が無い")
+    refs = body_claims(body) | {c for ids in machine_claims(job_article).values() for c in ids}
+    used_excluded = sorted(refs & set(excluded))
+    if used_excluded:
+        raise Refused(f"{job_id}: draft が --exclude-claim の claim を使っている: {used_excluded}")
     with tempfile.TemporaryDirectory(prefix="sfmh-pr-empty-") as empty:
-        view = CKGView(store, empty)
-        refs = body_claims(body) | {c for ids in machine_claims(job_article).values() for c in ids}
+        view = CKGView(store, view_dir if view_dir is not None else empty)
         bad = sorted(c for c in refs if (view.get("claim", c) or {}).get("status", "missing") != "active")
     if bad:
-        raise Refused(f"{job_id}: draft が参照する claim が正本の CKG に active で無い: {bad}")
+        where = "正本の CKG と調査の差分" if research is not None else "正本の CKG"
+        raise Refused(f"{job_id}: draft が参照する claim が{where} に active で無い: {bad}")
     return {"job_id": job_id, "state": row["state"], "ws": ws, "body": body, "article_id": article_id,
             "slug": canonical["slug"], "canonical": canonical, "canonical_draft": canonical_draft,
             "job_article": job_article, "draft_record_matches": job_draft.get("body") == body,
             "s1": _stage_out(ws, "S1"), "s5": _stage_out(ws, "S5"), "s7": s7,
             "input": util.read_json(ws / "input.json") if (ws / "input.json").exists() else {},
-            "job_claim_ids": [c["id"] for c in jw.iter("claim")]}
+            "job_claim_ids": [c["id"] for c in jw.iter("claim") if c["id"] not in set(excluded)],
+            "research": research}
 
 
 # ---------------------------------------------------------------------------
@@ -325,7 +387,7 @@ def failure_set(results: list[dict]) -> set[str]:
 # ---------------------------------------------------------------------------
 
 def propose(store: CKGStore, view: CKGView, job: dict, body: dict, now: str, rev_id: str,
-            summary: str, type_def: dict, recompute_caveats: bool) -> dict:
+            summary: str, type_def: dict, recompute_caveats: bool, trigger: str = TRIGGER) -> dict:
     canonical, job_article = job["canonical"], job["job_article"]
     body = copy.deepcopy(body)
     pages = list(job_article.get("pages") or canonical.get("pages") or [])
@@ -349,7 +411,7 @@ def propose(store: CKGStore, view: CKGView, job: dict, body: dict, now: str, rev
     revs = [r for r in store.iter("revision") if r.get("article_id") == canonical["id"]]
     version = max([r.get("version", 0) for r in revs] or [0]) + 1
     revision = {"id": rev_id, "record_type": "revision", "schema_version": 1, "article_id": canonical["id"],
-                "version": version, "date": now, "trigger": TRIGGER, "summary": summary,
+                "version": version, "date": now, "trigger": trigger, "summary": summary,
                 "changed_claim_ids": sorted(old_used ^ new_used), "correction_outcome": None}
     ignore = {"claim_usage", "citations", "pinned_source_versions", "latest_revision", "updated_at",
               "pages", "disclosure", "status"}
@@ -410,13 +472,21 @@ class ToolCtx:
         return None
 
 
-def scratch(tmp: Path, store: CKGStore, job: dict, proposal: dict) -> int:
-    """Write the scratch workspace for S8/S9/S10; returns the number of job claims copied."""
+def scratch(tmp: Path, store: CKGStore, job: dict, proposal: dict, view_dir: Path | None = None) -> int:
+    """Write the scratch workspace for S8/S9/S10; returns the number of job claims copied.
+
+    With research (``job["research"]``), the workspace diff holds the job's own
+    research records as the composite ``view_dir`` shows them (canonical +
+    the research of every job given), so the checks see canonical + diff.
+    """
     util.atomic_write_json(DR.draft_path(tmp), proposal["body"])
     w = DiffWriter(tmp, base=store)
     w.update(proposal["article"])
     w.update(proposal["draft"])
     w.add(proposal["revision"])
+    if job.get("research") is not None:
+        RP.write_own(job["research"], w, CKGView(store, view_dir), store)
+        return sum(1 for _ in w.iter("claim"))
     copied = 0
     for cid in job["job_claim_ids"]:
         rec = store.get("claim", cid)
@@ -442,13 +512,13 @@ def machine_s8(ctx, services) -> dict:
 
 
 def gate(services, store: CKGStore, job: dict, proposal: dict, *, review: bool,
-         memo_dir: Path | None) -> dict:
+         memo_dir: Path | None, view_dir: Path | None = None) -> dict:
     """S8's machine checks (and review) + S9 with the repair budget spent + S10's build check."""
     out: dict = {}
     limit = int(((services.config or {}).get("quality") or {}).get("gate_repair_limit", 2))
     with tempfile.TemporaryDirectory(prefix="sfmh-pr-") as tmp:
         tmp = Path(tmp)
-        out["job_claims_copied"] = scratch(tmp, store, job, proposal)
+        out["job_claims_copied"] = scratch(tmp, store, job, proposal, view_dir)
         out["job_claims_missing"] = len(job["job_claim_ids"]) - out["job_claims_copied"]
         ctx8 = ToolCtx(tmp, job, services, "S8", memo_dir=memo_dir)
         if review:
@@ -493,10 +563,13 @@ def build_check(services, diff_dir: Path, article_id: str) -> dict:
 # ---------------------------------------------------------------------------
 
 def plan_job(services, store: CKGStore, db: JobDB, data: Path, job_id: str, entry: dict | None, *,
-             review: bool, now: str, summary: str | None, memo_root: Path) -> dict:
+             review: bool, now: str, summary: str | None, memo_root: Path,
+             research: "RP.ResearchPlan | None" = None, view_dir: Path | None = None, excluded=()) -> dict:
     rep: dict = {"job_id": job_id, "errors": [], "refusals": []}
+    if research is not None:
+        rep["research"] = research.to_dict()
     try:
-        job = load_job(db, store, data, job_id)
+        job = load_job(db, store, data, job_id, research=research, view_dir=view_dir, excluded=excluded)
     except Refused as exc:
         rep["errors"].append(str(exc))
         return rep
@@ -508,7 +581,7 @@ def plan_job(services, store: CKGStore, db: JobDB, data: Path, job_id: str, entr
         return rep
     type_def = s8_review.load_type_def(job["canonical"].get("article_type"), services)
     with tempfile.TemporaryDirectory(prefix="sfmh-pr-view-") as empty:
-        view = CKGView(store, empty)
+        view = CKGView(store, view_dir if view_dir is not None else empty)
         body, records, errs, index_map = (job["body"], [], [], {})
         if edits:
             body, records, errs, index_map = apply_edits(job, edits, view)
@@ -517,15 +590,17 @@ def plan_job(services, store: CKGStore, db: JobDB, data: Path, job_id: str, entr
             rep["errors"] += errs
             return rep
         rev_id = util.new_id("revision")
-        text = summary or (SUMMARY_EDITS if edits else SUMMARY)
-        proposal = propose(store, view, job, body, now, rev_id, text, type_def, recompute_caveats=bool(edits))
+        trigger = TRIGGER_RESEARCH if research is not None else TRIGGER
+        text = summary or (SUMMARY_RESEARCH if research is not None else SUMMARY_EDITS if edits else SUMMARY)
+        proposal = propose(store, view, job, body, now, rev_id, text, type_def, recompute_caveats=bool(edits),
+                           trigger=trigger)
     rep.update({k: proposal[k] for k in ("version", "caveats_changed", "usage_matches_job_article",
                                          "claims_added", "claims_removed", "pages_before", "pages_after",
                                          "article_fields_differing_from_job")})
     rep["revision"] = {k: proposal["revision"][k] for k in ("id", "version", "trigger", "summary")}
     memo_dir = memo_root / job_id
     try:
-        result = gate(services, store, job, proposal, review=review, memo_dir=memo_dir)
+        result = gate(services, store, job, proposal, review=review, memo_dir=memo_dir, view_dir=view_dir)
     except Exception as exc:  # noqa: BLE001 - a check that cannot run refuses the job
         rep["errors"].append(f"検査を流せない: {type(exc).__name__}: {exc}")
         return rep
@@ -533,9 +608,9 @@ def plan_job(services, store: CKGStore, db: JobDB, data: Path, job_id: str, entr
     rep["gate"] = result
     if edits:  # (f): nothing fails that did not fail on the unedited draft
         with tempfile.TemporaryDirectory(prefix="sfmh-pr-view-") as empty:
-            base = propose(store, CKGView(store, empty), job, job["body"], now, rev_id, text,
-                           type_def, recompute_caveats=False)
-        before = base_checks(services, store, job, base)
+            base = propose(store, CKGView(store, view_dir if view_dir is not None else empty), job, job["body"],
+                           now, rev_id, text, type_def, recompute_caveats=False, trigger=trigger)
+        before = base_checks(services, store, job, base, view_dir)
         old = {remap(f, index_map) for f in failure_set(before)}
         new = sorted(failure_set(checks) - old)
         rep["new_failures_vs_unedited"] = new
@@ -550,14 +625,17 @@ def plan_job(services, store: CKGStore, db: JobDB, data: Path, job_id: str, entr
         rep["refusals"].append("spec で本文を変えたので --review が要る（統合しない）")
     if not review and job["state"] == "GATE_BLOCKED":
         rep["refusals"].append("GATE_BLOCKED のジョブなので --review が要る（統合しない）")
+    if research is not None and proposal["article_fields_differing_from_job"]:
+        rep["errors"].append("ジョブの article が正本と、載せ直しで扱わない欄でも違う: "
+                             + ", ".join(proposal["article_fields_differing_from_job"]))
     rep["_job"], rep["_proposal"] = job, proposal
     return rep
 
 
-def base_checks(services, store: CKGStore, job: dict, proposal: dict) -> list[dict]:
+def base_checks(services, store: CKGStore, job: dict, proposal: dict, view_dir: Path | None = None) -> list[dict]:
     with tempfile.TemporaryDirectory(prefix="sfmh-pr-base-") as tmp:
         tmp = Path(tmp)
-        scratch(tmp, store, job, proposal)
+        scratch(tmp, store, job, proposal, view_dir)
         return machine_s8(ToolCtx(tmp, job, services, "S8"), services)["checks"]
 
 
@@ -565,14 +643,34 @@ def base_checks(services, store: CKGStore, job: dict, proposal: dict) -> list[di
 # Merge and job closing
 # ---------------------------------------------------------------------------
 
-def merge(store: CKGStore, data: Path, reps: list[dict], now: str) -> str:
-    diff_root = data / "logs" / "publish_rewritten" / ("diff_" + now.replace(":", "").replace("-", "")[:15])
+def write_merge_diff(diff_root: Path, store: CKGStore, reps: list[dict], plans=()) -> DiffWriter:
+    """The one diff merged for every job: research records (``--with-research``) + article / draft / revision."""
     w = DiffWriter(diff_root, base=store)
+    for plan in plans:
+        RP.write_research(plan, w, store)
     for r in reps:
         p = r["_proposal"]
         w.update(p["article"])
         w.update(p["draft"])
         w.add(p["revision"])
+    return w
+
+
+def merge_violations(store: CKGStore, data: Path, reps: list[dict], plans) -> list[str]:
+    """The CKG merge's own checks (``merge.plan_merge``) over the diff that would be merged."""
+    with tempfile.TemporaryDirectory(prefix="sfmh-pr-merge-") as tmp:
+        w = write_merge_diff(Path(tmp), store, reps, plans)
+        entries, violations = load_diff(w.dir)
+        if violations:
+            return violations
+        _changes, _unchanged, more = plan_merge(store.get, entries, SourceCache(data).get_text,
+                                                load_all=store._load_all)
+        return more
+
+
+def merge(store: CKGStore, data: Path, reps: list[dict], now: str, plans=()) -> str:
+    diff_root = data / "logs" / "publish_rewritten" / ("diff_" + now.replace(":", "").replace("-", "")[:15])
+    w = write_merge_diff(diff_root, store, reps, plans)
     result = store.merge(w.dir, SourceCache(data).get_text)
     return result.merge_id
 
@@ -592,8 +690,8 @@ def write_back(job: dict, body: dict, now: str) -> str | None:
 def close_job(db: JobDB, services, job_id: str, info: dict) -> dict:
     """Move the job to DONE through the job DB and the executor (no harness code changed).
 
-    GATE_BLOCKED has no regular outgoing edge, so the operator redo of S11..S12
-    (``JobDB.redo``) brings it to BUILT first. Then the publication claim
+    GATE_BLOCKED and FAILED have no regular outgoing edge, so the operator redo
+    of S11..S12 (``JobDB.redo``) brings the job to BUILT first. Then the publication claim
     (BUILT -> PUBLISHING) and the executor with S11 = ``marker`` (this merge)
     and the regular S12 report; the executor makes it DONE.
     """
@@ -603,10 +701,10 @@ def close_job(db: JobDB, services, job_id: str, info: dict) -> dict:
 
     steps = []
     row = db.get(job_id)
-    if row["state"] == "GATE_BLOCKED":
+    if row["state"] in ("GATE_BLOCKED", "FAILED"):
         if not db.redo(job_id, ["S11", "S12"]):
             return {"closed": False, "steps": steps, "error": "redo S11..S12 が拒否された"}
-        steps.append("redo S11,S12 (GATE_BLOCKED -> BUILT)")
+        steps.append(f"redo S11,S12 ({row['state']} -> BUILT)")
     owner = make_owner()
     job = db.claim(owner, job_id=job_id)
     if job is None:
@@ -653,6 +751,10 @@ def main(argv=None, *, services=None):
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--report", default="")
     parser.add_argument("--summary", default=None, help="revision summary (default depends on --edits)")
+    parser.add_argument("--with-research", action="store_true",
+                        help="also merge the job's new research (sources, versions, snippets, claims, entities)")
+    parser.add_argument("--exclude-claim", action="append", default=[],
+                        help="with --with-research: a claim of the job diff not to merge (refused if the draft uses it)")
     args = parser.parse_args(argv)
     data = Path(args.data_dir).resolve()
     config = services.config if services is not None else load_config(Path(args.config))
@@ -674,15 +776,46 @@ def main(argv=None, *, services=None):
         by_job[entry["job_id"]] = dict(entry, slug=slug)
     now = util.now_iso()
     memo_root = data / "logs" / "publish_rewritten" / "memo"
+    job_ids = list(dict.fromkeys(args.job))
+    if args.exclude_claim and not args.with_research:
+        errors.append("--exclude-claim は --with-research と一緒に使う")
+    plans: dict[str, RP.ResearchPlan] = {}
+    view_dir = None
+    if args.with_research:
+        # The research of every job, planned in order against canonical + the
+        # jobs before it (so two jobs adding the same record agree or refuse).
+        research_root = data / "logs" / "publish_rewritten" / (
+            "research_" + now.replace(":", "").replace("-", "")[:15])
+        combined = DiffWriter(research_root / "combined", base=store)
+        view_dir = combined.dir
+        for job_id in job_ids:
+            try:
+                ws = db.workspace(job_id)
+            except ValueError:
+                continue  # load_job reports it
+            plans[job_id] = RP.plan_research(job_id, ws / "ckg_diff", CKGView(store, view_dir), research_root,
+                                             exclude_claims=args.exclude_claim)
+            RP.write_research(plans[job_id], combined, store)
+        errors += [f"--exclude-claim {c}: どのジョブの差分にも無い" for c in
+                   RP.unknown_exclusions(plans.values(), args.exclude_claim)]
     reps = []
-    for job_id in dict.fromkeys(args.job):
+    for job_id in job_ids:
         entry = by_job.get(job_id)
         rep = plan_job(services, store, db, data, job_id, entry, review=args.review, now=now,
-                       summary=args.summary, memo_root=memo_root)
+                       summary=args.summary, memo_root=memo_root, research=plans.get(job_id),
+                       view_dir=view_dir, excluded=args.exclude_claim)
         if entry is not None and rep.get("slug") and entry["slug"] != rep["slug"]:
             rep["errors"].append(f"spec の slug {entry['slug']} がジョブの記事 {rep['slug']} と違う")
         reps.append(rep)
     ok = not errors and all(not r["errors"] and not r["refusals"] for r in reps)
+    merge_plan: dict = {}
+    if args.with_research and ok:
+        # The whole merge as one diff: all jobs or nothing; the CKG merge's checks decide.
+        violations = merge_violations(store, data, reps, list(plans.values()))
+        merge_plan = {"violations": violations[:50], "violation_count": len(violations)}
+        if violations:
+            errors.append(f"CKG の統合の検査で {len(violations)} 件の違反（全体を拒否）: " + "; ".join(violations[:3]))
+            ok = False
     merged = None
     if not args.dry_run and ok:
         with publish_lock(data, timeout=30):
@@ -696,20 +829,28 @@ def main(argv=None, *, services=None):
                     r["errors"].append("検査の後に正本の記事が変わった。統合しない")
                     ok = False
             if ok:
-                merged = merge(store, data, reps, now)
+                try:
+                    merged = merge(store, data, reps, now, list(plans.values()))
+                except MergeRejected as exc:
+                    errors.append(f"CKG の統合が拒否された（何も統合していない）: {exc}")
+                    ok = False
         if merged:
             for r in reps:
                 job, p = r["_job"], r["_proposal"]
                 r["draft_backup"] = write_back(job, p["body"], now)
                 info = {"merge_id": merged, "revision_id": p["revision"]["id"], "version": p["version"],
-                        "trigger": TRIGGER, "at": now, "edits": len(r.get("edits") or []),
+                        "trigger": p["revision"]["trigger"], "at": now, "edits": len(r.get("edits") or []),
                         "review": bool(args.review)}
+                if args.with_research:
+                    info.update(with_research=True, research=plans[job["job_id"]].counts(),
+                                excluded_claims=sorted(plans[job["job_id"]].excluded))
                 try:
                     r["job_closed"] = close_job(db, services, job["job_id"], info)
                 except Exception as exc:  # noqa: BLE001 - reported; the merge is already done
                     r["job_closed"] = {"closed": False, "error": f"{type(exc).__name__}: {exc}"}
-    out = {"dry_run": args.dry_run, "review": args.review, "merged": merged, "errors": errors,
-           "jobs": [_public(r) for r in reps]}
+    out = {"dry_run": args.dry_run, "review": args.review, "with_research": args.with_research,
+           "exclude_claims": sorted(args.exclude_claim), "merge_check": merge_plan, "merged": merged,
+           "errors": errors, "jobs": [_public(r) for r in reps]}
     for r in out["jobs"]:
         gate_ = r.get("gate") or {}
         print(json.dumps({"job_id": r["job_id"], "slug": r.get("slug"), "state": r.get("state"),
@@ -718,15 +859,18 @@ def main(argv=None, *, services=None):
                           "residual_checks": [c["id"] for c in (gate_.get("s9") or {}).get("residual_checks") or []],
                           "residual_review_defects": len((gate_.get("s9") or {}).get("residual_review_defects") or []),
                           "gate_passed": gate_.get("passed"), "build_ok": (gate_.get("build") or {}).get("ok"),
+                          "research": (r.get("research") or {}).get("counts"),
+                          "version": r.get("version"), "revision": r.get("revision"),
                           "errors": r["errors"], "refusals": r["refusals"],
                           "job_closed": r.get("job_closed")}, ensure_ascii=False))
     for e in errors:
         print(e, file=sys.stderr)
     if merged:
         print(f"merged {merged} articles={[r.get('slug') for r in reps]}")
-        print("次の手順: .venv\\Scripts\\python -I tools\\rerender_published.py --dry-run"
+        slugs = " ".join(f"--slug {r.get('slug')}" for r in reps)
+        print(f"次の手順: .venv\\Scripts\\python -I tools\\rerender_published.py {slugs} --dry-run"
               " → 変わるページを確かめてから"
-              " .venv\\Scripts\\python -I tools\\rerender_published.py --message \"Publish rewritten articles (WS-9)\""
+              f" .venv\\Scripts\\python -I tools\\rerender_published.py {slugs} --message \"...\""
               "（commit と push までする）")
     elif not args.dry_run:
         print("統合しなかった", file=sys.stderr)

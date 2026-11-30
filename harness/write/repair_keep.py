@@ -39,6 +39,7 @@ import re
 from typing import Any, Iterable
 
 from . import draft as DR
+from . import numbers as NP
 from . import structure_checks as SC
 
 #: Repairs whose only request is to add blocks while keeping the existing ones.
@@ -98,13 +99,13 @@ def text_with_refs(claim: dict) -> str:
 
     Numbers that are no payload value (a dose in a label, an age bound, a follow-up
     time) stay as written; R-7-11 accepts them because they are in the claim's text.
-    ``numeric.value`` is not referenced when the claim keeps a source wording
-    (``source_expression``), since NP-1 would then ask for the wording beside it.
+    ``numeric.value`` is not referenced when it is converted from the claim's source
+    wording (``NP.value_converted``, D-112), since NP-1 would then ask for the wording beside it.
     """
     text = claim.get("text") or ""
     num = claim.get("numeric") if isinstance(claim.get("numeric"), dict) else {}
     paths = _payload_paths(claim)
-    if num.get("source_expression"):
+    if num.get("source_expression") and NP.value_converted(claim):
         paths = [p for p in paths if p[0] != "numeric.value"]
 
     def repl(m: re.Match) -> str:

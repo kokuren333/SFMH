@@ -694,7 +694,11 @@ def presentation_problems(text: str, ckg: Any) -> list[str]:
 
 
 def _converted_refs(text: str, ckg: Any) -> list[str]:
-    """References to a converted value without the source wording in the same text."""
+    """References to a converted value without the source wording in the same text.
+
+    GATE_BOUNDARY (D-112): "converted" is ``NP.value_converted``; a value written as in its
+    recorded source wording is not a conversion and needs no wording beside it.
+    """
     out = []
     refs = DR.num_refs(text)
     for cid, path in refs:
@@ -702,7 +706,7 @@ def _converted_refs(text: str, ckg: Any) -> list[str]:
             continue
         claim = ckg.get("claim", cid) if ckg is not None else None
         expr = ((claim or {}).get("numeric") or {}).get("source_expression")
-        if expr and (cid, "numeric.source_expression") not in refs:
+        if expr and NP.value_converted(claim) and (cid, "numeric.source_expression") not in refs:
             out.append(f"claim {cid} の値は原文の表記「{expr}」からの換算。原文の表記 "
                        f"{{{{num:{cid}:numeric.source_expression}}}} を併記する（換算だけを書かない）")
     return out

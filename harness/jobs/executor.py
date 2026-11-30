@@ -5,6 +5,7 @@ from __future__ import annotations
 from contextlib import contextmanager
 from datetime import datetime, timedelta
 import re
+import sys
 import threading
 import time
 
@@ -15,6 +16,31 @@ from . import faults
 
 class LeaseLost(RuntimeError):
     """Execution must stop when this worker no longer owns the job."""
+
+
+def _log_error(db, job_id, kind, exc, **data):
+    """An operational exception to stderr (the worker's err) and, best effort, to the job's events.
+
+    GATE_BOUNDARY (D-113): before this, a heartbeat or worker-thread exception left no trace
+    until the worker process ended. The DB write may fail for the same reason as the
+    exception itself; stderr always gets the line.
+    """
+    detail = {**data}
+    if exc is not None:
+        detail.update(type=type(exc).__name__, message=str(exc)[:500])
+    stamp = datetime.now().astimezone().isoformat(timespec="seconds")
+    try:
+        print(f"[{stamp}] {kind} {job_id} {canonical_json(detail)}", file=sys.stderr, flush=True)
+    except Exception:  # noqa: BLE001 - logging must not raise
+        pass
+    try:
+        db.event(job_id, kind, **detail)
+    except Exception as log_exc:  # noqa: BLE001
+        try:
+            print(f"[{stamp}] {kind}_event_failed {job_id} {type(log_exc).__name__}: {log_exc}",
+                  file=sys.stderr, flush=True)
+        except Exception:  # noqa: BLE001
+            pass
 
 
 # WP-M2-07B: stages that may stop the job to ask the user (D-33 scene 1, `_wait_user`).
@@ -64,7 +90,7 @@ class StageContext:
 
 class Executor:
     def __init__(self, db, pipeline, services, *, retry_delay=None, sleep=time.sleep,
-                 heartbeat_interval=5):
+                 heartbeat_interval=5, heartbeat_retries=6):
         self.db = db
         self.pipeline = list(pipeline.items() if isinstance(pipeline, dict) else pipeline)
         self.names = [name for name, _ in self.pipeline]
@@ -78,6 +104,8 @@ class Executor:
         self.retry_delay = retry_delay or (lambda retry: min(300, 2 ** (retry - 1)))
         self.sleep = sleep
         self.heartbeat_interval = heartbeat_interval
+        # GATE_BOUNDARY (D-113): consecutive heartbeat exceptions tolerated before the lease is given up.
+        self.heartbeat_retries = max(1, int(heartbeat_retries))
         self.owner = None
         self._heartbeat_error = None
 
@@ -94,13 +122,30 @@ class Executor:
         self._heartbeat_error = None
 
         def tick():
+            # GATE_BOUNDARY (D-113): a transient DB exception ("database is locked" past
+            # busy_timeout) no longer ends the heartbeat at once. It is logged to stderr and
+            # as an event, and the heartbeat is retried; the lease is given up only after
+            # ``heartbeat_retries`` consecutive exceptions. Lost ownership (the UPDATE
+            # matches no row) still ends it at once.
+            failures = 0
             while not stop.wait(self.heartbeat_interval):
                 try:
-                    if not self.db.heartbeat(job_id, self.owner):
-                        raise LeaseLost("Job ownership changed")
-                except Exception as exc:
-                    self._heartbeat_error = exc
+                    owned = self.db.heartbeat(job_id, self.owner)
+                except Exception as exc:  # noqa: BLE001 - retried, then surfaced via check_lease
+                    failures += 1
+                    final = failures >= self.heartbeat_retries
+                    _log_error(self.db, job_id, "heartbeat_error", exc, attempt=failures,
+                               limit=self.heartbeat_retries, gave_up=final)
+                    if final:
+                        self._heartbeat_error = exc
+                        return
+                    continue
+                if not owned:
+                    self._heartbeat_error = LeaseLost("Job ownership changed")
                     return
+                if failures:
+                    _log_error(self.db, job_id, "heartbeat_recovered", None, after=failures)
+                failures = 0
 
         thread = threading.Thread(target=tick, daemon=True)
         thread.start()

@@ -340,6 +340,35 @@ def expression_in(expression: str, texts: Iterable[str]) -> bool:
     return bool(e) and any(e in util.normalize_for_match(t or "") for t in texts)
 
 
+def value_converted(claim: dict) -> bool:
+    """The claim's ``numeric.value`` is a conversion of its source wording (GATE_BOUNDARY, D-112).
+
+    NP-1 asks for the source wording next to a converted value (D-67, D-97). A recorded
+    wording alone is not a conversion: the value is converted when the claim records the
+    conversion (``numeric.conversion``), or when a number of the value is not written as
+    such in the wording, with MC-2's own number matching ("８割" → 80, "Twenty-nine" → 29,
+    "5%" → 0.05). The value written as in the wording ("specificity of 98%" → "98%",
+    "MD=−3.21" → "−3.21", "0.94 or more" → "0.94 or more") is not converted. A text value
+    without a number is not converted only when it is a verbatim part of the wording.
+    """
+    num = claim.get("numeric") if isinstance(claim.get("numeric"), dict) else {}
+    expr = str(num.get("source_expression") or "")
+    if not expr.strip():
+        return False
+    if num.get("conversion"):
+        return True
+    value = num.get("value")
+    if value is None or isinstance(value, bool):
+        return True
+    if isinstance(value, (int, float)):
+        return not util.number_in_text(value, expr)
+    nums = util.numbers_in(str(value))
+    if nums:
+        return not all(util.number_in_text(n, expr) for n in nums)
+    v = util.normalize_for_match(str(value))
+    return not (v and v in util.normalize_for_match(expr))
+
+
 # ---------------------------------------------------------------------------
 # Participant flow in the evidence snippets (NP-2 / NP-3)
 # ---------------------------------------------------------------------------

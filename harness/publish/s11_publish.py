@@ -214,6 +214,20 @@ def _source_remap(progress, workspace, articles, services):
     return mapped_dir, mapped
 
 
+def _check_render_unchanged(data_dir, job_id, repo):
+    """Read-only form of _prepare's render_hash check, run before a new batch is written.
+
+    The same condition and message as in _prepare. A failure here has no side
+    effect (nothing merged, built or committed), so no publish_pending.json is
+    left behind for it (D-107; THINFIX_DECISION §1). A batch left by an earlier
+    run is resumed without this check, exactly as before.
+    """
+    progress = _load(data_dir, job_id, repo)
+    fingerprint = _articles_hash(_rendered(_workspace(data_dir, job_id)))
+    if progress.get("render_hash", fingerprint) != fingerprint:
+        raise PermanentError("S10 output changed after publication began; use a new job")
+
+
 def _prepare(job_id, batch, services, git, private_dir, clock, checkpoint):
     data_dir = services.data_dir
     workspace = _workspace(data_dir, job_id)
@@ -327,6 +341,8 @@ def publish_batch(job_ids, *, services=None, repo_dir=None, clock=util.now_iso,
                 if not pending:
                     if not git.clean():
                         raise PermanentError("Site checkout has changes outside a pending publication")
+                    for job_id in group:  # D-107: before the batch exists, not after
+                        _check_render_unchanged(services.data_dir, job_id, repo)
                     pending = {"id": util.new_id("merge", "publish_batch", *group),
                                "job_ids": group, "repo_dir": str(repo), "at": clock()}
                     util.atomic_write_json(pending_path, pending)
