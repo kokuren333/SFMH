@@ -38,6 +38,33 @@ def render_job_article(services, diff_dir: Path, article_id: str):
     return render_article(article, draft, view, services.config, type_def=type_def)
 
 
+def keep_residuals(ctx, workspace: Path, article_id: str) -> bool:
+    """D-130: S9's residual checks (NP-1T, NP-2) go into the job's article record.
+
+    Written to ``article.disclosure.residuals`` of the CKG diff (``D.with_residuals``), so
+    S11 merges them with the article and every later render (this one, S11's, and
+    ``tools/rerender_published.py``) shows them in the disclosure panel. The draft is not
+    touched (S8/S9's ``draft_hash`` stays valid). The record is rewritten only when the
+    residuals differ from what it holds; True when it was.
+    """
+    from harness.ckg import DiffWriter
+    from harness.write import disclosure as D
+
+    try:
+        s9 = ctx.outputs("S9") or {}
+    except KeyError:
+        s9 = {}
+    writer = DiffWriter(workspace)
+    article = writer.get("article", article_id)
+    if article is None:
+        return False
+    updated = D.with_residuals(article, s9.get("residual_checks"))
+    if updated == article:
+        return False
+    writer.update(updated)
+    return True
+
+
 def run(ctx) -> dict:
     from harness.site.builder import build
 
@@ -46,6 +73,7 @@ def run(ctx) -> dict:
     s7 = ctx.outputs("S7")
     article_id = s7["article_id"]
 
+    keep_residuals(ctx, workspace, article_id)
     started = time.perf_counter()
     rendered = render_job_article(services, workspace / "ckg_diff", article_id)
     render_seconds = time.perf_counter() - started

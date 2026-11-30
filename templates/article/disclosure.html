@@ -16,5 +16,9 @@
 {% for i in panel.e %}<li>{{ i.label }}: {{ i.status }}{% if i.note %}（{{ i.note }}）{% endif %}</li>
 {% endfor %}
 </ul></dd></div>{% endif %}
+{% if panel.residuals %}<div class="fact" data-disclosure="residuals"><dt>{{ panel.residuals_title }}</dt><dd><ul>
+{% for r in panel.residuals %}<li data-residual="{{ r.check_id }}">{{ r.text }}</li>
+{% endfor %}
+</ul></dd></div>{% endif %}
 </dl>
 </section>

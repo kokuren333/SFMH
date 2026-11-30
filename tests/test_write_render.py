@@ -214,11 +214,24 @@ class RenderTests(unittest.TestCase):
         top = self.render(w, art, body, "cq").pages["index.html"]
         kn = top.split('data-slot="key_numbers"')[1].split("</section>")[0]
         self.assertIn('data-field="numeric.arms.0.rate" data-value="0.05"', kn)       # absolute from arms
-        self.assertIn('data-absolute="unavailable">絶対値は原典に記載なし', kn)        # explicit
+        self.assertIn('data-absolute="unavailable">絶対値は、確認した原文の範囲に記載なし', kn)  # explicit (D-131)
         self.assertIn(f'data-absolute-claim-id="{w.cid("abs1")}"', kn)               # linked absolute
         self.assertIn("計算値", kn)                                                  # derived_from
         self.assertIn("サブグループ解析", kn)
         self.assertIn("post-hoc 解析", kn)
+
+    @NO_FIGURES
+    def test_absolute_unavailable_note_wording_d131(self):
+        # D-131 (B-2): the machine only knows the source text it read, so the note says so.
+        w, art, body = cq(self.tmp)
+        flagged = [b for b in body["top"]["key_numbers"] if b.get("absolute_unavailable")]
+        self.assertEqual(len(flagged), 1)
+        rendered = self.render(w, art, body, "cq")
+        kn = rendered.pages["index.html"].split('data-slot="key_numbers"')[1].split("</section>")[0]
+        notes = re.findall(r'data-absolute="unavailable">([^<]*)<', kn)
+        self.assertEqual(notes, ["絶対値は、確認した原文の範囲に記載なし"])
+        for path, html in rendered.pages.items():
+            self.assertNotIn("原典に記載なし", html, path)
 
     @NO_FIGURES
     def test_header_freshness_and_sources_module(self):

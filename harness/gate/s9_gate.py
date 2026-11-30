@@ -37,6 +37,7 @@ from __future__ import annotations
 from typing import Any
 
 from harness.errors import PermanentError
+from harness.write import disclosure as D
 from harness.write import draft as DR
 from harness.write import writing_checks as WC
 
@@ -77,6 +78,8 @@ def _run(ctx: Any) -> dict:
     failures = C.blocking_failures(s8["checks"])
     # D-67: NP-2 (participant-flow numbers of the evidence missing from the article)
     # goes back to S7 while the repair budget lasts, and is kept as a residual after.
+    # D-130: so does NP-1T (unlabelled numbers side by side); NP-1 (structure) still blocks.
+    # Each residual carries its rows (place and offending sequence) for the disclosure panel.
     soft = C.repair_only_failures(s8["checks"])
     residual_checks = []
     if returns < limit:
@@ -94,7 +97,8 @@ def _run(ctx: Any) -> dict:
         "repair_limit": limit,
     }
     if residual_checks:
-        base["residual_checks"] = [{"id": r["id"], "details": r["details"]} for r in residual_checks]
+        base["residual_checks"] = [{"id": r["id"], "details": r["details"],
+                                    "items": D.residual_items(r["id"], r["details"])} for r in residual_checks]
     # D-50 / D-65 / D-69 (REQ 9.5 / R-9-10): gates are the machine checks. LLM review
     # defects are sent back for repair while returns remain; once the repair budget is
     # spent they no longer block, except number defects that the machine cannot clear:

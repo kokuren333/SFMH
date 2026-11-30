@@ -57,11 +57,23 @@ INSTRUCTIONS = {
     "D-10": "二重抽出が不一致の数値を本文に書かないこと（両方の値はページ末尾の記録に自動で出る）。",
     "draft_schema": "下書きのスキーマ違反を直すこと。",
     "slots_required": "必須スロットを空にしないこと。",
-    "R-7-7": "相対指標には絶対指標を併記するか、「絶対値は原典に記載なし」を示すこと（absolute_claim_ids / absolute_unavailable）。",
+    # D-128: the machine decides the absolute-measure note (number_postprocess); R-7-7 reaches the
+    # writer only when the CKG holds an absolute claim matching the relative one in part.
+    "R-7-7": "相対指標のキーナンバーに、同じ対象集団・介入・比較・アウトカムの絶対指標の claim を absolute_claim_ids に"
+             "入れること（別の集団やサブグループの絶対値は入れない）。注記「絶対値は、確認した原文の範囲に記載なし」は"
+             "機械が付けるので書かない。",
     "R-14-6": "内部情報（ジョブ ID・内部パス）を書かないこと。",
     "S8": "査読の指摘どおり、主張を claim と根拠スニペットの原文に合わせて直すこと。",
-    # D-67: strict presentation of numbers (source fidelity over readability).
-    "NP-1": "数字の提示形式を直すこと: 1 文に複数の量（件数・人数・割合・効果量など）を書くときは量ごとにラベルを付ける"
+    # D-67: strict presentation of numbers (source fidelity over readability). GATE_FIX B-1
+    # (D-130): NP-1 is the structure part (blocking), NP-1T the text part (repaired while the
+    # budget lasts, a residual after). P2 (D-127): the forms these instructions recommend pass NP-1.
+    "NP-1": "数字の参照の形を直すこと: 複数の量が 1 つの値に入った claim は丸ごと参照せず、numeric.value_part.<i> "
+            "（値の中の i 番目の数）か numeric.quantities.<i>.value で量ごとに参照してラベルを付ける"
+            "（例「RCT {{num:<id>:numeric.value_part.0}}件、参加者合計 {{num:<id>:numeric.value_part.1}}人」）。"
+            "換算した値は原文の表記を併記する（例「{{num:<id>:numeric.value}}（原文の表記: "
+            "{{num:<id>:numeric.source_expression}}）」）。量ごとのラベルを付けられない値はキーナンバーに使わず、"
+            "主張ブロックで量ごとに参照して書く。数値そのものは変えない。",
+    "NP-1T": "数字の提示形式を直すこと: 1 文に複数の量（件数・人数・割合・効果量など）を書くときは量ごとにラベルを付ける"
             "（例「154研究、7837人のRCT」→「RCT {{num:<id>:numeric.value_part.0}}件、参加者合計 "
             "{{num:<id>:numeric.value_part.1}}人」）。複数の量が 1 つの値に入った claim は numeric.value_part.<i> "
             "（値の中の i 番目の数）か numeric.quantities.<i>.value で量ごとに参照する。換算した値は原文の表記 "

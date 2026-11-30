@@ -321,7 +321,11 @@ def check_top_complete(article: dict, body: dict, ckg: Any, required_claim_ids: 
 
 
 def check_key_numbers(body: dict, ckg: Any) -> dict:
-    """R-7-7: relative measures need an absolute measure or 「絶対値は原典に記載なし」."""
+    """R-7-7: relative measures need an absolute measure or 「絶対値は、確認した原文の範囲に記載なし」.
+
+    GATE_FIX B-2 (D-131): the wording of the note changed from 「絶対値は原典に記載なし」; the
+    decision (``absolute_claim_ids`` / ``absolute_unavailable``) is unchanged.
+    """
     details = []
     for i, block in enumerate((body.get("top") or {}).get("key_numbers") or []):
         if block.get("type") != "claim":
@@ -337,7 +341,7 @@ def check_key_numbers(body: dict, ckg: Any) -> dict:
                 continue
             if block.get("absolute_unavailable"):
                 continue
-            details.append(f"top/key_numbers[{i}]: {cid} は相対指標だけ（絶対指標か「原典に記載なし」が必要）")
+            details.append(f"top/key_numbers[{i}]: {cid} は相対指標だけ（絶対指標か「確認した原文の範囲に記載なし」が必要）")
     return _result("R-7-7", details)
 
 
@@ -478,7 +482,7 @@ def check_omitted_slots(article: dict, body: dict, rendered: Any, type_def: dict
 
 
 # ---------------------------------------------------------------------------
-# D-67: strict presentation of numbers (NP-1), participant flow (NP-2 / NP-3)
+# D-67: strict presentation of numbers (NP-1 / NP-1T), participant flow (NP-2 / NP-3)
 # ---------------------------------------------------------------------------
 
 _IDENT_BEFORE = re.compile(r"[A-Za-z\u30a0-\u30ff\u3400-\u9fff第]")
@@ -504,6 +508,9 @@ def _units(text: str, ckg: Any) -> list[list]:
     Occurrences are the number references (a composite text value gives one
     occurrence per number, joined by its own text, ``"j"``) and the numbers written
     directly, except numbers qualifying time ("追跡3年で") and edition years.
+    GATE_FIX P1 (D-127): a text value keeps its text before the first and after the
+    last number (``"j"``, "通算６回まで" → 通算 / 6 / 回まで), so the sentence reads as the
+    page shows it and a reference gets the verdict of the same wording written directly.
     """
     tokens: list[tuple[str, Any]] = []
 
@@ -531,13 +538,18 @@ def _units(text: str, ckg: Any) -> list[list]:
         except DR.NumRefError:
             value, shown = None, ""
         composite = shown if isinstance(value, str) and NP.is_composite_unlabeled(value) else None
-        nums, joins = NP.numbers_with_joiners(shown) if isinstance(value, str) else ([shown], [])
-        nums = nums or [shown]
+        head, nums, joins, tail = NP.segments(shown) if isinstance(value, str) else ("", [shown], [], "")
+        if not nums:
+            head, nums, tail = "", [shown], ""
+        if head:
+            tokens.append(("j", head))
         for k, num in enumerate(nums):
             if k:
                 tokens.append(("j", joins[k - 1]))
             tokens.append(("n", {"cid": cid, "path": path, "num": num, "composite": composite,
                                  "internal": k > 0}))
+        if tail:
+            tokens.append(("j", tail))
         pos = m.end()
     plain(text[pos:])
     sentences: list[list] = [[]]
@@ -646,9 +658,32 @@ def _isolation(elems: list, ckg: Any) -> tuple[set[int], set[int]]:
     return isolated, opaque
 
 
+def _ahead(elems: list, k: int) -> str:
+    """Text after element ``k`` of a sentence, up to and including the next number."""
+    out = ""
+    for kind, item in elems[k + 1:]:
+        if kind == "n":
+            return out + item["num"]
+        out += item
+    return out
+
+
+# GATE_FIX B-1 (D-130): the two parts of NP-1. ``NP-1`` (structure, blocking) judges
+# the structured fields and the reference paths; ``NP-1T`` (text, repaired while the
+# budget lasts and kept as a residual after, like NP-2) judges how the sentence lines
+# the numbers up.
+NP1_STRUCTURE, NP1_TEXT = "NP-1", "NP-1T"
+
+
 def presentation_problems(text: str, ckg: Any) -> list[str]:
-    """NP-1 problems of one text unit (sentence-level, deterministic)."""
-    problems: list[str] = []
+    """NP-1 problems of one text unit (sentence-level, deterministic), both parts."""
+    return [p for _part, p in presentation_findings(text, ckg)]
+
+
+def presentation_findings(text: str, ckg: Any) -> list[tuple[str, str]]:
+    """``(part, problem)`` of one text unit: ``NP1_STRUCTURE`` for a reference to a composite
+    value mixing quantities without labels, ``NP1_TEXT`` for unlabelled numbers side by side."""
+    problems: list[tuple[str, str]] = []
     for sentence in _units(text, ckg):
         elems = _split_brackets(sentence)
         isolated, opaque = _isolation(elems, ckg)
@@ -667,11 +702,17 @@ def presentation_problems(text: str, ckg: Any) -> list[str]:
                 continue
             if k in opaque:
                 continue
+            if item["cid"] and NP.per_unit_number(item["num"], _ahead(elems, k)):
+                # E2 / P1: a reference showing "1" before 「子ごと」「回」+number ... is a per-unit
+                # label, read as the mask reads the same wording written directly ("毎子ごと").
+                joiner += "毎"
+                continue
             enumeration = (prev is not None and prev.get("ident") and not item["cid"]
                            and joiner.strip() in ("・", "、", "，", ",") and not NP._UNIT_RE.match(joiner))
             if enumeration:
                 item = dict(item, ident=True)
-            # "54人（45%）": a count and its percentage are one quantity (the n (%) form).
+            # The text after the number: "54人（45%）" (a count and its percentage, the n (%) form)
+            # and "4年4月" (a date, E1) are one quantity.
             after = ""
             for j in range(k + 1, len(elems)):
                 kd, piece = elems[j]
@@ -680,15 +721,16 @@ def presentation_problems(text: str, ckg: Any) -> list[str]:
                 after += piece
                 if after.strip():
                     break
-            n_pct = prev is not None and NP.count_with_percent(joiner, after)
-            if prev is not None and not enumeration and not n_pct and not _same_quantity(prev, item) \
-                    and not NP.pair_exempt(joiner) and not NP.has_label(joiner):
+            if prev is not None and not enumeration and not _same_quantity(prev, item) \
+                    and NP.pair_unlabeled(joiner, after):
                 if item.get("internal") and item.get("composite"):
-                    problems.append(f"claim {item['cid']} の値「{item['composite']}」は複数の量を 1 つの値に"
-                                    f"ラベルなしで混在（numeric.value_part.<i> か quantities で量ごとにラベルを付ける）")
+                    problems.append((NP1_STRUCTURE,
+                                     f"claim {item['cid']} の値「{item['composite']}」は複数の量を 1 つの値に"
+                                     f"ラベルなしで混在（numeric.value_part.<i> か quantities で量ごとにラベルを付ける）"))
                 else:
-                    problems.append(f"1 文に複数の量がラベルなしで並ぶ（「{prev['num']}{joiner.strip()}{item['num']}」。"
-                                    f"量ごとにラベルを付ける: 例「RCT 154件、参加者合計 7837人」）")
+                    problems.append((NP1_TEXT,
+                                     f"1 文に複数の量がラベルなしで並ぶ（「{prev['num']}{joiner.strip()}{item['num']}」。"
+                                     f"量ごとにラベルを付ける: 例「RCT 154件、参加者合計 7837人」）"))
             prev, joiner = item, ""
     return list(dict.fromkeys(problems))
 
@@ -712,35 +754,53 @@ def _converted_refs(text: str, ckg: Any) -> list[str]:
     return out
 
 
-def check_number_presentation(body: dict, ckg: Any) -> dict:
-    """NP-1 (D-67): each number of a sentence is labelled with its own quantity.
+def number_presentation_results(body: dict, ckg: Any) -> tuple[dict, dict]:
+    """NP-1 and NP-1T (D-67; split by GATE_FIX B-1, D-130): each number of a sentence is
+    labelled with its own quantity.
 
-    Fails on (a) two numbers of different quantities in one sentence joined only
-    by a unit, punctuation or particles ("154研究、7837人のRCT"), (b) a reference
-    to a composite text value mixing quantities without labels, (c) a converted
-    value written without the source wording, (d) a key number whose value mixes
-    quantities that neither ``quantities`` nor ``measure`` can label. Table cells
-    are separate units (the column names label them).
+    ``NP-1`` (structure part, judged from the claims' structured fields and the reference
+    paths; blocking) fails on (b) a reference to a composite text value mixing quantities
+    without labels, (c) a converted value written without the source wording, (d) a key
+    number whose value mixes quantities that neither ``quantities`` nor ``measure`` can
+    label. ``NP-1T`` (text part, a pattern over the sentence; repaired while the budget
+    lasts, a residual after) fails on (a) two numbers of different quantities in one
+    sentence joined only by a unit, punctuation or particles ("154研究、7837人のRCT").
+    Table cells are separate units (the column names label them). Every detail starts
+    with the block location (``page/slot[i]``).
     """
-    details = []
+    found: dict[str, list[str]] = {NP1_STRUCTURE: [], NP1_TEXT: []}
     for page, slot, i, block in DR.iter_blocks(body):
         where = _where(page, slot, i)
         texts = [block.get("text") or "", block.get("caption") or ""]
         texts += [str(c) for row in block.get("rows", []) or [] for c in row]
         for text in [t for t in texts if t]:
-            for p in presentation_problems(text, ckg) + _converted_refs(text, ckg):
-                details.append(f"{where}: {p}")
+            for part, p in presentation_findings(text, ckg):
+                found[part].append(f"{where}: {p}")
+            for p in _converted_refs(text, ckg):
+                found[NP1_STRUCTURE].append(f"{where}: {p}")
         if page == "top" and slot == "key_numbers" and block.get("type") == "claim":
             for cid in block.get("claim_ids") or []:
                 c = ckg.get("claim", cid) if ckg is not None else None
                 if c and c.get("claim_type") == "key_number" and NP.value_unlabelable(c):
-                    details.append(f"{where}: claim {cid} の値「{(c.get('numeric') or {}).get('value')}」は"
-                                   f"複数の量の混在で、量ごとのラベルを付けられない（キーナンバーに使わず、"
-                                   f"主張ブロックで numeric.value_part.<i> にラベルを付けて書く）")
+                    found[NP1_STRUCTURE].append(
+                        f"{where}: claim {cid} の値「{(c.get('numeric') or {}).get('value')}」は"
+                        f"複数の量の混在で、量ごとのラベルを付けられない（キーナンバーに使わず、"
+                        f"主張ブロックで numeric.value_part.<i> にラベルを付けて書く）")
     for k, item in enumerate((body.get("top") or {}).get("glossary") or []):
-        for p in presentation_problems(item.get("definition") or "", ckg):
-            details.append(f"top/glossary[{k}]: {p}")
-    return _result("NP-1", list(dict.fromkeys(details)))
+        for part, p in presentation_findings(item.get("definition") or "", ckg):
+            found[part].append(f"top/glossary[{k}]: {p}")
+    return (_result(NP1_STRUCTURE, list(dict.fromkeys(found[NP1_STRUCTURE]))),
+            _result(NP1_TEXT, list(dict.fromkeys(found[NP1_TEXT]))))
+
+
+def check_number_presentation(body: dict, ckg: Any) -> dict:
+    """NP-1 and NP-1T as one result (id ``NP-1``), for callers that judge a block as a whole.
+
+    ``repair_keep.block_problems`` and the earlier tests read one result; the gate reads
+    the two parts separately (``number_presentation_results``).
+    """
+    structure, text = number_presentation_results(body, ckg)
+    return _result(NP1_STRUCTURE, list(dict.fromkeys(structure["details"] + text["details"])))
 
 
 def flow_report(article: dict, body: dict, rendered: Any, ckg: Any) -> list[dict]:
@@ -836,7 +896,7 @@ def run_structure_checks(article: dict, draft: dict, rendered: Any, ckg_view: An
         check_disagree(body, rendered, ckg_view),
         check_omitted_slots(article, body, rendered, type_def),
         check_public(rendered),
-        check_number_presentation(body, ckg_view),
+        *number_presentation_results(body, ckg_view),
         *check_flow_numbers(article, body, rendered, ckg_view),
     ]
 

@@ -273,7 +273,7 @@ class ScoringInS7Tests(unittest.TestCase):
         rendered = render_article(article, draft, view, W.config(), type_def=term_def())
         results = run_structure_checks(article, draft, rendered, view, type_def=term_def())
         failed = {r["id"]: r["details"] for r in SC.failed(results)}
-        for check in ("R-7-11", "num_refs", "NP-1", "MC-4"):
+        for check in ("R-7-11", "num_refs", "NP-1", "NP-1T", "MC-4"):
             self.assertNotIn(check, failed, failed.get(check))
         text = re.sub(r"<[^>]+>", "", rendered.pages["index.html"])
         text = re.sub(r"\[\d+\]", "", text)
@@ -355,8 +355,8 @@ class PromptRulesTests(unittest.TestCase):
         return PromptStore(util.ROOT / "prompts").render(name, input_text="{}", variables=self.VARS)
 
     def test_new_versions_are_selected(self):
-        self.assertEqual(self.render("write_article")[1], "write_article.v6")
-        self.assertEqual(self.render("write_repair")[1], "write_repair.v5")
+        self.assertEqual(self.render("write_article")[1], "write_article.v7")
+        self.assertEqual(self.render("write_repair")[1], "write_repair.v6")
 
     def test_digit_rule_and_breakdown_rules(self):
         for name in ("write_article", "write_repair"):

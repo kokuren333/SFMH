@@ -11,7 +11,10 @@ renderer and the gate (S8/S9):
   quantities must each carry a label: the text joining them may not consist only
   of the previous number's unit, punctuation and particles ("154研究、7837人のRCT").
   A reference to a composite text value that mixes several quantities without
-  labels ("154研究、7837人") is the same defect.
+  labels ("154研究、7837人") is the same defect. A date ("令和4年4月2日", E1) and a
+  per-unit label ("1日3回", "1子ごと", E2) are not separate quantities (GATE_FIX D-127);
+  ``pair_unlabeled`` is the one pair rule for written numbers, references and the
+  numbers inside a composite value.
 * **conversion** — the source wording of a number is kept. ``convert`` reads the
   few wordings that are converted in practice (English number words, kanji
   numerals, 「８割」) so that a converted value can be *detected* (MC-2 detail,
@@ -75,7 +78,12 @@ _LABEL_CHAR = re.compile(r"[A-Za-z぀-ヿ㐀-鿿Ａ-Ｚａ-ｚα-ωΑ-Ω]")
 _RANGE_ONLY = re.compile(r"^\s*(?:〜|～|~|–|—|−|-|‐|から|to)\s*$")
 _FRACTION_ONLY = re.compile(r"^\s*(?:/|／|人中|例中|件中|中|のうち|うち|of)\s*$")
 # "1回200 mg、1日3回": "1回" / "1日" is a per-unit label, not a quantity.
-_PER_UNIT = re.compile(r"(?<![0-9.])1\s*(回|日|週|か月|ヶ月|カ月|月|年|錠|時間|人|例)(あたり|当たり|につき)?(?=\s*[0-9])")
+# GATE_FIX E2 (D-127): "1子ごと", "1周期あたり": "1" + a counter + ごと（に）/あたり/当たり/につき
+# is a per-unit label too, whatever follows it ("通算６回まで(1子ごとに)"). Only "1": "2回ごと" is
+# not a per-unit label.
+_PER_UNIT_COUNTER = r"(回|日|週|か月|ヶ月|カ月|月|年|錠|時間|人|例|子|児|周期)"
+_PER_UNIT = re.compile(rf"(?<![0-9.])1\s*{_PER_UNIT_COUNTER}"
+                       r"(?:(?:ごとに|ごと|あたり|当たり|につき)|(?=\s*[0-9]))")
 # "95% CI" / "95%信頼区間": the CI level is part of the label of the interval.
 _CI_LEVEL = re.compile(r"[0-9]+(?:\.[0-9]+)?\s*[%％]\s*(?=(?:CI|信頼区間|ＣＩ))", re.I)
 # Direct numbers followed by a time/date unit qualify the sentence ("追跡3年で"); not quantities.
@@ -115,15 +123,63 @@ def count_with_percent(joiner: str, after: str) -> bool:
     return bool(_COUNT_UNIT.match(_nfkc(joiner))) and _nfkc(after).lstrip().startswith("%")
 
 
-def numbers_with_joiners(text: str) -> tuple[list[str], list[str]]:
-    """Numbers of a text (after the per-unit / CI-level masks) and the texts joining them."""
+def date_pair(joiner: str, after: str) -> bool:
+    """GATE_FIX E1 (D-127): "N年N月" / "N月N日" is one date, not two quantities.
+
+    The joiner is 「年」 alone and the second number is followed by 「月」, or the joiner
+    is 「月」 alone and the second number is followed by 「日」. "3年5人" stays two quantities.
+    """
+    j, a = _nfkc(joiner).strip(), _nfkc(after).lstrip()
+    return (j == "年" and a.startswith("月")) or (j == "月" and a.startswith("日"))
+
+
+def pair_unlabeled(joiner: str, after: str = "") -> bool:
+    """NP-1 on one adjacent number pair: True when the second number is a separate, unlabelled quantity.
+
+    ``joiner``: the text between the two numbers; ``after``: the text after the second
+    number. The one rule for every path (GATE_FIX P1, D-127): numbers written directly,
+    number references and the numbers inside a composite value (``unlabeled_pairs``) are
+    all judged here, so the same wording gets the same verdict. Not a separate quantity:
+    a range or a fraction (``pair_exempt``), a date (``date_pair``), a count with its
+    percentage (``count_with_percent``), or a joiner that names the second quantity
+    (``has_label``). Per-unit labels ("1日", "1子ごと") are removed before pairing
+    (``_mask``; ``per_unit_number`` for a reference).
+    """
+    return not (pair_exempt(joiner) or date_pair(joiner, after) or count_with_percent(joiner, after)
+                or has_label(joiner))
+
+
+def per_unit_number(num: str, ahead: str) -> bool:
+    """A number reference showing "1" that forms a per-unit label with the text after it.
+
+    ``ahead``: the text after the number (up to and including the next number). The
+    same ``_PER_UNIT`` as the mask of written text ("{{num}}子ごと" with the reference
+    showing 1 reads as "1子ごと", GATE_FIX P1).
+    """
+    return _nfkc(num).strip() == "1" and bool(_PER_UNIT.match("1" + _nfkc(ahead)))
+
+
+def segments(text: str) -> tuple[str, list[str], list[str], str]:
+    """``(head, numbers, joiners, tail)`` of a text after the per-unit / CI-level masks.
+
+    ``head`` is the text before the first number and ``tail`` the text after the last,
+    so that head + n0 + j0 + n1 ... + tail is the whole (masked) text.
+    """
     t = _mask(_nfkc(text))
-    nums, joins, pos = [], [], None
+    nums, joins, pos, head = [], [], None, t
     for m in _NUM_RE.finditer(t):
-        if pos is not None:
+        if pos is None:
+            head = t[:m.start()]
+        else:
             joins.append(t[pos:m.start()])
         nums.append(m.group(0).replace(",", ""))
         pos = m.end()
+    return head if nums else t, nums, joins, t[pos:] if nums else ""
+
+
+def numbers_with_joiners(text: str) -> tuple[list[str], list[str]]:
+    """Numbers of a text (after the per-unit / CI-level masks) and the texts joining them."""
+    _head, nums, joins, _tail = segments(text)
     return nums, joins
 
 
@@ -134,9 +190,8 @@ def unlabeled_pairs(text: str) -> list[tuple[str, str, str]]:
     ends = [m.end() for m in _NUM_RE.finditer(t)]
     out = []
     for i, j in enumerate(joins):
-        if pair_exempt(j) or has_label(j) or count_with_percent(j, t[ends[i + 1]:] if i + 1 < len(ends) else ""):
-            continue
-        out.append((nums[i], j, nums[i + 1]))
+        if pair_unlabeled(j, t[ends[i + 1]:] if i + 1 < len(ends) else ""):
+            out.append((nums[i], j, nums[i + 1]))
     return out
 
 

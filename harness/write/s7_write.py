@@ -22,6 +22,14 @@ scoring group is cited on the top and, if not, asks the writer once to add them
 (``meta.scoring``). Never a stop condition. The job's own claims (candidates,
 ``required_top``) include S4's canonical versions (``job_claim_ids``, D-120).
 
+GATE_FIX (D-128, D-129): after the first write and after every repair round the machine
+post-processing (`number_postprocess`) decides the absolute-measure note of relative key
+numbers (R-7-7) and adds the source wording beside converted values (NP-1 (c));
+`meta.number_postprocess`. In a repair round it runs before the regression check: a
+replaced block that passed a block check and newly fails it is put back as it was, unless
+a stop-level item of the round targeted it (`repair_keep.revert_regressions`,
+`meta.repair_reverted`); then the required top claims are kept (P1). Not in reuse mode.
+
 WS-7: S9's `writing_hints` (WA-3, WA-4; "直せるなら直す") ride along in the
 repair input only for blocks this round rewrites anyway. They never start a
 repair, never widen the rewritten blocks and never drop claims.
@@ -44,6 +52,7 @@ from harness.errors import PermanentError, SchemaError
 from . import disclosure as D
 from . import draft as DR
 from . import modules as M
+from . import number_postprocess as NPP
 from . import numbers as NP
 from . import repair_keep as RK
 from . import scoring as SG
@@ -476,7 +485,13 @@ def _repairs_key(repairs: list, advice: list) -> str:
     return util.sha256_json({"repairs": repairs, "advice": advice})[:16]
 
 
-def _apply_replacements(body: dict, replacements: list[dict], allowed: set) -> list[str]:
+def _apply_replacements(body: dict, replacements: list[dict], allowed: set, units: list | None = None) -> list[str]:
+    """Apply the writer's replacement blocks inside the allowed targets; returns the applied places.
+
+    ``units`` (A-4, D-129) receives one ``{"page", "slot", "index", "blocks"}`` per
+    block replacement (``index`` is the pre-repair index, None for the whole slot;
+    ``blocks`` are the inserted block objects) for ``repair_keep.revert_regressions``.
+    """
     applied = []
     # Higher block indexes first so earlier indexes stay valid.
     def order(r):
@@ -505,6 +520,9 @@ def _apply_replacements(body: dict, replacements: list[dict], allowed: set) -> l
         else:
             target[:] = new_blocks
             applied.append(f"{page}/{slot}")
+            index = None
+        if units is not None:
+            units.append({"page": page, "slot": slot, "index": index, "blocks": list(new_blocks)})
     return applied
 
 
@@ -713,15 +731,27 @@ def _run(ctx: Any, rw: str) -> dict:
             return dict(res.output, _writing=stamp, _prompt_version=res.prompt_version)
 
         result = ctx.memo(f"repair_{key}{rw}", repair_call)
-        applied = _apply_replacements(body, result.get("replacements") or [], allowed)
+        units: list = []
+        applied = _apply_replacements(body, result.get("replacements") or [], allowed, units)
         dropped = {c for r in repairs for c in (r.get("drop_claim_ids") or [])}
         if dropped:
             _drop_blocks_citing(body, dropped)
+        # D-128 (A-2/A-3): the machine's own fixes first, so that A-4 below only sees
+        # what the machine cannot fix (a rewritten key number gets its absolute note back).
+        NPP.apply(body, ckg, excluded=excluded | dropped)
+        # D-129 (A-4): a replaced block that passed a block check before and newly fails it
+        # is put back as it was, unless a stop-level item of this round targeted it.
+        reverted = RK.revert_regressions(previous, body, ckg, units=units, stop=RK.stop_targets(repairs),
+                                         excluded=excluded | dropped)
         # P1 (D-95, G-4 の 2, G-6): a repair only adds. Required top claims (MC-6) that the
         # rewrite lost are put back mechanically; claims the gate dropped (D-59) are not.
         kept = RK.keep_required(previous, body, ckg, targets=opened, excluded=excluded | dropped)
-        meta = dict(meta, repairs_applied=applied_keys + [key], excluded_claim_ids=sorted(excluded))
+        meta = dict(body.get("meta") or meta, repairs_applied=applied_keys + [key],
+                    excluded_claim_ids=sorted(excluded))
         meta["repair_kept_required"] = list(meta.get("repair_kept_required") or []) + [dict(repair_key=key, **kept)]
+        if reverted:
+            meta["repair_reverted"] = list(meta.get("repair_reverted") or []) + \
+                [dict(repair_key=key, **r) for r in reverted]
         if advice_pending:
             meta["advice_applied"] = True
         if result.get("_writing"):  # memo values written before WS-6 have no stamp
@@ -776,6 +806,11 @@ def _run(ctx: Any, rw: str) -> dict:
 
     if mode != "reuse":
         body = _complete_glossary(ctx, models, title, body, entity_refs, ckg, rw)
+        # D-128 (A-2/A-3): the absolute-measure note of relative key numbers and the source
+        # wording of converted values are decided by the machine, after the first write and
+        # after every repair round (idempotent; recorded in meta.number_postprocess). Before
+        # ``assemble`` so that the claim usage includes the absolute claims it adds.
+        NPP.apply(body, ckg, excluded=excluded)
 
     now = util.now_iso()
     article_base = {

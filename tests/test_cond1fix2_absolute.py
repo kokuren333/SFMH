@@ -63,7 +63,9 @@ class ReplayTests(unittest.TestCase):
             res = SC.check_key_numbers(self.body, self.view)
         self.assertFalse(res["passed"])
         recorded = next(p for p in self.fx["s9"]["_reason"].split(" / ") if "（R-7-7）" in p)
-        self.assertEqual("；".join(res["details"]), recorded.split(": ", 1)[1])
+        # D-131: the recorded message carried the old wording of the note
+        self.assertEqual("；".join(res["details"]),
+                         recorded.split(": ", 1)[1].replace("「原典に記載なし」", "「確認した原文の範囲に記載なし」"))
         self.assertIn("R-7-7", self.fx["s9"]["build_blockers"])
 
 

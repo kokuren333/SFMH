@@ -673,6 +673,8 @@ def plan_job(services, store: CKGStore, db: JobDB, data: Path, job_id: str, entr
         return rep
     checks = result.pop("checks")
     rep["gate"] = result
+    # D-130: S9's residual checks stay with the merged article (disclosure panel), as S10 does.
+    proposal["article"] = D.with_residuals(proposal["article"], result["s9"].get("residual_checks"))
     if edits:  # (f): nothing fails that did not fail on the unedited draft
         with tempfile.TemporaryDirectory(prefix="sfmh-pr-view-") as empty:
             base = propose(store, CKGView(store, view_dir if view_dir is not None else empty), job, job["body"],

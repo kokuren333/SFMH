@@ -592,7 +592,8 @@ def key_number_details(block: dict, rc: Any) -> Markup:
                                  "origin": Markup("、").join(origin),
                                  "cites": rc.cite([ac["id"]], individual=True)})
             if not absolute and not has_arm_absolute(claim) and block.get("absolute_unavailable"):
-                absolute_note = "絶対値は原典に記載なし"
+                # D-131 (B-2): the machine can only confirm absence within the source text it read.
+                absolute_note = "絶対値は、確認した原文の範囲に記載なし"
         # D-68: on the top page a key number is cited right after the number itself.
         cites = rc.cite([claim["id"]], individual=True) if getattr(rc, "defer", False) else Markup("")
         withheld_ref = rc.withheld_ref(claim["id"]) if row["withheld"] and hasattr(rc, "withheld_ref") else Markup("")

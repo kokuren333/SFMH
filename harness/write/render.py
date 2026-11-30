@@ -766,6 +766,9 @@ def disclosure_view(article: dict, omitted: list[str]) -> dict:
             view["e"] = [{"label": f"{i['id']} {D.HARM_ITEMS.get(i['id'], '')}".strip(),
                           "status": "達成" if i.get("passed") else (D.NOT_APPLICABLE if i.get("passed") is None else "未達"),
                           "note": i.get("note", "")} for i in e.get("items", [])]
+    # D-130: S9's residual checks (NP-1T, NP-2) kept with the article; shown only when present.
+    view["residuals"] = D.residual_view(disc.get(D.RESIDUALS_KEY))
+    view["residuals_title"] = D.RESIDUALS_TITLE
     return view
 
 

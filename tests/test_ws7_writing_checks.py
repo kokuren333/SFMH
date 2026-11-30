@@ -349,7 +349,7 @@ class RideAlongTests(unittest.TestCase):
         text, version = PromptStore(util.ROOT / "prompts").render(
             "write_repair", input_text="{}", variables={"title": "t", "article_type": "cq", "writing_fragment": "-",
                                                          "writing_values": "-"})
-        self.assertEqual(version, "write_repair.v5")
+        self.assertEqual(version, "write_repair.v6")
         task = text[text.index("# ④ "):]
         self.assertIn("`WA-3`・`WA-4`", task)
         self.assertIn("事実・数字・数値参照・必須の claim・留保は変えず、文末の言い方だけを直します", task)

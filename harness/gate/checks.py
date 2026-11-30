@@ -50,14 +50,17 @@ BUILD = {"MC-4", "MC-5", "MC-7", "MC-9", "MC-10", "MC-12", "MC-13", "MC-14", "MC
          "draft_schema", "slots_required", "R-7-7", "R-14-6", "NP-1"}
 # D-67: repaired while the repair budget lasts, kept as a residual afterwards (never
 # blocks): participant-flow numbers of the evidence that the article does not show.
-REPAIR_ONLY = {"NP-2"}
+# GATE_FIX B-1 (D-130, replacing D-67's clause for this part): NP-1T, the text part of
+# NP-1 (unlabelled numbers side by side in one sentence). NP-1, the structure part,
+# stays in BUILD.
+REPAIR_ONLY = {"NP-2", "NP-1T"}
 # WS-7: writing checks, recorded only (S9 ``writing_checks``). Never blocking, never a
 # repair round and never the advice return (G-1; WS-6 の引き継ぎ 12).
 RECORD = {"WA-1", "WA-2", "WA-3", "WA-4"}
 GATE_NAMES = {"G1": "G1 捏造引用", "G2": "G2 数字の誤り", "G3": "G3 禁忌・重大な害の欠落",
               "G4": "G4 害の十分性未達"}
 CHECK_ORDER = [f"MC-{i}" for i in range(1, 17)] + ["D-10", "draft_schema", "slots_required", "R-7-7", "R-14-6",
-                                                  "NP-1", "NP-2", "NP-3"]
+                                                  "NP-1", "NP-1T", "NP-2", "NP-3"]
 # Structure-check results folded into an MC (same requirement, one report line).
 FOLD_INTO = {"R-7-11": "MC-2", "num_refs": "MC-2", "R-6-13": "MC-8", "D-37": "MC-14"}
 
@@ -79,7 +82,7 @@ def blocking_failures(results: Iterable[dict]) -> list[dict]:
 
 
 def repair_only_failures(results: Iterable[dict]) -> list[dict]:
-    """Failures repaired while the budget lasts but never blocking (D-67 NP-2)."""
+    """Failures repaired while the budget lasts but never blocking (D-67 NP-2, D-130 NP-1T)."""
     return [r for r in results if not r["passed"] and r.get("blocking") == "repair"]
 
 

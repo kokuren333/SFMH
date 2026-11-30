@@ -1,0 +1,134 @@
+{
+ "_source": "job_733bcc0c2c36e6c9 (GATE_STRICTNESS_DECISION Q1): draft.json modules.pico.blocks[6,7,9,10], the claims they cite (ckg_diff/claim), the NP-1 details of stages/S9/output.json (returns=3)",
+ "blocks": {
+  "6": {
+   "claim_ids": [
+    "clm_7da80524e7d7f7c1"
+   ],
+   "text": "女性の年齢が40歳未満の場合、胚移植の回数上限は{{num:clm_7da80524e7d7f7c1:numeric.value}}（1子ごと）とされています。",
+   "type": "claim"
+  },
+  "7": {
+   "claim_ids": [
+    "clm_7529305ac049428d"
+   ],
+   "text": "女性の年齢が40歳以上43歳未満の場合は、胚移植の回数上限が{{num:clm_7529305ac049428d:numeric.value}}（1子ごと）とされています。",
+   "type": "claim"
+  },
+  "9": {
+   "claim_ids": [
+    "clm_d88210706b953624"
+   ],
+   "text": "対象は、43歳の誕生日を次の期間に迎える人です。期間の開始は令和{{num:clm_d88210706b953624:numeric.value_part.0}}年{{num:clm_d88210706b953624:numeric.value_part.1}}月{{num:clm_d88210706b953624:numeric.value_part.2}}日、終了は同年{{num:clm_d88210706b953624:numeric.value_part.3}}月{{num:clm_d88210706b953624:numeric.value_part.4}}日です。この期間中に治療を開始すれば、43歳になってからでも、採卵から胚移植までの一連の治療1回に限り保険診療を受けられます。",
+   "type": "claim"
+  },
+  "10": {
+   "claim_ids": [
+    "clm_1bc6ecfd158ba55e"
+   ],
+   "text": "対象は、令和4年4月2日から同年9月30日までに40歳の誕生日を迎える人です。同じ期間中に治療を開始した場合の回数上限は{{num:clm_1bc6ecfd158ba55e:numeric.value}}です。",
+   "type": "claim"
+  }
+ },
+ "claims": {
+  "clm_7da80524e7d7f7c1": {
+   "id": "clm_7da80524e7d7f7c1",
+   "record_type": "claim",
+   "claim_type": "insurance",
+   "status": "active",
+   "text": "初めての治療開始時点で女性が40歳未満の場合、胚移植の回数上限は1子ごとに通算6回である。",
+   "evidence": [
+    "snp_8b7a554b3b9309ec"
+   ],
+   "numeric": {
+    "arms": [],
+    "ci_high": null,
+    "ci_level": null,
+    "ci_low": null,
+    "follow_up": null,
+    "measure": "胚移植回数の上限",
+    "population": "初めての治療開始時点で40歳未満の女性",
+    "source_expression": "通算６回まで(1子ごとに)",
+    "stage": "not_applicable",
+    "unit": "回",
+    "value": "通算６回まで"
+   }
+  },
+  "clm_7529305ac049428d": {
+   "id": "clm_7529305ac049428d",
+   "record_type": "claim",
+   "claim_type": "insurance",
+   "status": "active",
+   "text": "初めての治療開始時点で女性が40歳以上43歳未満の場合、胚移植の回数上限は1子ごとに通算3回である。",
+   "evidence": [
+    "snp_8b7a554b3b9309ec"
+   ],
+   "numeric": {
+    "arms": [],
+    "ci_high": null,
+    "ci_level": null,
+    "ci_low": null,
+    "follow_up": null,
+    "measure": "胚移植回数の上限",
+    "population": "初めての治療開始時点で40歳以上43歳未満の女性",
+    "source_expression": "通算３回まで(1子ごとに)",
+    "stage": "not_applicable",
+    "unit": "回",
+    "value": "通算３回まで"
+   }
+  },
+  "clm_d88210706b953624": {
+   "id": "clm_d88210706b953624",
+   "record_type": "claim",
+   "claim_type": "insurance",
+   "status": "active",
+   "text": "令和4年4月2日から同年9月30日までに43歳の誕生日を迎える人は、その期間中に治療を開始すれば、43歳になった後でも採卵から胚移植までの一連の治療1回に限り保険診療を受けられる。",
+   "evidence": [
+    "snp_1b5413a7c1407493"
+   ],
+   "numeric": {
+    "arms": [],
+    "ci_high": null,
+    "ci_level": null,
+    "ci_low": null,
+    "follow_up": null,
+    "measure": "経過措置の対象となる治療開始期間",
+    "population": "令和4年4月2日から同年9月30日までの間に43歳の誕生日を迎える人",
+    "source_expression": "令和４年４月２日から同年９月30日まで",
+    "stage": "not_applicable",
+    "unit": null,
+    "value": "令和４年４月２日〜同年９月30日"
+   }
+  },
+  "clm_1bc6ecfd158ba55e": {
+   "id": "clm_1bc6ecfd158ba55e",
+   "record_type": "claim",
+   "claim_type": "insurance",
+   "status": "active",
+   "text": "令和4年4月2日から同年9月30日までに40歳の誕生日を迎える人は、その期間中に治療を開始すれば、胚移植の回数上限は通算6回となる。",
+   "evidence": [
+    "snp_62ce7004224a7bc1"
+   ],
+   "numeric": {
+    "arms": [],
+    "ci_high": null,
+    "ci_level": null,
+    "ci_low": null,
+    "follow_up": null,
+    "measure": "胚移植回数の上限",
+    "population": "令和4年4月2日から同年9月30日までの間に40歳の誕生日を迎える人",
+    "source_expression": "通算６回",
+    "stage": "not_applicable",
+    "unit": "回",
+    "value": "通算６回"
+   }
+  }
+ },
+ "s9_np1_details": [
+  "pico/blocks[6]: 1 文に複数の量がラベルなしで並ぶ（「6(1」。量ごとにラベルを付ける: 例「RCT 154件、参加者合計 7837人」）",
+  "pico/blocks[7]: 1 文に複数の量がラベルなしで並ぶ（「3(1」。量ごとにラベルを付ける: 例「RCT 154件、参加者合計 7837人」）",
+  "pico/blocks[9]: 1 文に複数の量がラベルなしで並ぶ（「4年4」。量ごとにラベルを付ける: 例「RCT 154件、参加者合計 7837人」）",
+  "pico/blocks[9]: 1 文に複数の量がラベルなしで並ぶ（「4月2」。量ごとにラベルを付ける: 例「RCT 154件、参加者合計 7837人」）",
+  "pico/blocks[9]: 1 文に複数の量がラベルなしで並ぶ（「9月30」。量ごとにラベルを付ける: 例「RCT 154件、参加者合計 7837人」）"
+ ]
+}

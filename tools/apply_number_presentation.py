@@ -89,12 +89,13 @@ def scan(store, config, article) -> dict:
         counts[f["status"]] = counts.get(f["status"], 0) + 1
     return {
         "slug": article["slug"],
-        "np1": by_id["NP-1"]["details"],
+        # D-130: NP-1 (structure part) and NP-1T (text part) are both reported here.
+        "np1": by_id["NP-1"]["details"] + by_id.get("NP-1T", {}).get("details", []),
         "flow_counts": counts,
         "flow_not_shown": [f for f in flow if f["status"] != "shown"],
         "flow_shown": [f for f in flow if f["status"] == "shown"],
         "other_failures": [f"{r['id']}: {d}" for r in results if not r["passed"]
-                           and r["id"] not in ("NP-1", "NP-2", "NP-3") for d in r["details"]],
+                           and r["id"] not in ("NP-1", "NP-1T", "NP-2", "NP-3") for d in r["details"]],
     }
 
 

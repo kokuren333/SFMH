@@ -1,13 +1,15 @@
 """Mechanically assembled parts of an article (no model involved).
 
 Citations [n], the disclosure panel data (R-7-12 (a)-(e)), the minimum
-caveats of the conclusion box (R-7-6), freshness labels (R-11-12) and the
+caveats of the conclusion box (R-7-6), freshness labels (R-11-12), the rows of
+the residual checks S9 kept after the repair budget (NP-1T, NP-2; D-130) and the
 display labels shared by the renderer and S7. Everything here is a pure
 function of CKG records so the renderer stays deterministic (R-2-5).
 """
 
 from __future__ import annotations
 
+import re
 from typing import Any, Iterable
 
 NOT_APPLICABLE = "該当なし"
@@ -283,6 +285,87 @@ def build_disclosure(*, type_id: str, type_name: str, provisional: bool,
               "secondary_conclusion": bool(secondary)},
         "e": harm,
     }
+
+
+# ---------------------------------------------------------------------------
+# Residual checks after the repair budget (S9 ``residual_checks``)
+# ---------------------------------------------------------------------------
+
+#: Checks kept as residuals after the repair budget (``checks.REPAIR_ONLY``) and their panel labels.
+RESIDUAL_LABELS = {
+    "NP-1T": "量のラベルのない数字の並び",   # GATE_FIX B-1 (D-130)
+    "NP-2": "記事にない途中経過の数字",      # D-67
+}
+_RESIDUAL_WHERE = re.compile(r"^([a-z0-9_]+)/([a-z_]+)\[(\d+)\]:\s*")
+_RESIDUAL_SEQUENCE = re.compile(r"「([^」]*)」")
+
+
+def residual_items(check_id: str, details: Iterable[str]) -> list[dict]:
+    """Rows of one residual check: the place and the offending sequence of each detail.
+
+    ``details`` are the check's own details. The place is the block location they start
+    with (``page/slot[i]``, structure checks); ``block_index`` is None when a detail has
+    none (NP-2 is about the evidence, not a block). The sequence is the first 「…」 of the
+    detail (NP-1T: the numbers and their joiner as the sentence lines them up; NP-2: the
+    evidence context).
+    """
+    out = []
+    for detail in details:
+        m = _RESIDUAL_WHERE.match(detail)
+        rest = detail[m.end():] if m else detail
+        seq = _RESIDUAL_SEQUENCE.search(rest)
+        out.append({"check_id": check_id, "label": RESIDUAL_LABELS.get(check_id, check_id),
+                    "page": m.group(1) if m else None, "slot": m.group(2) if m else None,
+                    "block_index": int(m.group(3)) if m else None,
+                    "location": f"{m.group(1)}/{m.group(2)}[{m.group(3)}]" if m else "",
+                    "sequence": seq.group(1) if seq else "", "detail": rest})
+    return out
+
+
+def residual_view(residual_checks: Iterable[dict] | None) -> list[dict]:
+    """Display rows of the disclosure panel for the residual checks S9 kept (fixed format).
+
+    ``residual_checks``: S9's ``residual_checks`` (``{"id", "details"[, "items"]}``).
+    Each row: ``{"check_id", "label", "location", "sequence", "text"}``; ``text`` is the
+    line shown to the reader ("量のラベルのない数字の並び: pico/blocks[9]「6(1」").
+    """
+    rows: list[dict] = []
+    for rc in residual_checks or []:
+        items = rc.get("items") or residual_items(rc.get("id", ""), rc.get("details") or [])
+        for i in items:
+            place = f" {i['location']}" if i.get("location") else ""
+            seq = f"「{i['sequence']}」" if i.get("sequence") else ""
+            rows.append({"check_id": i["check_id"], "label": i["label"], "location": i.get("location") or "",
+                         "sequence": i.get("sequence") or "", "text": f"{i['label']}:{place}{seq}"})
+    return rows
+
+
+#: Key of ``article.disclosure`` that keeps S9's residual checks with the article (D-130).
+RESIDUALS_KEY = "residuals"
+RESIDUALS_TITLE = "修復の枠の後に残った数字の提示の指摘"
+
+
+def with_residuals(article: dict, residual_checks: Iterable[dict] | None) -> dict:
+    """A copy of ``article`` whose disclosure keeps S9's residual checks (D-130).
+
+    Stored as ``disclosure.residuals`` = ``[{"id", "details", "items"}]`` so that every
+    later render (S10, S11, ``tools/rerender_published.py``) shows them from the CKG
+    article record. Without residuals the key is removed, so the article (and its pages)
+    stays as it was. Idempotent.
+    """
+    out = dict(article)
+    disc = dict(out.get("disclosure") or {})
+    rows = [{"id": r.get("id", ""), "details": list(r.get("details") or []),
+             "items": r.get("items") or residual_items(r.get("id", ""), r.get("details") or [])}
+            for r in residual_checks or [] if r.get("details")]
+    if rows:
+        disc[RESIDUALS_KEY] = rows
+    elif RESIDUALS_KEY in disc:
+        del disc[RESIDUALS_KEY]
+    else:
+        return out
+    out["disclosure"] = disc
+    return out
 
 
 def disclosure_errors(disclosure: Any) -> list[str]:

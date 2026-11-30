@@ -28,6 +28,7 @@ from tests.fixtures_cond1fix3 import FixtureView, load
 D = "clm_00000000000000d1"   # dabigatran dose, as in the job
 K = "clm_00000000000000d2"   # composite value (not a source wording)
 R1, R2, R3 = "clm_00000000000000e1", "clm_00000000000000e2", "clm_00000000000000e3"
+R4 = "clm_00000000000000e4"   # a source wording with no label before its number
 SRC = "1回150mg（75mgカプセルを2カプセル）を1日2回"
 
 
@@ -47,6 +48,7 @@ class CKG:
             R1: claim(R1, {"value": "≧ 1.5", "source_expression": "血清 Cr ≧ 1.5 mg/dL"}),
             R2: claim(R2, {"value": "≧ 80", "source_expression": "年齢≧ 80 歳"}),
             R3: claim(R3, {"value": "≦ 60", "source_expression": "体重≦ 60 kg"}),
+            R4: claim(R4, {"value": "80", "source_expression": "80 歳以上"}),
         }
 
     def get(self, rt, rid):
@@ -100,7 +102,9 @@ class SourceWordingTests(unittest.TestCase):
                  f"{Q0}mg、{Q1}回（75mgカプセルを{Q2}カプセル）経口投与します（原文の表記: {S}）。",
                  "154研究、7837人のRCTが含まれた（原文の表記: " + ref(R1, "numeric.source_expression") + "）。",
                  # an unmarked source wording of a claim the sentence does not label is not isolated
-                 "154研究（" + ref(R2, "numeric.source_expression") + "）のRCTが含まれた。")
+                 # (GATE_FIX D-127: a wording with no label before its number, since the text of a
+                 # referenced value is now read as the page shows it -- 「年齢≧ 80 歳」 labels its 80)
+                 "154研究（" + ref(R4, "numeric.source_expression") + "）のRCTが含まれた。")
         for text in cases:
             with self.subTest(text=text):
                 self.assertTrue(any("ラベルなしで並ぶ" in p for p in self.problems(text)), (text, self.problems(text)))

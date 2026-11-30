@@ -25,11 +25,20 @@ puts the lost ones back. No model is called.
      gets its numbers drawn from the payload by the renderer, and keeps the
      absolute-measure fields of its old block (R-7-7). The rewritten block that
      dropped the claim is left as the repair wrote it, so the fixed defect
-     (R-7-11, NP-1, a review finding) does not come back.
+     (R-7-11, NP-1 / NP-1T, a review finding) does not come back.
   Every candidate block must pass the deterministic block checks the gate runs
-  on it (draft schema, MC-4, R-7-11, number references, NP-1, R-7-7, and the
-  per-claim MC-2). A claim no candidate can carry is left out and recorded;
+  on it (draft schema, MC-4, R-7-11, number references, NP-1 and NP-1T (both
+  parts, ``check_number_presentation``), R-7-7, and the per-claim MC-2). A claim no candidate can carry is left out and recorded;
   MC-6 then stops as before (the gate is unchanged).
+
+GATE_FIX A-4 (D-129), ``revert_regressions``: after a repair round is applied
+(and after the machine post-processing of ``number_postprocess``, so only what
+the machine cannot fix counts), each replaced block is checked with the same
+deterministic block checks (``block_failures``) before and after the repair. A
+block that passed a check before and newly fails it is put back as it was before
+the repair, unless it was itself the target of a stop-level item of the round
+(``is_stop_level``: gate and build checks, review defects). Recorded by S7 in
+``meta.repair_reverted``.
 """
 
 from __future__ import annotations
@@ -135,29 +144,56 @@ def claim_text_block(claim: dict, slot: str, old_block: dict | None, ckg: Any, e
     return block
 
 
-def block_problems(block: dict, slot: str, ckg: Any, excluded: set, article_type: str = "cq") -> list[str]:
-    """Deterministic checks the gate runs on one block (empty when it passes)."""
+#: ``block_failures`` key of a block citing a missing, inactive or gate-dropped claim.
+CLAIMS = "claims"
+
+
+def block_failures(block: dict, page: str, slot: str, ckg: Any, excluded: set,
+                   article_type: str = "cq") -> dict[str, list[str]]:
+    """Deterministic checks the gate runs on one block: failing check ID -> details.
+
+    The block is checked alone in its own place (an article-top slot, or a
+    module page); empty when it passes.
+    """
     from harness.gate import checks as C  # the gate's per-claim MC-2 (D-65); imported late
     mini = DR.empty_body(article_type)
-    mini["top"][slot] = [block]
-    problems = [f"draft_schema: {e}" for e in DR.errors(mini)]
+    if page == "top":
+        mini["top"][slot] = [block]
+    else:
+        mini["modules"][page] = {"title": page, "blocks": [block]}
+    out: dict[str, list[str]] = {}
+
+    def add(cid: str, details: Iterable[str]) -> None:
+        details = list(details)
+        if details:
+            out.setdefault(cid, []).extend(details)
+
+    add("draft_schema", DR.errors(mini))
     for cid in block_claim_ids(block):
         c = ckg.get("claim", cid)
         if cid in excluded:
-            problems.append(f"claim {cid} はゲートが外すよう指示した claim")
+            add(CLAIMS, [f"claim {cid} はゲートが外すよう指示した claim"])
         elif c is None or c.get("status", "active") != "active":
-            problems.append(f"claim {cid} が存在しないか有効でない")
+            add(CLAIMS, [f"claim {cid} が存在しないか有効でない"])
     checks = [SC.check_unsourced_claims(mini, ckg), SC.check_direct_numbers(mini, ckg),
               SC.check_num_refs(mini, ckg), SC.check_number_presentation(mini, ckg)]
-    if slot == "key_numbers":
+    if page == "top" and slot == "key_numbers":
         checks.append(SC.check_key_numbers(mini, ckg))
     for r in checks:
         if not r["passed"]:
-            problems += [f"{r['id']}: {d}" for d in r["details"]]
-    for cid in {c for c, _p in (ref for t in DR.block_texts(block) for ref in DR.num_refs(t))}:
+            add(r["id"], r["details"])
+    for cid in sorted({c for c, _p in (ref for t in DR.block_texts(block) for ref in DR.num_refs(t))}):
         claim = ckg.get("claim", cid)
         if claim is not None:
-            problems += [f"MC-2: {d}" for d in C.claim_number_check(claim, mini, ckg)[1]]
+            add("MC-2", C.claim_number_check(claim, mini, ckg)[1])
+    return out
+
+
+def block_problems(block: dict, slot: str, ckg: Any, excluded: set, article_type: str = "cq") -> list[str]:
+    """Deterministic checks the gate runs on one article-top block (empty when it passes)."""
+    problems = []
+    for cid, details in block_failures(block, "top", slot, ckg, excluded, article_type).items():
+        problems += [d if cid == CLAIMS else f"{cid}: {d}" for d in details]
     return problems
 
 
@@ -242,4 +278,105 @@ def keep_required(before: dict, body: dict, ckg: Any, *, targets: Iterable[tuple
     for block, slot, how, origin, carried in inserted:
         index = next(k for k, b in enumerate(top.get(slot) or []) if b is block)
         record["restored"].append({"claim_ids": carried, "how": how, "from": origin, "to": f"top/{slot}[{index}]"})
+    return record
+
+
+# ---------------------------------------------------------------------------
+# A-4 (D-129): a repair does not break a block that passed
+# ---------------------------------------------------------------------------
+
+def is_stop_level(item: dict) -> bool:
+    """An S9 repair item that stops publication after the budget (gate / build checks, review defects).
+
+    Repair-only checks (``checks.REPAIR_ONLY``: NP-2 and the like), recorded checks,
+    S8 advice and writing hints are not stop level.
+    """
+    from harness.gate import checks as C  # imported late, as block_failures does
+    if not isinstance(item, dict):
+        return False
+    cid = item.get("check_id")
+    if cid in C.REPAIR_ONLY or cid in C.RECORD:
+        return False
+    return cid == "S8" or bool(item.get("gate")) or cid in C.GATE_OF or cid in C.BUILD
+
+
+def stop_targets(repairs: Iterable[dict]) -> set[tuple]:
+    """``(page, slot, index)`` targeted by the stop-level repairs of a round (index None: whole slot)."""
+    out = set()
+    for r in repairs:
+        t = r.get("target") if isinstance(r, dict) else None
+        if not is_stop_level(r) or not isinstance(t, dict) or not t.get("page"):
+            continue
+        slot = t.get("slot") or ("blocks" if t["page"] != "top" else None)
+        if slot:
+            out.add((t["page"], slot, t.get("block_index") if isinstance(t.get("block_index"), int) else None))
+    return out
+
+
+def _slot_list(body: dict, page: str, slot: str) -> list | None:
+    if page == "top":
+        blocks = (body.get("top") or {}).get(slot)
+    else:
+        blocks = ((body.get("modules") or {}).get(page) or {}).get("blocks")
+    return blocks if isinstance(blocks, list) else None
+
+
+def _failing(blocks: list, page: str, slot: str, ckg: Any, excluded: set, article_type: str) -> dict:
+    out: dict[str, list[str]] = {}
+    for b in blocks:
+        if isinstance(b, dict):
+            for cid, details in block_failures(b, page, slot, ckg, excluded, article_type).items():
+                out.setdefault(cid, []).extend(details)
+    return out
+
+
+def revert_regressions(before: dict, body: dict, ckg: Any, *, units: Iterable[dict], stop: set,
+                       excluded: Iterable[str]) -> list[dict]:
+    """Put back the pre-repair version of replaced blocks that newly fail a block check; mutates ``body``.
+
+    ``units`` are the replacements S7 applied this round: ``page``, ``slot``,
+    ``index`` (the pre-repair block index, or None for the whole slot) and
+    ``blocks`` (the inserted block objects, found again in ``body`` by identity,
+    so the comparison runs on what is there after the D-59 drops and the machine
+    post-processing). The deterministic block checks of ``block_failures`` run
+    on the pre-repair block(s) and on the inserted ones; a check that passed
+    before and fails after reverts the unit, except when the pre-repair block was
+    the target of a stop-level item of the round (``stop``, see ``stop_targets``;
+    for a whole-slot unit, any stop-level item on the slot): that defect is the
+    repair's job and goes to the next round or stops as before. A pre-repair
+    block citing an excluded claim (D-59) is never put back. Returns the record
+    (one entry per reverted unit).
+    """
+    excluded = set(excluded)
+    article_type = body.get("article_type") or before.get("article_type") or "cq"
+    record = []
+    for u in units:
+        page, slot, index = u["page"], u["slot"], u.get("index")
+        old_list = _slot_list(before, page, slot) or []
+        if isinstance(index, int):
+            old = old_list[index:index + 1]
+            stopped = (page, slot, index) in stop or (page, slot, None) in stop
+        else:
+            old = list(old_list)
+            stopped = any(t[:2] == (page, slot) for t in stop)
+        current = _slot_list(body, page, slot)
+        if not old or stopped or current is None:
+            continue
+        inserted = [k for k, b in enumerate(current) if any(b is n for n in u.get("blocks") or [])]
+        if not inserted:
+            continue
+        if any(set(block_claim_ids(b)) & excluded for b in old if isinstance(b, dict)):
+            continue
+        before_fail = _failing(old, page, slot, ckg, excluded, article_type)
+        after_fail = _failing([current[k] for k in inserted], page, slot, ckg, excluded, article_type)
+        new_fail = sorted(cid for cid in after_fail if cid not in before_fail)
+        if not new_fail:
+            continue
+        at = inserted[0]
+        for k in reversed(inserted):
+            del current[k]
+        current[at:at] = copy.deepcopy(old)
+        where = f"{page}/{slot}[{index}]" if isinstance(index, int) else f"{page}/{slot}"
+        record.append({"where": where, "failed_checks": new_fail,
+                       "details": [f"{cid}: {d}" for cid in new_fail for d in after_fail[cid]][:5]})
     return record

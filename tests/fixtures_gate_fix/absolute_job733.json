@@ -1,0 +1,422 @@
+{
+  "job_id": "job_733bcc0c2c36e6c9",
+  "key_numbers_final": [
+    {
+      "text": "ここでは、海外の比較研究の数値を、日本の保険の境界とは別に示します。数値を読むときは、比べる相手と解析の対象を添えて読んでください。",
+      "type": "prose"
+    },
+    {
+      "absolute_unavailable": true,
+      "claim_ids": [
+        "clm_c49aed0c64c60341"
+      ],
+      "text": "原因不明の不妊がある女性で、卵巣刺激を伴わない子宮内人工授精と比べた体外受精の生児獲得率のオッズ比は、{{num:clm_c49aed0c64c60341:numeric.value}}でした（95%信頼区間 {{num:clm_c49aed0c64c60341:numeric.ci}}）。オッズ比は、群の間で起こりやすさを比べる相対的な指標で、生児獲得率そのものではありません。比較に含まれたRCTは{{num:clm_c49aed0c64c60341:numeric.quantities.0.value}}件、女性は{{num:clm_c49aed0c64c60341:numeric.quantities.1.value}}人で、エビデンスの質は低いものでした。",
+      "type": "claim"
+    },
+    {
+      "claim_ids": [
+        "clm_8d6493bf43fd5930"
+      ],
+      "text": "サブグループ解析の結果です。前治療として子宮内人工授精とクエン酸クロミフェンを受けた女性だけを対象にすると、ゴナドトロピン併用の子宮内人工授精と比べた体外受精の生児獲得率のオッズ比は、3.90でした（95%信頼区間 {{num:clm_8d6493bf43fd5930:numeric.ci}}）。比較に含まれたRCTは{{num:clm_8d6493bf43fd5930:numeric.quantities.0.value}}件、女性は{{num:clm_8d6493bf43fd5930:numeric.quantities.1.value}}人でした。",
+      "type": "claim"
+    },
+    {
+      "claim_ids": [
+        "clm_e459f0ece174e33e"
+      ],
+      "text": "保険診療で不妊治療を受ける場合、窓口負担額は治療費の3割です。",
+      "type": "claim"
+    },
+    {
+      "claim_ids": [
+        "clm_1e0fd7add58b4b28"
+      ],
+      "text": "治療開始時の女性の年齢が43歳未満であることが、体外受精の保険適用の要件です。",
+      "type": "claim"
+    },
+    {
+      "claim_ids": [
+        "clm_10443899db1b3534"
+      ],
+      "text": "先進医療は、令和８年10月現在で{{num:clm_10443899db1b3534:numeric.value}}種類です。",
+      "type": "claim"
+    }
+  ],
+  "records": {
+    "claim": {
+      "clm_26f2efea18651875": {
+        "claim_type": "uncertainty",
+        "decisive": false,
+        "entities": [
+          {
+            "entity_id": "ent_450a4f7b7c7f6ab2",
+            "role": "intervention"
+          },
+          {
+            "entity_id": "ent_7dcf34f0c663200e",
+            "role": "outcome"
+          }
+        ],
+        "evidence": [
+          "snp_595c827389b288f4"
+        ],
+        "id": "clm_26f2efea18651875",
+        "record_type": "claim",
+        "status": "active",
+        "text": "エビデンスが不足していたため、比較した治療に伴う合併症を評価できなかった。"
+      },
+      "clm_5236e128e3cd5b53": {
+        "claim_type": "conclusion",
+        "decisive": false,
+        "entities": [
+          {
+            "entity_id": "ent_d9876194edc31851",
+            "role": "population"
+          },
+          {
+            "entity_id": "ent_450a4f7b7c7f6ab2",
+            "role": "intervention"
+          },
+          {
+            "entity_id": "ent_bb0e1319de819cb0",
+            "role": "comparator"
+          },
+          {
+            "entity_id": "ent_38740e1628a897e4",
+            "role": "outcome"
+          }
+        ],
+        "evidence": [
+          "snp_f429ee88a37af535"
+        ],
+        "id": "clm_5236e128e3cd5b53",
+        "record_type": "claim",
+        "status": "active",
+        "text": "原因不明の不妊に対して、体外受精が待機療法より生児獲得率を改善するかは不確かである。"
+      },
+      "clm_8d6493bf43fd5930": {
+        "claim_type": "key_number",
+        "decisive": true,
+        "entities": [
+          {
+            "entity_id": "ent_d9876194edc31851",
+            "role": "population"
+          },
+          {
+            "entity_id": "ent_450a4f7b7c7f6ab2",
+            "role": "intervention"
+          },
+          {
+            "entity_id": "ent_7cc71f4f5744812c",
+            "role": "comparator"
+          },
+          {
+            "entity_id": "ent_38740e1628a897e4",
+            "role": "outcome"
+          }
+        ],
+        "evidence": [
+          "snp_d78adeddce26c86e"
+        ],
+        "id": "clm_8d6493bf43fd5930",
+        "misread": {
+          "analysis_set": "not_reported",
+          "endpoint_kind": "clinical",
+          "interim": "not_applicable",
+          "noninferiority_margin": "not_applicable",
+          "prespecified": "not_reported",
+          "relative_or_absolute": "relative",
+          "subgroup": "IUIとクエン酸クロミフェンによる前治療を受けた女性",
+          "superiority": "not_applicable"
+        },
+        "numeric": {
+          "arms": [],
+          "ci_high": 6.57,
+          "ci_level": 95,
+          "ci_low": 2.32,
+          "follow_up": null,
+          "measure": "OR",
+          "population": "IUIとクエン酸クロミフェンによる前治療を受けた女性",
+          "quantities": [
+            {
+              "analysis_set": null,
+              "label": "RCT",
+              "reason": null,
+              "stage": null,
+              "unit": "件",
+              "value": 1
+            },
+            {
+              "analysis_set": null,
+              "label": "女性",
+              "reason": null,
+              "stage": "analyzed",
+              "unit": "人",
+              "value": 280
+            }
+          ],
+          "stage": "analyzed",
+          "unit": null,
+          "value": 3.9
+        },
+        "record_type": "claim",
+        "status": "active",
+        "text": "IUIとクエン酸クロミフェンで前治療を受けた女性では、ゴナドトロピン併用子宮内人工授精と比べ、体外受精の生児獲得率のオッズ比は3.90（95%信頼区間2.32～6.57）だった。"
+      },
+      "clm_a549e0ed33e2eec1": {
+        "claim_type": "conclusion",
+        "decisive": false,
+        "entities": [
+          {
+            "entity_id": "ent_d9876194edc31851",
+            "role": "population"
+          },
+          {
+            "entity_id": "ent_450a4f7b7c7f6ab2",
+            "role": "intervention"
+          },
+          {
+            "entity_id": "ent_a77eed990df8af6c",
+            "role": "comparator"
+          },
+          {
+            "entity_id": "ent_38740e1628a897e4",
+            "role": "outcome"
+          }
+        ],
+        "evidence": [
+          "snp_154e6bbd27b1ada2"
+        ],
+        "id": "clm_a549e0ed33e2eec1",
+        "record_type": "claim",
+        "status": "active",
+        "text": "体外受精は卵巣刺激を伴わない子宮内人工授精より生児獲得率を改善する可能性があるが、全体のエビデンスの質が低いため慎重に解釈する必要がある。"
+      },
+      "clm_c49aed0c64c60341": {
+        "claim_type": "key_number",
+        "decisive": true,
+        "entities": [
+          {
+            "entity_id": "ent_d9876194edc31851",
+            "role": "population"
+          },
+          {
+            "entity_id": "ent_450a4f7b7c7f6ab2",
+            "role": "intervention"
+          },
+          {
+            "entity_id": "ent_a77eed990df8af6c",
+            "role": "comparator"
+          },
+          {
+            "entity_id": "ent_38740e1628a897e4",
+            "role": "outcome"
+          }
+        ],
+        "evidence": [
+          "snp_8fd3e21346ea3bd5"
+        ],
+        "id": "clm_c49aed0c64c60341",
+        "misread": {
+          "analysis_set": "not_reported",
+          "endpoint_kind": "clinical",
+          "interim": "not_applicable",
+          "noninferiority_margin": "not_applicable",
+          "prespecified": "not_reported",
+          "relative_or_absolute": "relative",
+          "subgroup": "全体",
+          "superiority": "not_applicable"
+        },
+        "numeric": {
+          "arms": [],
+          "ci_high": 5.12,
+          "ci_level": 95,
+          "ci_low": 1.19,
+          "follow_up": null,
+          "measure": "OR",
+          "population": "原因不明の不妊がある女性",
+          "quantities": [
+            {
+              "analysis_set": null,
+              "label": "RCT",
+              "reason": null,
+              "stage": null,
+              "unit": "件",
+              "value": 2
+            },
+            {
+              "analysis_set": null,
+              "label": "女性",
+              "reason": null,
+              "stage": "analyzed",
+              "unit": "人",
+              "value": 156
+            }
+          ],
+          "stage": "analyzed",
+          "unit": null,
+          "value": 2.47
+        },
+        "record_type": "claim",
+        "status": "active",
+        "text": "原因不明の不妊がある女性では、卵巣刺激を伴わない子宮内人工授精と比べ、体外受精の生児獲得率のオッズ比は2.47（95%信頼区間1.19～5.12）だった。"
+      },
+      "clm_cede22235d24028d": {
+        "claim_type": "uncertainty",
+        "decisive": false,
+        "entities": [
+          {
+            "entity_id": "ent_d9876194edc31851",
+            "role": "population"
+          },
+          {
+            "entity_id": "ent_0e5019335f665c2e",
+            "role": "outcome"
+          }
+        ],
+        "evidence": [
+          "snp_e85a8a854aa880ac"
+        ],
+        "id": "clm_cede22235d24028d",
+        "record_type": "claim",
+        "status": "active",
+        "text": "対象研究数が比較的少なく参加者数も少ないため、エビデンスへの確信度は低い。"
+      }
+    },
+    "snippet": {
+      "snp_154e6bbd27b1ada2": {
+        "hash": "e9c156b9516d70927e08a40107584c32f9923ae293d9cd7e9f21b03aab5abb94",
+        "id": "snp_154e6bbd27b1ada2",
+        "locator": "Authors' conclusions",
+        "record_type": "snippet",
+        "schema_version": 1,
+        "snippet_type": "body",
+        "source_version_id": "sv_e71741d447f97461",
+        "text": "IVF may improve LBR over unstimulated IUI. Data should be interpreted with caution as overall evidence quality was low."
+      },
+      "snp_595c827389b288f4": {
+        "hash": "1e0dcfd74adf21afb74769cbf1c5dbbc0f8efba9c1c2cb10651f65ee13bfc2c1",
+        "id": "snp_595c827389b288f4",
+        "locator": "節「Background」 （What did we find?）",
+        "record_type": "snippet",
+        "schema_version": 1,
+        "snippet_type": "body",
+        "source_version_id": "sv_e71741d447f97461",
+        "text": "We were unable to examine complications associated with these treatments owing to lack of evidence."
+      },
+      "snp_8fd3e21346ea3bd5": {
+        "hash": "0123da9535bf2f7a9c332927569b5ca602f5a1e27b566413917f23e0ae5b9b4d",
+        "id": "snp_8fd3e21346ea3bd5",
+        "locator": "節「Background」 （Abstract, Main results: IVF versus unstimulated IUI）",
+        "record_type": "snippet",
+        "schema_version": 1,
+        "snippet_type": "body",
+        "source_version_id": "sv_e71741d447f97461",
+        "text": "IVF may improve LBR compared to unstimulated IUI (OR 2.47, 95% CI 1.19 to 5.12; 2 RCTs; 156 women; I2 = 60%; low-quality evidence)."
+      },
+      "snp_d78adeddce26c86e": {
+        "hash": "7731916cb21d867749423d76de8ad31c3dcbd319aae74d1c8e5b9fd6b0a5acd7",
+        "id": "snp_d78adeddce26c86e",
+        "locator": "Abstract, Main results: In women pretreated with IUI + CC",
+        "record_type": "snippet",
+        "schema_version": 1,
+        "snippet_type": "body",
+        "source_version_id": "sv_e71741d447f97461",
+        "text": "IVF may improve LBR compared with IUI + gonadotropins (OR 3.90, 95% CI 2.32 to 6.57; 1 RCT; 280 women; low-quality evidence)."
+      },
+      "snp_e85a8a854aa880ac": {
+        "hash": "97970e68ba42e66414d0ed43c856c06588ef83f927704ff46c87f075c97e4460",
+        "id": "snp_e85a8a854aa880ac",
+        "locator": "節「Background」 （What are the limitations of the evidence?）",
+        "record_type": "snippet",
+        "schema_version": 1,
+        "snippet_type": "body",
+        "source_version_id": "sv_e71741d447f97461",
+        "text": "We have low confidence in the evidence because there were relatively few studies, with low numbers of participants."
+      },
+      "snp_f429ee88a37af535": {
+        "hash": "32bbd8e8e79df488574c2e5d582519d19144a422680b7af794c68c139ae440a9",
+        "id": "snp_f429ee88a37af535",
+        "locator": "節「Background」 （Abstract, Main results: IVF versus expectant management）",
+        "record_type": "snippet",
+        "schema_version": 1,
+        "snippet_type": "body",
+        "source_version_id": "sv_e71741d447f97461",
+        "text": "We are uncertain whether IVF improves live birth rate (LBR) and clinical pregnancy rate (CPR) compared to expectant management"
+      }
+    },
+    "source": {
+      "src_071d2036228e3e14": {
+        "id": "src_071d2036228e3e14",
+        "identifiers": {
+          "url": "https://www.cochrane.org/evidence/CD003357_vitro-fertilisation-compared-other-options-unexplained-subfertility"
+        },
+        "jurisdiction": "INTL",
+        "language": "en",
+        "publisher": "www.cochrane.org",
+        "reachability": "open",
+        "record_type": "source",
+        "schema_version": 1,
+        "source_type": "sr_ma",
+        "tier": "A",
+        "title": "In vitro fertilisation compared to other options for unexplained subfertility"
+      }
+    },
+    "source_version": {
+      "sv_e71741d447f97461": {
+        "cache_ref": "sv_e71741d447f97461",
+        "content_hash": "11d7ff48dfb3aa302db276d4af52b43ddaededfcb6aa553fff4a5d56708afe69",
+        "freshness": {
+          "checked_at": "2026-11-30T19:03:24+09:00",
+          "state": "verified_latest",
+          "successor_id": null
+        },
+        "id": "sv_e71741d447f97461",
+        "published_date": null,
+        "record_type": "source_version",
+        "retrieved_at": "2026-11-30T19:03:24+09:00",
+        "schema_version": 1,
+        "source_id": "src_071d2036228e3e14",
+        "version_label": "取得 2026-11-30"
+      }
+    }
+  },
+  "round1_block": {
+    "absolute_unavailable": true,
+    "claim_ids": [
+      "clm_8d6493bf43fd5930"
+    ],
+    "text": "サブグループ解析の結果です。前治療として子宮内人工授精とクエン酸クロミフェンを受けた女性だけを対象にすると、ゴナドトロピン併用の子宮内人工授精と比べた体外受精の生児獲得率のオッズ比は、{{num:clm_8d6493bf43fd5930:numeric.value}}でした（95%信頼区間 {{num:clm_8d6493bf43fd5930:numeric.ci}}）。比較に含まれたRCTは{{num:clm_8d6493bf43fd5930:numeric.quantities.0.value}}件、女性は{{num:clm_8d6493bf43fd5930:numeric.quantities.1.value}}人でした。",
+    "type": "claim"
+  },
+  "round1_key": "2ad8689e6c71c599",
+  "round2_blocks": [
+    {
+      "claim_ids": [
+        "clm_8d6493bf43fd5930"
+      ],
+      "text": "サブグループ解析の結果です。前治療として子宮内人工授精とクエン酸クロミフェンを受けた女性だけを対象にすると、ゴナドトロピン併用の子宮内人工授精と比べた体外受精の生児獲得率のオッズ比は、3.90でした（95%信頼区間 {{num:clm_8d6493bf43fd5930:numeric.ci}}）。比較に含まれたRCTは{{num:clm_8d6493bf43fd5930:numeric.quantities.0.value}}件、女性は{{num:clm_8d6493bf43fd5930:numeric.quantities.1.value}}人でした。",
+      "type": "claim"
+    }
+  ],
+  "round2_key": "acf5ef7664a83149",
+  "round2_repair": {
+    "check_id": "S8",
+    "drop_claim_ids": [],
+    "gate": "G2",
+    "instruction": "number: 値の相違: 「オッズ比は、3.9」は数値としてはclaimと一致しますが、原文は「OR 3.90」（snp_d78adeddce26c86e）です。指定された数字の書き方では原文表記を保つ必要があるため、小数第２位の0を落とさず「3.90」としてください。",
+    "target": {
+      "block_index": 2,
+      "page": "top",
+      "slot": "key_numbers"
+    }
+  },
+  "s8_defect_b19": {
+    "block_ref": "B19",
+    "claim_ids": [
+      "clm_8d6493bf43fd5930"
+    ],
+    "description": "値の相違: 「オッズ比は、3.9」は数値としてはclaimと一致しますが、原文は「OR 3.90」（snp_d78adeddce26c86e）です。指定された数字の書き方では原文表記を保つ必要があるため、小数第２位の0を落とさず「3.90」としてください。",
+    "kind": "number"
+  }
+}

@@ -3,8 +3,11 @@
 * NP-1: numbers of different quantities in one sentence each carry their own
   label ("154研究、7837人のRCT" fails, "RCT 154件、参加者合計 7837人" passes); a
   composite value is not referenced as a whole; a converted value is written
-  with its source wording. NP-1 is a build check: repaired while the budget
-  lasts, blocking after.
+  with its source wording. GATE_FIX B-1 (D-130) split it: NP-1 (structure part:
+  composite reference, converted value, unlabelable key number) is a build check,
+  repaired while the budget lasts and blocking after; NP-1T (text part: unlabelled
+  numbers side by side) is repaired while the budget lasts and a residual after.
+  GATE_FIX A-1 (D-127): dates (E1) and 「1子ごと」 (E2) are not separate quantities.
 * Conversion of the source wording (「８割」→80%, Twenty-nine→29) is forbidden by
   the prompts and detected by the machine (MC-2 detail, S4 annotation).
 * NP-2 / NP-3: participant-flow numbers of the evidence snippets (randomised,
@@ -13,6 +16,7 @@
   extracted) is recorded and given to the reviewer.
 """
 import copy
+import re
 import tempfile
 import unittest
 from pathlib import Path
@@ -118,6 +122,122 @@ class PresentationRuleTests(unittest.TestCase):
         self.assertEqual([p["label"] for p in parts], ["DBS群", "BMT群"])
         self.assertIsNone(NP.composite_parts({"value": "154研究、7837人", "measure": "人数"}))
         self.assertTrue(NP.value_unlabelable({"numeric": {"value": "154研究、7837人", "measure": "人数"}}))
+
+
+FIX_733 = Path(__file__).resolve().parent / "fixtures_gate_fix" / "np1_job733.json"
+
+
+class GateFixExclusionTests(unittest.TestCase):
+    """GATE_FIX A-1 (D-127): NP-1 exclusions E1 (dates) and E2 (per-unit 「1子ごと」), P1 and P2.
+
+    Fixture: job_733bcc0c2c36e6c9, GATE_BLOCKED by 5 NP-1 details on pico/blocks[6], [7]
+    (「6(1」「3(1」: the 1 of 「1子ごと」, the claim's own source wording) and [9] (「4年4」
+    「4月2」「9月30」: one date written with ``value_part`` references), while blocks[10]
+    wrote the same date directly and passed. Known divergence kept as is: a number written
+    directly before 年/月/日 is not a quantity at all (``_TIME_AFTER``, "追跡3年で"), so
+    "3年5人" written directly passes; E1 does not widen that to references.
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        cls.fx = util.read_json(FIX_733)
+
+    def ckg(self, *extra):
+        return FakeCKG(*self.fx["claims"].values(), *extra)
+
+    def problems(self, text, *extra):
+        return SC.presentation_problems(text, self.ckg(*extra))
+
+    def block(self, i):
+        return self.fx["blocks"][str(i)]
+
+    def test_the_job_blocks_pass_both_parts(self):
+        body = {"top": {}, "modules": {"pico": {"blocks": [self.block(i) for i in (6, 7, 9, 10)]}}}
+        np1, np1t = SC.number_presentation_results(body, self.ckg())
+        self.assertEqual((np1["id"], np1t["id"]), ("NP-1", "NP-1T"))
+        self.assertEqual(np1["details"], [])
+        self.assertEqual(np1t["details"], [])
+        self.assertEqual(len(self.fx["s9_np1_details"]), 5)   # what S9 reported before the fix
+
+    def test_per_unit_one_child_passes(self):
+        # E2: 「回数上限は{{num:value}}（1子ごと）」 (blocks[6], [7]) and the same with a value part
+        cid = self.block(6)["claim_ids"][0]
+        for text in (self.block(6)["text"], self.block(7)["text"],
+                     "回数上限は{{num:%s:numeric.value_part.0}}回（1子ごと）です。" % cid,
+                     "回数上限は6回（1子ごと）です。", "回数上限は通算6回まで（1子ごとに）です。",
+                     "1周期あたり6回、1児につき3回。"):
+            with self.subTest(text=text):
+                self.assertEqual(self.problems(text), [], text)
+
+    def test_per_unit_one_child_as_a_reference_reads_like_the_written_one(self):
+        one, six = claim(C1, 1, measure="単位"), claim(C2, 6, measure="上限")
+        ref = "{{num:%s:numeric.value}}子ごとに{{num:%s:numeric.value}}回まで。" % (C1, C2)
+        self.assertEqual(self.problems(ref, one, six), [])
+        self.assertEqual(self.problems("1子ごとに6回まで。"), [])
+
+    def test_dates_pass_in_every_path(self):
+        did = self.block(9)["claim_ids"][0]
+        whole = "{{num:%s:numeric.value}}" % did
+        for text in (self.block(9)["text"],                                   # value_part, 令和N年N月N日、終了は同年N月N日
+                     "対象は、" + whole + "に43歳の誕生日を迎える人です。",          # the same date as a whole reference
+                     self.block(10)["text"],                                  # written directly (blocks[10])
+                     "期間の開始は令和4年4月2日、終了は同年9月30日です。"):
+            with self.subTest(text=text):
+                self.assertEqual(self.problems(text), [], text)
+        self.assertFalse(NP.is_composite_unlabeled("令和４年４月２日〜同年９月30日"))
+        self.assertFalse(NP.value_unlabelable(self.fx["claims"][did]))
+
+    def test_real_mixtures_still_fail(self):
+        mix = claim(C1, "3年5人", measure="期間・人数")
+        cnt = claim(C2, "6回（3人）", measure="回数・人数")
+        for text, extra in (("154研究、7837人のRCTが含まれた。", ()),
+                            ("{{num:%s:numeric.value_part.0}}年{{num:%s:numeric.value_part.1}}人。" % (C1, C1), (mix,)),
+                            ("期間と人数は{{num:%s:numeric.value}}。" % C1, (mix,)),
+                            ("6回（3人）だった。", ()),
+                            ("{{num:%s:numeric.value}}だった。" % C2, (cnt,))):
+            with self.subTest(text=text):
+                self.assertTrue(self.problems(text, *extra), text)
+        self.assertEqual(NP.unlabeled_pairs("3年5人"), [("3", "年", "5")])
+        self.assertTrue(NP.unlabeled_pairs("6回（3人）"))
+
+    def test_another_unlabelled_pair_next_to_one_child_still_fails(self):
+        cid = self.block(6)["claim_ids"][0]
+        text = "回数上限は{{num:%s:numeric.value}}（1子ごと）で、154研究、7837人のRCTに基づきます。" % cid
+        [p] = self.problems(text)
+        self.assertIn("154研究、7837", p)
+        self.assertEqual(len(self.problems("回数上限は6回（1子ごと）で、154研究、7837人のRCTに基づきます。")), 1)
+
+    def test_p1_direct_and_reference_get_the_same_verdict(self):
+        did, sid = self.block(9)["claim_ids"][0], self.block(6)["claim_ids"][0]
+        comp = claim(C1, "154研究、7837人")
+        cnt = claim(C2, "6回（3人）", measure="回数・人数")
+        parts = ["{{num:%s:numeric.value_part.%d}}" % (did, i) for i in range(5)]
+        pairs = (
+            ("開始は令和4年4月2日、終了は同年9月30日です。",
+             "開始は令和{}年{}月{}日、終了は同年{}月{}日です。".format(*parts)),
+            ("期間は令和4年4月2日〜同年9月30日です。", "期間は{{num:%s:numeric.value}}です。" % did),
+            ("回数上限は通算6回まで（1子ごと）です。", "回数上限は{{num:%s:numeric.value}}（1子ごと）です。" % sid),
+            ("154研究、7837人が含まれた。", "{{num:%s:numeric.value}}が含まれた。" % C1),
+            ("6回（3人）だった。", "{{num:%s:numeric.value}}だった。" % C2),
+        )
+        for direct, referenced in pairs:
+            with self.subTest(direct=direct):
+                self.assertEqual(bool(self.problems(direct)), bool(self.problems(referenced, comp, cnt)),
+                                 (self.problems(direct), self.problems(referenced, comp, cnt)))
+
+    def test_p2_the_recommended_forms_pass_np1(self):
+        comp = claim(C1, "154研究、7837人")
+        conv = claim(C2, 80, unit="%", source_expression="８割", conversion="割を%に換算")
+        ckg = FakeCKG(comp, conv)
+        for check_id in ("NP-1", "NP-1T"):
+            examples = [e for e in re.findall(r"「([^」]*\{\{num:<id>[^」]*)」", R.INSTRUCTIONS[check_id])]
+            self.assertTrue(examples, check_id)
+            for example in examples:
+                cid = C2 if "source_expression" in example else C1
+                text = example.replace("<id>", cid) + "。"
+                with self.subTest(check=check_id, text=text):
+                    self.assertEqual(SC.presentation_problems(text, ckg), [])
+                    self.assertEqual(SC._converted_refs(text, ckg), [])
 
 
 class ConversionTests(unittest.TestCase):
@@ -226,12 +346,15 @@ def s9(checks, returns, defects=()):
 
 
 class GateClassTests(unittest.TestCase):
-    NP1 = C.result("NP-1", ["top/summary[1]: 1 文に複数の量がラベルなしで並ぶ（「154、7837」）"])
+    NP1 = C.result("NP-1", ["top/summary[1]: claim clm_00000000000000c1 の値「154研究、7837人」は複数の量を 1 つの値に"
+                            "ラベルなしで混在（numeric.value_part.<i> か quantities で量ごとにラベルを付ける）"])
+    NP1T = C.result("NP-1T", ["top/summary[1]: 1 文に複数の量がラベルなしで並ぶ（「154、7837」）"])
     NP2 = C.result("NP-2", ["出典の途中経過の数値 30（withdrew）が記事にない。claim clm_00000000000000c2 を引いて書く"])
     NP3 = C.result("NP-3", ["出典の途中経過の数値 450 がどの claim にもない"])
 
     def test_classes(self):
         self.assertEqual(self.NP1["blocking"], "build")
+        self.assertEqual(self.NP1T["blocking"], "repair")
         self.assertEqual(self.NP2["blocking"], "repair")
         self.assertEqual(self.NP3["blocking"], "advice")
 
@@ -308,6 +431,7 @@ class WorldTests(unittest.TestCase):
         res, _a, _b = self.run_checks("薬剤X 群では脳卒中 {{num:%s:numeric.value_part.0}}人、群の人数 "
                                       "{{num:%s:numeric.value_part.1}}人だった。" % (self.pc, self.pc))
         self.assertTrue(res["NP-1"]["passed"], res["NP-1"]["details"])
+        self.assertTrue(res["NP-1T"]["passed"], res["NP-1T"]["details"])
         self.assertTrue(res["MC-2"]["passed"], res["MC-2"]["details"])
 
     def test_key_number_renders_each_quantity_with_its_label(self):
@@ -379,6 +503,7 @@ class PromptRuleTests(unittest.TestCase):
 
     def test_repair_and_review_prompts(self):
         self.assertIn("NP-1", self.latest("write_repair"))
+        self.assertIn("NP-1T", self.latest("write_repair"))   # D-130: both parts are named
         self.assertIn("NP-2", self.latest("write_repair"))
         review = self.latest("review_write")
         for phrase in ("表現の曖昧さ:", "途中経過の省略:", "flow_numbers_not_shown", "換算"):
