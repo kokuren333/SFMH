@@ -103,3 +103,9 @@ td { background: var(--color-surface); }
 .num--error { color: var(--color-warning); }
 /* .caveat-disagree and .number-record are process records: neutral colors, never the warning color. */
 .caveat-disagree { color: var(--color-sub); }
+
+/* ---------- read-aloud highlight (the TTS module's --tts-* hook; color only) ----------
+ * The module's default (accent at 16% over the block) leaves accent text (cite links) at 4.28:1 on the
+ * soft surface. The opaque trace-soft surface keeps text, sub, accent, hover, visited and .num--error
+ * at 4.5:1 or more (tokens.json pairs on --color-accent-soft). No pixel art inside .tts-host. */
+:root { --tts-highlight-bg: var(--color-accent-soft); }

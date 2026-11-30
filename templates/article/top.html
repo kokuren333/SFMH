@@ -5,6 +5,10 @@
 <p>主要出典: {% for s in header.sources %}{{ s.label }}（{{ s.freshness }}）{% if not loop.last %}／{% endif %}{% else %}不明{% endfor %}</p>
 <p>最終改訂: {{ header.updated }}・鮮度: <span data-freshness="article">{{ header.freshness }}</span></p>
 </div>
+{# Read-aloud (article top only): an empty host the module fills; selectors in render.py TTS_*. #}
+<link rel="stylesheet" href="{{ tts.assets }}tts.css">
+<div class="tts-host" data-tts-root="{{ tts.root }}" data-tts-blocks="{{ tts.blocks }}" data-tts-exclude="{{ tts.exclude }}"></div>
+<script type="module" src="{{ tts.assets }}tts.js"></script>
 {% include "conclusion.html" %}
 {% if chapters %}
 <details class="synopsis-toc" data-toc="chapters"><summary>目次（全{{ chapters|length }}章）</summary><ol>

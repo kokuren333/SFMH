@@ -12,6 +12,7 @@ from typing import Iterable
 
 from harness import util
 from harness.config import load_config
+from . import skin
 from .checks import (check_colors, check_external_resources, check_sizes,
                      check_warning_colors)
 from .layout import Layout, TEMPLATE_DIR, safe_path
@@ -144,9 +145,18 @@ def build(out_dir: str | Path, articles: Iterable[RenderedArticle], config: dict
     css = css_template
     for key in ("background", "surface", "text", "primary", "soft_surface", "warning"):
         css = css.replace("{{ colors." + key + " }}", config["colors"][key])
+    # Circuit White skin: tokens :root + skin.css + pixel.css (harness/site/skin.py).
+    css = skin.assemble_css(css, config["colors"])
     check_warning_colors(css)
     files["assets/sfmh.css"] = css.encode("utf-8")
     files["assets/search.js"] = (TEMPLATE_DIR / "static" / "search.js").read_bytes()
+    # Read-aloud module, byte-identical to SFSH's (tests/test_tts.py). Only article tops load it.
+    files["assets/tts.js"] = (TEMPLATE_DIR / "static" / "tts.js").read_bytes()
+    files["assets/tts.css"] = (TEMPLATE_DIR / "static" / "tts.css").read_bytes()
+    # The only binary outputs: ledger assets with the ledger's sha256 (checked again below).
+    assets = skin.asset_files()
+    skin_assets = {path: util.sha256_bytes(data) for path, data in assets.items()}
+    files.update(assets)
 
     for article in items:
         routes = _routes(article)
@@ -226,7 +236,12 @@ def build(out_dir: str | Path, articles: Iterable[RenderedArticle], config: dict
         target_path(path)
         if isinstance(data, _CachedFile):
             continue
-        text = data.decode("utf-8")
+        if path in skin_assets and util.sha256_bytes(data) == skin_assets[path]:
+            continue
+        try:
+            text = data.decode("utf-8")
+        except UnicodeDecodeError as exc:
+            raise BuildError(f"non-text output outside the design asset ledger: {path}") from exc
         _public_guard(text, path)
         if Path(path).suffix in {".html", ".css", ".js"}:
             check_external_resources(text, Path(path).suffix, path)

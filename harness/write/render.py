@@ -46,6 +46,20 @@ _CITE_BOUNDARY = re.compile(r"[、。，,）)」』］\]；;：:！？!?\s]")
 # recorded in the render diagnostics; the article, S8 and the gate rules are unaffected.
 FIGURE_SHAPE_ERRORS = (ValueError, TypeError, KeyError, IndexError, AttributeError, ArithmeticError)
 log = logging.getLogger(__name__)
+# Read-aloud on the article top only (JOB_ORCH_TTS; harness_contracts/TTS_STATE.md). The module
+# (templates/site/static/tts.js, byte-identical to SFSH's) reads these selectors from the host's
+# data attributes. Read: the title, the conclusion (its sentences and the facts list: certainty,
+# Japan, the minimal caveats) and the chapters' prose and lists, harm caveats included (M-8). The
+# key-number boxes repeat the number of the claim sentence above them, so only their caveat lines
+# (misreading flag, absolute value or its absence; M-7 の 5, M-8 の 3) are read. Never read
+# (besides the module's own nav/figure/table/summary/[hidden] list): citation marks and chapter
+# citations, jurisdiction tags, tables and figures. The TOC, cards, glossary, sources, the number
+# record and the disclosure panel are outside the roots.
+TTS_ROOT = "#main > h1, #conclusion, .synopsis-chapter"
+TTS_BLOCKS = ("h1, h2, h3, h4, p, li, .facts:not(.key-numbers) > .fact > dt, "
+              ".facts:not(.key-numbers) > .fact > dd, .misread-flag, .key-number__absolute")
+TTS_EXCLUDE = ".cite, .section-cites, .claim-tags, .table-frame, .fig, [data-block=figure]"
+TTS_ASSETS = "../../assets/"  # the top page is always a/<slug>/index.html
 
 
 def numeric_table(block: dict) -> bool:
@@ -721,7 +735,8 @@ def _render_top(rc: RenderContext) -> str:
         "top.html", title=article.get("title", ""), header=header, conclusion=conclusion,
         glossary=glossary, glossary_cites=glossary_cites, chapters=chapters, cards=cards,
         present=present, slot_titles=DR.SLOT_TITLES, refs=refs, panel=panel,
-        number_record=number_record, record_anchor=RECORD_ANCHOR))
+        number_record=number_record, record_anchor=RECORD_ANCHOR,
+        tts={"root": TTS_ROOT, "blocks": TTS_BLOCKS, "exclude": TTS_EXCLUDE, "assets": TTS_ASSETS}))
 
 
 def disclosure_view(article: dict, omitted: list[str]) -> dict:

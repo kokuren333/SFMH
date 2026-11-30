@@ -188,13 +188,15 @@ allow_horizontal_scroll = false
 fallback = "cards_by_edge_kind"
 
 [colors]
+# Circuit White（DESIGN_SPEC §2、本人の目視承認 2026-11-30）。6 色は templates/site/static/skin/tokens.json の
+# --color-bg / surface / text / accent / soft-surface / warning と同じ値にする（ビルドが一致を確かめる）。
 background = "#FAFCFC"
 surface = "#FFFFFF"
-text = "#1F2D33"
+text = "#0B2A3A"
 primary = "#0F6E73"
 soft_surface = "#E6F4F5"
 warning = "#C62828" # 固定。害・警告専用。
-# 警告の淡色面は具体値未指定。M6 で確定する。
+# 警告の淡色面は tokens.json の --color-warning-surface（#FDECEC、固定）。
 min_text_contrast = 4.5
 min_ui_contrast = 3.0
 
