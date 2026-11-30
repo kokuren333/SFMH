@@ -59,6 +59,21 @@ class_word_suffixes = ["薬", "剤", "療法", "治療"]
 # 5. 主題の語のない claim は、根拠の抜粋の前後この文字数の本文に作用物の語があれば残す。
 guideline_near_chars = 1500
 
+# D-119 (b)（SCALE_CONTENT）: term 型（尺度・略語など）のジョブで、長い資料のうち主題をほとんど書かないもの
+# （労災の資料の表 4-5 だけが GCS で、残りは時間外労働・高血圧・疫学）から、主題に触れない claim を落とす。判定の順は subject_scope.py の D-119 (b) の節。
+# 外すときは term_job_types を空にする。
+term_job_types = ["term"]
+# この数以上の抽出のチャンクに分かれる資料だけに当てる（S3 が用語のために取った頁・FAQ・評価補助には当てない）。
+term_min_chunks = 4
+# 本文 1 万字あたりの主題の語の出現がこの値未満の資料だけを判定する。
+# 7 本の実測（主題の語＋抽出の別名）: GCS の労災の資料 0.48、GCS の NICE 8.8、GCS の FAQ 20.1、NIHSS の脳卒中 GL 0.47、
+# EDSS「評価者の留意点」0.48、MS略称の診断基準集 0.42、MoCA の認知症 GL 第 4 章 0.91（落ちる claim 0）。次に低いのは 1.25（MoCA・EDSS の GL）。
+term_subject_min_per_10k = 1.0
+# 主題の語のない claim は、根拠の抜粋の前後この文字数の本文に主題の語があれば残す（D-98 の guideline_near_chars と同じ値）。
+term_near_chars = 1500
+# 主題の語の別名: 抽出の実体のうち、名前・別名のどれかが主題の語と一致するものの他の名前を足す（全出典、この回数まで繰り返す）。
+term_synonym_rounds = 3
+
 # D-99（COND1_FIX3）: 長い GL の抽出の前に、抽出しないチャンクを機械で選ぶ（モデル呼び出しなし）。
 # 外すときは enabled = false。理由ごとにも外せる。
 [chunk_select]
@@ -78,3 +93,27 @@ skip_without_subject_terms = true
 # (3) 別の集団の GL（[subject_scope] の guideline_population_min_per_10k 未満）で、集団の語のないチャンク。
 #     D-98 の 1 で、そのチャンクの claim はどれも残らないため。
 skip_other_population = true
+
+# D-119 (a)（SCALE_CONTENT）: 表のセルの数字だけを根拠にした claim を捨てる（行と列の見出しを根拠に含められないもの）。
+# 労災の資料の表 4-5 は、テキストでは行の見出しの列と点数の列が離れていて、根拠が「逃避（withdraws）」＋「3」の claim が 13 件、うち運動の 4 件が読み違い。
+[table_cells]
+enabled = true
+# (1) 素のセル: NFKC・空白を除くと数字と下の記号だけの抜粋（「3」「4.35」「(2.63, 7.20)」「83/200 (42)」「-11.2」）。
+#     文字（「Ｅ4」の E は列の見出し）・漢字・かなを含む抜粋は素のセルでない。主な値（number_check と同じ欄）のどれかが、
+#     素のセルの抜粋にだけあり、素のセルでない抜粋のどれにも無い claim を捨てる（理由 table_cell_only、規則 bare_cell）。
+bare_cell_symbols = ".,+-±~〜/()%‰:;[]"
+# (2) 見出しだけの根拠の点数: 数値の欄が無く、本文が「4点」のように点数を書き、その数がどの根拠にも無く、
+#     根拠がすべて文でない短い見出し（この文字数以下で、句点・文末のピリオドが無い）の claim を捨てる（規則 label_only_score）。
+#     GCS の英語の評価補助の 9 件（根拠「Open before stimulus」、本文「…開眼反応で4点に評価される」）。
+label_only_score = true
+label_max_chars = 60
+score_units = ["点", "ポイント", "point", "points"]
+
+# D-119 (d)（SCALE_CONTENT）: PDF の抽出で「=」が「5」になった資料（MDS-UPDRS の論文「CFI 5 0.74」「r 5 0.96」「N 5 195」）。
+# 資料の署名: 語・閉じ括弧の後に空白で区切った「5」、その後に空白と数が続く箇所が min_hits 以上あり、本文に「=」が max_equals 以下。
+# 署名のある資料では、その箇所の「5」は演算子として読む: 主な値がその「5」でしか根拠に無い claim は捨て（理由 garbled_operator）、
+# numeric.source_expression がその箇所を含めば source_expression と conversion を外す（値は根拠の数のまま MC-2 が照合する）。
+[garble]
+enabled = true
+min_hits = 10
+max_equals = 0

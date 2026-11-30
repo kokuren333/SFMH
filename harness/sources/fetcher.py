@@ -10,7 +10,7 @@ from urllib.parse import urljoin, urlsplit, urlunsplit
 from harness import util
 from harness.models.slots import FileMutex
 from harness.services import FetchResult
-from . import failure_page
+from . import failure_page, pubmed
 from .cache import SourceCache, normalize_url
 from .extract_text import extract
 
@@ -75,8 +75,9 @@ class _NoRedirect(request.HTTPRedirectHandler):
 
 class Fetcher:
     def __init__(self, config, data_dir, *, cache=None, budget=None, opener=None,
-                 sleep=time.sleep, clock=time.time):
+                 sleep=time.sleep, clock=time.time, efetch_endpoint=pubmed.EFETCH_ENDPOINT):
         self.config = config["fetch"]
+        self.efetch_endpoint = efetch_endpoint
         self.data_dir = Path(data_dir)
         self.cache = cache if cache is not None else SourceCache(data_dir)
         self.budget = budget
@@ -142,6 +143,9 @@ class Fetcher:
                         self.budget.count_cache_hit(job_id)
                     return FetchResult(url, True, meta.get("status", 200), sv_id,
                                        cached_text, meta["content_type"], True)
+            pmid = pubmed.article_pmid(normalized)
+            if pmid:
+                return self._fetch_pubmed(url, normalized, pmid, job_id, purpose)
             current, consumed = normalized, False
             for _ in range(11):
                 if not self._allowed(current):
@@ -183,3 +187,45 @@ class Fetcher:
                                        content_type=content_type, status=status, **metadata)
                 return FetchResult(url, True, status, sv_id, text, content_type)
             return FetchResult(url, False, None, None, reason="broken_link")
+
+    def _fetch_pubmed(self, url, normalized, pmid, job_id, purpose):
+        """A PubMed article page through E-utilities efetch (``pubmed.py``, D-124).
+
+        The page itself is kept as the source (robots of pubmed.ncbi.nlm.nih.gov are
+        honoured for it); its record is read from the E-utilities programming
+        interface, as ``Biblio.lookup_pmid`` does, paced per host like every read.
+        """
+        if not self._allowed(normalized):
+            return FetchResult(url, False, None, None, reason="robots")
+        if self.budget:
+            self.budget.consume(job_id, "fetch", purpose)
+        source = pubmed.efetch_url(pmid, self.config.get("ncbi_tool", "sfmh"), self.efetch_endpoint)
+        try:
+            status, headers, raw = self._read(source)
+        except (OSError, ValueError):
+            return FetchResult(url, False, None, None, reason="error", detail="pubmed_efetch_unreachable")
+        content_type = {k.lower(): v for k, v in headers.items()}.get("content-type", pubmed.CONTENT_TYPE)
+        if not 200 <= status < 300:
+            return FetchResult(url, False, status, None, content_type=content_type, reason="error",
+                               detail=f"pubmed_efetch_http_{status}")
+        try:
+            text, metadata = pubmed.parse(raw, pmid)
+        except pubmed.NoRecord:
+            return FetchResult(url, False, status, None, content_type=content_type, reason="broken_link",
+                               detail="pubmed_no_record")
+        except pubmed.NoAbstract:
+            # Citation only: nothing of the paper to read (not a paywall the harness saw). S3 may
+            # record it as an unreached primary source (reason ``no_abstract``, D-124).
+            return FetchResult(url, False, status, None, content_type=content_type, reason="no_abstract",
+                               detail="pubmed_no_abstract")
+        except ValueError:
+            # An interface error or unreadable answer says nothing about the paper's reach.
+            return FetchResult(url, False, status, None, content_type=content_type, reason="error",
+                               detail="pubmed_efetch_unparsable")
+        found = failure_page.detect(text, self.failure_rules)
+        if found is not None:
+            return FetchResult(url, False, status, None, content_type=content_type,
+                               reason=found["reason"], detail=failure_page.detail_of(found))
+        sv_id = self.cache.put(normalized, raw, text, final_url=source, content_type=content_type,
+                               status=status, **metadata)
+        return FetchResult(url, True, status, sv_id, text, content_type)

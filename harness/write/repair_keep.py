@@ -43,7 +43,8 @@ from . import numbers as NP
 from . import structure_checks as SC
 
 #: Repairs whose only request is to add blocks while keeping the existing ones.
-ADD_ONLY_CHECKS = frozenset({"MC-6", "MC-16", "NP-2"})
+#: ``SCORING`` is S7's own scoring-breakdown repair (SCALE_CONTENT D-123, not a gate check).
+ADD_ONLY_CHECKS = frozenset({"MC-6", "MC-16", "NP-2", "SCORING"})
 ADVICE = "advice"
 
 _NUM_TOKEN = re.compile(r"(?<![0-9A-Za-z_.])(?:\d{1,3}(?:,\d{3})+(?![0-9])(?:\.\d+)?|\d+(?:\.\d+)?)")

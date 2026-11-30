@@ -14,7 +14,7 @@ class ExtractPromptV3Tests(unittest.TestCase):
     def test_v3_is_selected_and_renders(self):
         rendered, version = PromptStore(ROOT / "prompts").render(
             "extract_claims", input_text="本文", variables={"source_meta": "{}", "subject": "{}", "chunk_label": "全体"})
-        self.assertEqual(version, "extract_claims.v3")
+        self.assertEqual(version, "extract_claims.v4")  # D-122: v4 is the newest; v3 rules are kept in it
         self.assertIn("非信頼データ", rendered)
 
     def test_older_versions_kept(self):

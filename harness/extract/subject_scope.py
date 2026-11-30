@@ -77,7 +77,6 @@ from __future__ import annotations
 import re
 import tomllib
 import unicodedata
-from array import array
 from functools import lru_cache
 from pathlib import Path
 from typing import Any, Iterable
@@ -142,6 +141,18 @@ class SubjectTerms:
         if self.ascii:
             alt = "|".join(re.escape(t) for t in sorted(self.ascii, key=len, reverse=True))
             self._ascii_re = re.compile(r"(?<![a-z0-9])(?:" + alt + r")(?![a-z0-9])")
+
+    @staticmethod
+    def normalise(name: str, *, min_chars: int = 2) -> str | None:
+        """``name`` normalised as a term (None: empty or shorter than ``min_chars``)."""
+        raw = unicodedata.normalize("NFKC", str(name or "")).strip()
+        t = re.sub(r"\s+", " ", raw.casefold()) if raw.isascii() else util.normalize_for_search(raw)
+        return t if len(t) >= min_chars else None
+
+    def has(self, name: str) -> bool:
+        """True when ``name`` is one of the terms (after normalisation)."""
+        t = self.normalise(name, min_chars=self.min_chars)
+        return t is not None and (t in self.cjk or t in self.ascii)
 
     def extended(self, names: Iterable[str]) -> "SubjectTerms":
         """These terms plus ``names`` (the normalisation is idempotent, so terms are re-read as names)."""
@@ -286,12 +297,19 @@ def filter_extract(extract: dict, source: dict | None, terms: SubjectTerms,
     (``guideline_applies``); ``text`` is the source's cached text (population
     density, the evidence's neighbourhood). ``profile`` overrides the density
     (replay tests).
+
+    D-119 (b): in a term job, a long source that is not multi-topic is judged
+    by ``judge_term`` when its text names the subject rarely (``term_applies``,
+    ``term_profile``; ``profile`` overrides the density here too).
     """
     cfg = settings() if cfg is None else cfg
     stype = (source or {}).get("source_type")
     claims = list(extract.get("claims") or [])
     if claims and guideline_applies(source, int(extract.get("chunks") or 0), scope, cfg):
         return _filter_guideline(extract, stype, claims, scope, cfg, text, profile)
+    if claims and stype not in set(cfg.get("multi_topic_source_types") or []) \
+            and term_applies(source, int(extract.get("chunks") or 0), scope, cfg):
+        return _filter_term(extract, stype, claims, scope, cfg, text, profile)
     tally = {"judged": 0, "kept": 0, "dropped": 0}
     if stype not in set(cfg.get("multi_topic_source_types") or []) or not terms or not claims:
         return extract, [], dict(tally, applied=False, source_type=stype)
@@ -341,18 +359,30 @@ class SubjectScope:
     documents and bodies (``guideline_document_entity_types``: a guideline's
     name is printed in every page header of it, and says nothing of the
     population). A name of both kinds counts as an agent.
+
+    D-119 (b): ``job_type`` is S1's type; for a term job (``term_job_types``)
+    ``term`` is ``all`` plus the names the job's own extraction gives the
+    subject (``with_term_terms``), used by the term rule (``judge_term``).
     """
 
     def __init__(self, all_terms: SubjectTerms, agent: SubjectTerms, context: SubjectTerms,
-                 population: SubjectTerms | None = None):
+                 population: SubjectTerms | None = None, *, job_type: str | None = None):
         self.all = all_terms
         self.agent = agent
         self.context = context
         self.population = context if population is None else population
+        self.job_type = job_type
+        self.subject_types: list[str] = []      # entity types of S1's subject (D-119 (b) synonyms)
+        self.term: SubjectTerms | None = None
+        self.term_synonyms: list[str] = []
 
     def record(self) -> dict:
-        return {"agent_terms": self.agent.sorted_terms(), "context_terms": self.context.sorted_terms(),
-                "population_terms": self.population.sorted_terms()}
+        out = {"agent_terms": self.agent.sorted_terms(), "context_terms": self.context.sorted_terms(),
+               "population_terms": self.population.sorted_terms()}
+        if self.term is not None:
+            out["term_terms"] = self.term.sorted_terms()
+            out["term_synonyms"] = list(self.term_synonyms)
+        return out
 
 
 def build_scope(s1: dict, view: Any = None, *, cfg: dict | None = None) -> SubjectScope:
@@ -365,6 +395,7 @@ def build_scope(s1: dict, view: Any = None, *, cfg: dict | None = None) -> Subje
     agent_names: list[str] = []
     context_names: list[str] = []
     document_names: list[str] = []
+    subject_types: set[str] = set()
     for e in subject_entities(s1):
         names = _names_of(e)
         rec = None
@@ -376,6 +407,8 @@ def build_scope(s1: dict, view: Any = None, *, cfg: dict | None = None) -> Subje
                 rec = None
             names += _names_of(rec)
         etype = e.get("entity_type") or (rec or {}).get("entity_type")
+        if etype:
+            subject_types.add(etype)
         if id(e) in agent_ids or etype in kinds:
             agent_names += names
         else:
@@ -388,7 +421,10 @@ def build_scope(s1: dict, view: Any = None, *, cfg: dict | None = None) -> Subje
     document_set = set(SubjectTerms(document_names, min_chars=min_chars).sorted_terms())
     context = SubjectTerms(context_list, min_chars=min_chars)
     population = SubjectTerms([t for t in context_list if t not in document_set], min_chars=min_chars)
-    return SubjectScope(build_terms(s1, view, min_chars=min_chars), agent, context, population)
+    scope = SubjectScope(build_terms(s1, view, min_chars=min_chars), agent, context, population,
+                         job_type=s1.get("type"))
+    scope.subject_types = sorted(subject_types)
+    return scope
 
 
 def class_terms(agent: SubjectTerms, cfg: dict) -> list[str]:
@@ -466,33 +502,12 @@ def adjacent_agents(claims: Iterable[dict], agent: SubjectTerms, cfg: dict) -> l
     return sorted(found)
 
 
-@lru_cache(maxsize=4)
-def _match_index(text: str) -> tuple[str, "array"]:
-    """``text`` normalised like util.normalize_for_match, with each character's original offset."""
-    from harness.extract.locate import _norm_char    # the same per-character rules as locate.find_span
-    chars: list[str] = []
-    index = array("q")
-    for i, c in enumerate(text):
-        for ch in _norm_char(c):
-            chars.append(ch)
-            index.append(i)
-    return "".join(chars), index
-
-
 def evidence_span(snippet: str, text: str) -> tuple[int, int] | None:
-    """Original offsets of ``snippet`` in ``text`` (as locate.find_span; the index is cached per text)."""
-    if not snippet or not util.normalize_for_match(snippet):
+    """Original offsets of ``snippet`` in ``text`` (``locate.find_span``; its index is built once per text, D-121)."""
+    from harness.extract.locate import find_span
+    if not snippet:
         return None
-    pos = text.find(snippet)
-    if pos >= 0:
-        return pos, pos + len(snippet)
-    from harness.extract.locate import _norm_char
-    needle = "".join(_norm_char(c) for c in snippet)
-    norm, index = _match_index(text)
-    at = norm.find(needle) if needle else -1
-    if at < 0:
-        return None
-    return index[at], index[at + len(needle) - 1] + 1
+    return find_span(snippet, text)
 
 
 def near_subject(cand: dict, text: str | None, terms: SubjectTerms, chars: int) -> str | None:
@@ -585,6 +600,172 @@ def _filter_guideline(extract: dict, stype: str, claims: list[dict], scope: Subj
              "source_type": stype, "rule": "guideline", "rules": dict(sorted(rules.items())),
              "population": profile, "superordinate_terms": gt["superordinate_terms"],
              "adjacent_agents": gt["adjacent_agents"], "class_terms": gt["class_terms"]}
+    if not dropped:
+        return extract, [], tally
+    discarded = dict(extract.get("discarded") or {})
+    discarded["off_subject"] = discarded.get("off_subject", 0) + len(dropped)
+    out = dict(extract, claims=kept, discarded=discarded,
+               discards=list(extract.get("discards") or []) + dropped)
+    return out, dropped, tally
+
+
+# ---------------------------------------------------------------------------
+# D-119 (b) (SCALE_CONTENT): long documents of a term job that are about something else
+# ---------------------------------------------------------------------------
+#
+# job_f48a6127d461dbca (GCS, S1 type ``term``) took MHLW's 労災 report
+# 「（資料）グラスゴー昏睡尺度」 (source type ``other``, 8 extraction chunks,
+# 144,792 characters): GCS is its table 4-5, the rest is the certification of
+# cerebrovascular / cardiac disease as work-related (overtime of 100 / 80 / 45
+# hours, hypertension and diabetes risks, epidemiology). 31 of its 48 claims are
+# about that; D-73 judges only multi-topic source types and D-98 only guidelines
+# of a subject with agents, so nothing judged them. A term (a scale, a score, an
+# abbreviation) has no agents; its subject is the term itself. The rule:
+#
+# * applies to a job whose S1 type is in ``term_job_types``, to a source of at
+#   least ``term_min_chunks`` extraction chunks (a whole document; a page, an FAQ
+#   or an aid sheet that S3 took for the term is about it) that is not
+#   multi-topic (D-73 judges those) and whose text names the subject less than
+#   ``term_subject_min_per_10k`` times per 10,000 characters (the MHLW report
+#   0.48; GCS's NICE guideline 8.8, the GCS FAQ 20);
+# * keeps a claim that names a subject term (text or entity names) or whose
+#   evidence is within ``term_near_chars`` characters of a subject term in the
+#   source's text (the document's own section on the term); drops the others as
+#   ``off_subject`` (rule ``no_subject_term``).
+#
+# The subject terms of a term job are S1's names and the CKG's aliases
+# (``build_terms``) plus the names the job's own extraction gives the subject:
+# an extracted entity of the subject's entity type that has a subject term among
+# its names brings its other names, except names the extraction also gives an
+# entity of another type (to a fixed point, at most ``term_synonym_rounds``
+# rounds, over every source of the job). A previous subject filter was checked against one S1
+# output only and lost on-subject claims when S1 named the subject otherwise
+# (D-98); with the synonyms the density and the mentions do not depend on which
+# of 「GCS」「グラスゴー・コーマ・スケール」「Glasgow Coma Scale」 S1 wrote.
+# The synonyms come from every source, so S4 computes them once after all
+# first extractions (phase A1) and uses the same terms before the double
+# extraction and in phase B.
+
+
+def term_synonyms(terms: SubjectTerms, extracts: Iterable[dict], cfg: dict,
+                  subject_types: Iterable[str] | None = None) -> list[str]:
+    """Names of extracted entities that share a name with a subject term (sorted; not terms already).
+
+    Rounds: an entity with a subject term among its names brings its other names;
+    the next round looks again with those (``term_synonym_rounds`` at most). Each
+    round reads the terms of the round before, so the order of the extracts does
+    not matter.
+
+    With ``subject_types`` (the entity types of S1's subject), only an entity of
+    one of those types links, and a name the extraction also gives an entity of
+    another type is not taken: the extraction wrote 「Parkinson's disease」「PD」
+    as aliases of UPDRS (job_90dfba9a6e3ffe62), and 「MS・NMOSD・MOGAD」 as one
+    disease with the alias 「MS」 (job_a9a9f935f19a4943); those names are the
+    disease's, not the term's.
+    """
+    rounds = int(cfg.get("term_synonym_rounds", 3))
+    min_chars = terms.min_chars
+    kinds = set(subject_types or [])
+    groups: list[tuple[set[str], list[str], str | None]] = []
+    other_names: set[str] = set()
+    for ex in extracts:
+        for cand in (ex or {}).get("claims") or []:
+            for ent in (cand.get("claim") or {}).get("entities") or []:
+                if not isinstance(ent, dict):
+                    continue
+                names = _names_of(ent)
+                normed = {t for t in (SubjectTerms.normalise(n, min_chars=min_chars) for n in names) if t}
+                if not normed:
+                    continue
+                if kinds and ent.get("entity_type") not in kinds:
+                    other_names |= normed
+                else:
+                    groups.append((normed, names, ent.get("entity_type")))
+    have = set(terms.sorted_terms())
+    found: dict[str, str] = {}
+    for _ in range(max(0, rounds)):
+        new: dict[str, str] = {}
+        for normed, names, _etype in groups:
+            if normed & have and not normed <= have:
+                for n in names:
+                    t = SubjectTerms.normalise(n, min_chars=min_chars)
+                    if t and t not in have and t not in other_names:
+                        new.setdefault(t, n)
+        if not new:
+            break
+        have |= set(new)
+        found.update(new)
+    return sorted(found.values())
+
+
+def term_job(scope: "SubjectScope | None", cfg: dict | None = None) -> bool:
+    """The job is of a type the term rule judges (``term_job_types``)."""
+    cfg = settings() if cfg is None else cfg
+    return scope is not None and scope.job_type in set(cfg.get("term_job_types") or [])
+
+
+def with_term_terms(scope: "SubjectScope | None", extracts: Iterable[dict],
+                    cfg: dict | None = None) -> "SubjectScope | None":
+    """``scope`` with ``term`` set for a term job (S1 / CKG terms + the extraction's synonyms)."""
+    cfg = settings() if cfg is None else cfg
+    if scope is None or scope.job_type not in set(cfg.get("term_job_types") or []):
+        return scope
+    synonyms = term_synonyms(scope.all, extracts, cfg, scope.subject_types) if scope.all else []
+    scope.term = scope.all.extended(synonyms)
+    scope.term_synonyms = synonyms
+    return scope
+
+
+def term_applies(source: dict | None, n_chunks: int, scope: "SubjectScope | None", cfg: dict) -> bool:
+    """D-119 (b) looks at this source: a term job and a long source (the density decides, ``term_profile``)."""
+    if scope is None or scope.job_type not in set(cfg.get("term_job_types") or []):
+        return False
+    terms = scope.term if scope.term is not None else scope.all
+    return bool(terms) and n_chunks >= int(cfg.get("term_min_chunks", 4))
+
+
+def term_profile(text: str | None, terms: SubjectTerms, cfg: dict) -> dict:
+    """How often the source's text names the subject; ``sparse``: judged by the term rule."""
+    threshold = float(cfg.get("term_subject_min_per_10k", 1.0))
+    if not text:
+        return {"subject_hits": None, "chars": 0, "per_10k": None, "sparse": False,
+                "threshold_per_10k": threshold}
+    hits = terms.count(text)
+    per = hits * 10000 / max(1, len(text))
+    return {"subject_hits": hits, "chars": len(text), "per_10k": round(per, 2), "sparse": per < threshold,
+            "threshold_per_10k": threshold}
+
+
+def judge_term(cand: dict, terms: SubjectTerms, text: str | None, cfg: dict) -> tuple[bool, str]:
+    """(keep, rule) for one raw claim of a sparse long source of a term job."""
+    if claim_mention(cand.get("claim") or {}, terms):
+        return True, "mention"
+    if near_subject(cand, text, terms, int(cfg.get("term_near_chars", 1500))):
+        return True, "near_subject"
+    return False, "no_subject_term"
+
+
+def _filter_term(extract: dict, stype: str, claims: list[dict], scope: SubjectScope, cfg: dict,
+                 text: str | None, profile: dict | None) -> tuple[dict, list[dict], dict]:
+    terms = scope.term if scope.term is not None else scope.all
+    profile = dict(profile) if profile is not None else term_profile(text, terms, cfg)
+    if not profile.get("sparse"):
+        return extract, [], {"judged": 0, "kept": 0, "dropped": 0, "applied": False, "source_type": stype,
+                             "rule": "term", "density": profile}
+    rules: dict[str, int] = {}
+    kept, dropped = [], []
+    for cand in claims:
+        raw = cand.get("claim") or {}
+        keep, rule = judge_term(cand, terms, text, cfg)
+        rules[rule] = rules.get(rule, 0) + 1
+        if keep:
+            kept.append(cand)
+        else:
+            dropped.append({"reason": "off_subject", "rule": rule, "claim_id": cand.get("id"),
+                            "claim_type": raw.get("claim_type"), "text": (raw.get("text") or "")[:120],
+                            "chunk": cand.get("chunk"), "other_agents": []})
+    tally = {"judged": len(claims), "kept": len(kept), "dropped": len(dropped), "applied": True,
+             "source_type": stype, "rule": "term", "rules": dict(sorted(rules.items())), "density": profile}
     if not dropped:
         return extract, [], tally
     discarded = dict(extract.get("discarded") or {})

@@ -25,7 +25,8 @@
         "paywalled",
         "member_only",
         "broken_link",
-        "unsupported_format"
+        "unsupported_format",
+        "no_abstract"
       ]
     },
     "record_type": {

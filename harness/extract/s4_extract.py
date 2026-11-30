@@ -8,14 +8,22 @@ Input (only these, never S3's output JSON details):
 Flow
 1. Phase A (parallel per source version, threads): split text into chunks,
    first extraction (role `extract`), snippet existence check with one
-   re-quote request, structural checks, then double extraction of decisive
-   key numbers (role `second_extract`, different family, never shown the first
-   value). Results are pure data and are memoised per source version
-   (`extract.<sv>`, `double.<sv>`), with `ctx.checkpoint("mid")` in between.
+   re-quote request, structural checks (A1, every source); then double
+   extraction of decisive key numbers (role `second_extract`, different family,
+   never shown the first value) (A2, after every first extraction: the
+   subject filter before it uses the term synonyms of the whole job, D-119 (b)).
+   Results are pure data and are memoised per source version (`extract.<sv>`,
+   `double.<sv>`), with `ctx.checkpoint("mid")` after each.
 2. Phase B (serial, main thread): locate snippets mechanically, resolve
    entities / append aliases, apply D-10, build claim records and write them.
    D-100: each record's numeric payload is checked against its snippets with
-   MC-2's rule (``number_check``) before it is written.
+   MC-2's rule (``number_check``) before it is written. D-119: a claim resting
+   on a bare table cell or on a garbled operator is discarded and a garbled
+   source wording removed (``cell_checks``). D-120: a claim or snippet that the
+   canonical CKG already holds with the same content up to the derived fields
+   is used in its canonical version and not written (``canonical``); claims and
+   snippets of an earlier generation that this run did not write are moved out
+   of the diff.
 
 `ctx.memo` runs its function under a lock, so model work is done outside it
 (threads) and only stored through it; `_memo_get` probes for an existing memo.
@@ -27,6 +35,7 @@ import copy
 import json
 import tomllib
 from concurrent.futures import ThreadPoolExecutor
+from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
@@ -36,6 +45,8 @@ from harness.ckg.diff import resolve_now
 from harness.errors import PermanentError, SchemaError
 from harness.extract import double as dbl
 from harness.extract.aliases import sibling_names
+from harness.extract import canonical as CN
+from harness.extract import cell_checks as CC
 from harness.extract.caps import apply_caps
 from harness.extract import chunk_select as CS
 from harness.extract.chunking import DEFAULT_MAX_CHARS, split_text
@@ -76,6 +87,17 @@ def load_checklist(path: Path | str = CHECKLIST_PATH) -> list[dict]:
     if len(items) < 7 or sorted(fields) != sorted(MISREAD_KEYS):
         raise ExtractConfigError("misread_checklist.toml does not cover claim.misread")
     return items
+
+
+@lru_cache(maxsize=8)
+def _normalized_text(text: str) -> str:
+    return util.normalize_for_match(text)
+
+
+def snippet_exists(snippet_text: str, source_text: str) -> bool:
+    """``util.snippet_exists`` with the source text normalised once per text (D-121)."""
+    needle = util.normalize_for_match(snippet_text)
+    return bool(needle) and needle in _normalized_text(source_text)
 
 
 def check_families(config: dict) -> None:
@@ -213,7 +235,7 @@ class Extractor:
             snippets = [dict(s) for s in claim.get("snippets") or [] if (s.get("text") or "").strip()]
             result[i] = (snippets, bool(snippets))
             for j, s in enumerate(snippets):
-                if not util.snippet_exists(s["text"], text):
+                if not snippet_exists(s["text"], text):
                     failed.append((len(failed), i, j))
         if failed:
             requests = [{"index": k, "claim": claims[i].get("text"),
@@ -232,12 +254,12 @@ class Extractor:
             for k, i, j in failed:
                 new = fixed.get(k)
                 snippet = result[i][0][j]
-                if new and util.snippet_exists(new, text):
+                if new and snippet_exists(new, text):
                     snippet["text"] = new
                 else:
                     snippet["text"] = None     # fabricated or unquotable: never enters the diff
         for i, (snippets, had) in result.items():
-            result[i] = ([s for s in snippets if s["text"] and util.snippet_exists(s["text"], text)], had)
+            result[i] = ([s for s in snippets if s["text"] and snippet_exists(s["text"], text)], had)
         return result
 
     # -- second extraction ----------------------------------------------------
@@ -268,7 +290,7 @@ class Extractor:
                 raise ExtractConfigError("second extraction ran on the same model family as the first")
             evidence = [s["text"] for s in cand["snippets"]]
             snip = res.output.get("snippet")
-            verified = bool(snip) and util.snippet_exists(snip, text)
+            verified = bool(snip) and snippet_exists(snip, text)
             if verified:
                 evidence.append(snip)
             outcome = dbl.compare(dbl.first_values(numeric), res.output, evidence)
@@ -402,31 +424,55 @@ def annotate_conversion(numeric: dict, texts: list[str]) -> None:
 
 class RecordBuilder:
     def __init__(self, *, view: CKGView, writer: DiffWriter, resolver: EntityResolver,
-                 s1_subjects: list[dict]):
+                 s1_subjects: list[dict], canonical: Any = None):
         self.view = view
         self.writer = writer
         self.resolver = resolver
         self.s1_subjects = s1_subjects
         self.quantity_changes: list[dict] = []
         self.number_fields_removed: list[dict] = []   # D-100
+        self.garble_expressions_removed: list[dict] = []   # D-119 (d)
+        self.garbled_sources: dict[str, dict] = {}     # D-119 (d): sv_id -> garble profile
+        # D-120: the canonical CKG itself (``services.ckg``), never the view (the view prefers the diff).
+        self.ledger = CN.CanonicalLedger(canonical)
+        self.written_ids: set[tuple[str, str]] = set()     # records this run wrote to the diff
+        self.canonical_claims: dict[str, dict] = {}        # claim id -> the job version not written
+        self.discarded_canonical: list[dict] = []          # discarded claims that the canonical CKG holds
+
+    def _snippet(self, sv: dict, s: dict, text: str) -> dict:
+        """The job version of a snippet (the canonical one is chosen when it is written, D-120)."""
+        sid = util.new_id("snippet", sv["id"], s["text"])
+        return {"id": sid, "record_type": "snippet", "schema_version": 1,
+                "source_version_id": sv["id"],
+                "locator": locate(s["text"], text, snippet_type=s.get("snippet_type") or "body",
+                                  hint=s.get("locator_hint")),
+                "text": s["text"], "snippet_type": s.get("snippet_type") or "body",
+                "hash": util.sha256_text(s["text"])}
+
+    def _discard(self, counts: dict, discards: list, reason: str, cand: dict, raw: dict, **extra) -> None:
+        _bump(counts, reason)
+        entry = {"reason": reason, "text": raw["text"][:120], **extra}
+        if reason in (CC.TABLE_REASON, CC.GARBLE_REASON):
+            entry["claim_id"] = cand["id"]
+        discards.append(entry)
+        canon = self.ledger.canonical.get("claim", cand["id"]) if self.ledger.canonical is not None else None
+        if canon is not None:
+            self.discarded_canonical.append({"claim_id": cand["id"], "reason": reason})
 
     def build(self, sv: dict, source: dict, text: str, extract: dict, doubles: dict,
               counts: dict, discards: list) -> tuple[list[dict], dict]:
-        """Write snippets/entities/claims for one source version. Returns (claims, double tally)."""
+        """Write snippets/entities/claims for one source version.
+
+        Returns (the job's claims of this source: written or canonical versions, double tally).
+        """
         tally = {"agree": 0, "machine_resolved": 0, "disagree": 0}
         built: list[tuple[dict, list[dict], dict]] = []
+        garble = CC.garble_profile(text)
+        if garble["garbled"]:
+            self.garbled_sources[sv["id"]] = garble
         for cand in extract.get("claims", []):
             raw = cand["claim"]
-            snippets = []
-            for s in cand["snippets"]:
-                sid = util.new_id("snippet", sv["id"], s["text"])
-                snippets.append(self.view.get("snippet", sid) or {
-                    "id": sid, "record_type": "snippet", "schema_version": 1,
-                    "source_version_id": sv["id"],
-                    "locator": locate(s["text"], text, snippet_type=s.get("snippet_type") or "body",
-                                      hint=s.get("locator_hint")),
-                    "text": s["text"], "snippet_type": s.get("snippet_type") or "body",
-                    "hash": util.sha256_text(s["text"])})
+            snippets = [self._snippet(sv, s, text) for s in cand["snippets"]]
             entities, names = [], {}
             raw_entities = [e for e in raw.get("entities") or [] if isinstance(e, dict)]
             for k, ent in enumerate(raw_entities):
@@ -445,29 +491,47 @@ class RecordBuilder:
             if not entities:
                 entities = [{"entity_id": e, "role": "subject"} for e in self.s1_subjects]
             if not entities:
-                _bump(counts, "no_entity")
-                discards.append({"reason": "no_entity", "text": raw["text"][:120]})
+                self._discard(counts, discards, "no_entity", cand, raw)
                 continue
             record = self._claim(cand, raw, source, snippets, entities, names, doubles, tally)
             if record is None:
-                _bump(counts, "incomplete_payload")
-                discards.append({"reason": "incomplete_payload", "text": raw["text"][:120]})
+                self._discard(counts, discards, "incomplete_payload", cand, raw)
                 continue
+            texts = CC.snippet_texts(snippets)
+            # D-119 (d): in a source whose 「=」 was extracted as 「5」, a source wording with that
+            # 「5」 is not shown; the value is then checked bare like any other.
+            if garble["garbled"]:
+                expr = CC.drop_garbled_expression(record)
+                if expr:
+                    self.garble_expressions_removed.append({"claim_id": record["id"], "sv_id": sv["id"],
+                                                            "source_expression": expr})
             # D-100: the payload against its own snippets with MC-2's rule. A main value not
             # in the source discards the claim (MC-2 would drop it, D-59); a side field the
             # extraction filled in (ci_level) is removed (F-4).
-            checked, removed = NC.apply(record, [s.get("text") or "" for s in snippets])
+            checked, removed = NC.apply(record, texts)
             if checked.discard:
-                _bump(counts, NC.REASON)
-                discards.append({"reason": NC.REASON, "text": raw["text"][:120], "claim_type": raw.get("claim_type"),
-                                 "decisive": bool(raw.get("decisive")), "values": checked.main[:6]})
+                self._discard(counts, discards, NC.REASON, cand, raw, claim_type=raw.get("claim_type"),
+                              decisive=bool(raw.get("decisive")), values=checked.main[:6])
+                continue
+            # D-119 (d): a main value found only through an operator 「5」 is not a value.
+            if garble["garbled"]:
+                values = CC.garbled_values(record, texts)
+                if values:
+                    self._discard(counts, discards, CC.GARBLE_REASON, cand, raw,
+                                  claim_type=raw.get("claim_type"), values=values)
+                    continue
+            # D-119 (a): a number of a bare table cell (no row / column heading in the evidence).
+            cell = CC.table_cell_check(raw.get("text") or "", record, texts)
+            if cell:
+                self._discard(counts, discards, CC.TABLE_REASON, cand, raw, claim_type=raw.get("claim_type"),
+                              rule=cell["rule"], values=cell["values"])
                 continue
             if removed:
                 self.number_fields_removed.append({"claim_id": record["id"], "sv_id": sv["id"], "fields": removed})
             built.append((record, snippets, cand))
 
         kept = {r["id"]: r for r, _, _ in built}
-        written = []
+        claims = []
         for record, snippets, cand in built:
             self._japan(record, cand, kept)
             try:
@@ -479,12 +543,20 @@ class RecordBuilder:
                 discards.append({"reason": "schema_invalid", "text": record["text"][:120],
                                  "detail": str(exc)[:200]})
                 continue
+            # D-120: a record the canonical CKG holds, the same up to the derived fields, is used
+            # in its canonical version and not written; any other difference is written and listed.
             for s in snippets:
-                if self.view.get("snippet", s["id"]) is None or self.writer.get("snippet", s["id"]):
+                if self.ledger.decide(s):
                     self.writer.add(s)
-            self.writer.add(record)
-            written.append(record)
-        return written, tally
+                    self.written_ids.add(("snippet", s["id"]))
+            if self.ledger.decide(record):
+                self.writer.add(record)
+                self.written_ids.add(("claim", record["id"]))
+                self.canonical_claims.pop(record["id"], None)
+            else:
+                self.canonical_claims[record["id"]] = record
+            claims.append(record)
+        return claims, tally
 
     def _claim(self, cand, raw, source, snippets, entities, names, doubles, tally) -> dict | None:
         ct = raw["claim_type"]
@@ -645,35 +717,56 @@ def run(ctx, *, now: Any = None, max_chars: int | None = None) -> dict:
     # D-98: the same terms split into the subject's agents and its context (guidelines).
     scope = SS.build_scope(s1, view)
     terms = scope.all
+    workers = max(1, int(config["models"].get("max_parallel_per_job", 1)))
 
-    def work(sv: dict):
+    ok_svs = [sv for sv in svs if sv["id"] not in report]
+
+    def run_pool(items: list[dict], fn, keys: tuple[str, ...]) -> None:
+        errors = []
+        if not items:
+            return
+        stores = {"extract": extracts, "double": doubles}
+        with ThreadPoolExecutor(max_workers=min(workers, len(items))) as pool:
+            futures = [(sv, pool.submit(fn, sv)) for sv in items]
+            for sv, fut in futures:
+                try:
+                    values = fut.result()
+                except BaseException as exc:   # keep finished work memoised, then re-raise
+                    errors.append(exc)
+                    continue
+                for key, value in zip(keys, values):
+                    stores[key][sv["id"]] = ctx.memo(f"{key}.{sv['id']}", lambda value=value: value)
+                    ctx.checkpoint("mid")
+        if errors:
+            raise errors[0]
+
+    def first(sv: dict) -> dict:
         ex = extracts.get(sv["id"])
         if ex is None:
             src, text = sources[sv["id"]], texts[sv["id"]]
             # D-99: chunks of a long guideline planned out before any model call.
             ex = extractor.extract_source(sv, src, text, s1,
                                           select=lambda chunks: CS.plan(chunks, src, text, scope))
+        return ex
+
+    def second(sv: dict, ex: dict) -> dict:
         # The raw extraction is memoised as is; no second extraction for an off-subject claim.
         in_scope = SS.filter_extract(ex, sources[sv["id"]], terms, scope=scope, text=texts[sv["id"]])[0]
-        return ex, extractor.double_extract(in_scope, texts[sv["id"]])
+        return extractor.double_extract(in_scope, texts[sv["id"]])
 
-    errors = []
-    if pending:
-        workers = max(1, int(config["models"].get("max_parallel_per_job", 1)))
-        with ThreadPoolExecutor(max_workers=min(workers, len(pending))) as pool:
-            futures = [(sv, pool.submit(work, sv)) for sv in pending]
-            for sv, fut in futures:
-                try:
-                    ex, db = fut.result()
-                except BaseException as exc:   # keep finished work memoised, then re-raise
-                    errors.append(exc)
-                    continue
-                extracts[sv["id"]] = ctx.memo(f"extract.{sv['id']}", lambda ex=ex: ex)
-                ctx.checkpoint("mid")
-                doubles[sv["id"]] = ctx.memo(f"double.{sv['id']}", lambda db=db: db)
-                ctx.checkpoint("mid")
-    if errors:
-        raise errors[0]
+    if SS.term_job(scope):
+        # D-119 (b): the term synonyms come from every source's first extraction, so a term job
+        # runs all first extractions (A1) before the subject filter and the double extractions (A2);
+        # phase B then judges with the same terms.
+        run_pool([sv for sv in pending if sv["id"] not in extracts], lambda sv: (first(sv),), ("extract",))
+        SS.with_term_terms(scope, [extracts[sv["id"]] for sv in ok_svs])
+        run_pool([sv for sv in pending if sv["id"] not in doubles],
+                 lambda sv: (second(sv, extracts[sv["id"]]),), ("double",))
+    else:
+        def work(sv: dict):
+            ex = first(sv)
+            return ex, second(sv, ex)
+        run_pool(pending, work, ("extract", "double"))
 
     writer = DiffWriter(workspace, base=services.ckg, now=now)
     s1_subjects = [e.get("entity_id") for e in s1.get("entities") or []
@@ -681,7 +774,8 @@ def run(ctx, *, now: Any = None, max_chars: int | None = None) -> dict:
                    and view.get("entity", e["entity_id"]) is not None]
     resolver = EntityResolver(view, writer, job_id=job_id, now=now,
                               preferred=[e for e in s1.get("entities") or [] if isinstance(e, dict)])
-    builder = RecordBuilder(view=view, writer=writer, resolver=resolver, s1_subjects=s1_subjects)
+    builder = RecordBuilder(view=view, writer=writer, resolver=resolver, s1_subjects=s1_subjects,
+                            canonical=services.ckg)
     totals = {"agree": 0, "machine_resolved": 0, "disagree": 0}
     discarded_total: dict[str, int] = {}
     discards = []
@@ -689,7 +783,6 @@ def run(ctx, *, now: Any = None, max_chars: int | None = None) -> dict:
     # WP-M2-10: participant-flow counts next to the evidence (D-67), then the caps on
     # conclusion / decisive marks per source and per job. Both are deterministic over
     # the memoised phase-A data, so a resumed run gives the same records.
-    ok_svs = [sv for sv in svs if sv["id"] not in report]
     # D-73: a multi-topic source (a PMDA safety-information issue) keeps only the claims
     # that mention the job's subject (S1's P/I/C); the others are recorded as discarded.
     scope_report: dict[str, dict] = {}
@@ -724,6 +817,16 @@ def run(ctx, *, now: Any = None, max_chars: int | None = None) -> dict:
         if ex.get("chunks_skipped"):
             report[sv["id"]]["chunks_skipped"] = list(ex["chunks_skipped"])
 
+    # D-120: claims and snippets an earlier generation wrote that this run did not (a canonical
+    # version now, or discarded by the current post-processing) leave the diff.
+    retired = CN.retire_stale(workspace, builder.written_ids, stamp=resolve_now(now))
+    created = set(resolver.local)
+    in_diff = {e["entity_id"] for c in claims_written(builder) for e in c.get("entities") or []}
+    in_canonical = {e["entity_id"] for cid in builder.canonical_claims
+                    for e in (services.ckg.get("claim", cid) or {}).get("entities") or []}
+    by_job_version = {e["entity_id"] for c in builder.canonical_claims.values() for e in c.get("entities") or []}
+    unreferenced = sorted((created & by_job_version) - in_diff - in_canonical)
+
     return {
         "source_versions": report,
         "claims_total": len(claim_ids),
@@ -742,4 +845,24 @@ def run(ctx, *, now: Any = None, max_chars: int | None = None) -> dict:
         "number_check": {"discarded": discarded_total.get(NC.REASON, 0),
                          "fields_removed": len(builder.number_fields_removed),
                          "items": builder.number_fields_removed},
+        # D-119 (a), (d): discards are in ``discards`` as table_cell_only / garbled_operator.
+        "table_cells": {"discarded": discarded_total.get(CC.TABLE_REASON, 0)},
+        "garble": {"discarded": discarded_total.get(CC.GARBLE_REASON, 0),
+                   "sources": builder.garbled_sources,
+                   "source_expressions_removed": builder.garble_expressions_removed},
+        # D-120: records used in their canonical version (not written; ``fields`` empty when
+        # identical) and records written although the canonical one differs outside the derived fields.
+        "canonical_versions": builder.ledger.versions_list(),
+        "canonical_conflicts": builder.ledger.conflicts_list(),
+        "canonical": {"claims": len(builder.canonical_claims),
+                      "snippets": sum(1 for v in builder.ledger.versions if v[0] == "snippet"),
+                      "conflicts": len(builder.ledger.conflicts),
+                      "discarded_claims_in_canonical": builder.discarded_canonical,
+                      "entities_unreferenced": unreferenced,
+                      "retired_from_diff": retired},
     }
+
+
+def claims_written(builder: RecordBuilder) -> list[dict]:
+    """The claim records this run wrote to the diff (read back from the writer)."""
+    return [builder.writer.get("claim", rid) or {} for rt, rid in sorted(builder.written_ids) if rt == "claim"]

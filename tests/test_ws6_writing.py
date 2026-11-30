@@ -31,7 +31,7 @@ from tests.fixtures_gate.fake_ctx import FakeCtx as GateCtx
 from tests.fixtures_write import world as W
 
 PROMPTS = util.ROOT / "prompts"
-NEW = {"write_article": "write_article.v5", "write_repair": "write_repair.v4", "review_write": "review_write.v6"}
+NEW = {"write_article": "write_article.v6", "write_repair": "write_repair.v5", "review_write": "review_write.v6"}
 FRAGMENT_OF = {"write_article": WF.WRITE, "write_repair": WF.WRITE, "review_write": WF.REVIEW}
 
 

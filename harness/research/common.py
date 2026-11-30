@@ -35,9 +35,12 @@ _HINTS = (
 )
 PRIMARY_TYPES = {"guideline", "sr_ma", "rct", "label", "pmda_safety", "pmda_review", "insurance"}
 PAPER_TYPES = {"sr_ma", "rct", "observational", "review"}
-UNREACHED_REASONS = {"paywalled", "member_only", "broken_link", "unsupported_format"}
+# no_abstract (D-124): PubMed holds the citation only (no abstract) and the full text at the
+# publisher (DOI) was not fetched; nothing is claimed about why it was not (not "paywalled").
+UNREACHED_REASONS = {"paywalled", "member_only", "broken_link", "unsupported_format", "no_abstract"}
 REACHABILITY = {"paywalled": "paywalled", "member_only": "member_only",
-                "broken_link": "unreachable", "unsupported_format": "unreachable"}
+                "broken_link": "unreachable", "unsupported_format": "unreachable",
+                "no_abstract": "unreachable"}
 
 _JA_RE = re.compile(r"[぀-ヿ一-鿿]")
 _YEAR_RE = re.compile(r"(?<!\d)((?:19|20)\d{2})(?!\d)")

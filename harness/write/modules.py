@@ -1006,7 +1006,9 @@ def _m_generic(mid: str, rc) -> Markup:
 
 
 REASON_LABELS = {"paywalled": "有料", "member_only": "会員限定", "broken_link": "リンク切れ",
-                 "unsupported_format": "形式未対応"}
+                 "unsupported_format": "形式未対応",
+                 # D-124: observed facts only (PubMed has no abstract; the full text was not fetched).
+                 "no_abstract": "PubMed に抄録なし・本文は未取得"}
 
 
 def _m_unreached(rc):

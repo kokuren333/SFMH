@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import re
 import unicodedata
+from array import array
+from functools import lru_cache
 
 from harness import util
 from harness.extract.chunking import page_at, page_markers
@@ -37,6 +39,29 @@ def _norm_char(c: str) -> str:
     return "".join(ch for ch in n if not ch.isspace())
 
 
+@lru_cache(maxsize=8)
+def match_index(text: str) -> tuple[str, "array"]:
+    """``text`` normalised per character like ``_norm_char``, with each character's original offset.
+
+    D-121: built once per source text (S4 locates every snippet of a source in the
+    same text; THINFIX measured about 2 hours for one article when the whole text
+    was normalised again for each snippet). The cache is keyed by the text itself,
+    so the result is the same as building it afresh.
+    """
+    chars: list[str] = []
+    index = array("q")
+    for i, c in enumerate(text):
+        for ch in _norm_char(c):
+            chars.append(ch)
+            index.append(i)
+    return "".join(chars), index
+
+
+@lru_cache(maxsize=8)
+def _page_markers(text: str) -> tuple[tuple[int, int], ...]:
+    return tuple(page_markers(text))
+
+
 def find_span(snippet: str, text: str) -> tuple[int, int] | None:
     """Original-text offsets of `snippet`, matched like util.snippet_exists."""
     if not util.normalize_for_match(snippet):
@@ -45,14 +70,11 @@ def find_span(snippet: str, text: str) -> tuple[int, int] | None:
     if pos >= 0:
         return pos, pos + len(snippet)
     needle = "".join(_norm_char(c) for c in snippet)
-    chars: list[str] = []
-    index: list[int] = []
-    for i, c in enumerate(text):
-        for ch in _norm_char(c):
-            chars.append(ch)
-            index.append(i)
-    at = "".join(chars).find(needle)
-    if at < 0 or not needle:
+    if not needle:
+        return None
+    norm, index = match_index(text)
+    at = norm.find(needle)
+    if at < 0:
         return None
     return index[at], index[at + len(needle) - 1] + 1
 
@@ -65,7 +87,7 @@ def locate(snippet: str, text: str, *, snippet_type: str = "body",
     if span is None:
         return hint or "本文（所在の機械推定不可）"
     start, end = span
-    markers = page_markers(text)
+    markers = list(_page_markers(text))
     parts: list[str] = []
     first = page_at(text, start, markers)
     last = page_at(text, max(start, end - 1), markers)

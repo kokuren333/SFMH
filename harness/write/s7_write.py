@@ -16,6 +16,12 @@ required top claims (MC-6) the rewrite lost are put back mechanically
 (`repair_keep`), except the ones the gate dropped (D-59); recorded in
 `meta.repair_kept_required`.
 
+SCALE_CONTENT (D-123): for a scale subject the top writer is given the scoring claims
+(``scoring``, SC2's reading, ``scoring.py``); after the top is written S7 checks that every
+scoring group is cited on the top and, if not, asks the writer once to add them
+(``meta.scoring``). Never a stop condition. The job's own claims (candidates,
+``required_top``) include S4's canonical versions (``job_claim_ids``, D-120).
+
 WS-7: S9's `writing_hints` (WA-3, WA-4; "直せるなら直す") ride along in the
 repair input only for blocks this round rewrites anyway. They never start a
 repair, never widen the rewritten blocks and never drop claims.
@@ -40,6 +46,7 @@ from . import draft as DR
 from . import modules as M
 from . import numbers as NP
 from . import repair_keep as RK
+from . import scoring as SG
 from . import writing_fragments as WF
 
 STAGE = "S7"
@@ -125,12 +132,29 @@ def reuse_entities(entity_refs: list[dict], pico: dict | None = None, type_id: s
     return subject
 
 
-def candidate_claims(ctx: Any, ckg: CKGView, entity_ids) -> list[dict]:
-    """Claims this article may use: the job's diff plus canonical claims on its reuse entities."""
+def job_claim_ids(ctx: Any) -> set[str]:
+    """The job's own claims: the CKG diff plus S4's ``claim_ids``.
+
+    SCALE_CONTENT (D-120 / D-123, COLLISION_DECISION §4 (2)): S4 uses the canonical
+    record of a claim whose only differences are derived fields and does not write it
+    into the diff (``canonical_versions``); it still reports the claim in ``claim_ids``.
+    Such a claim is the job's own claim for the writer (candidates, ``required_top``).
+    """
+    ids = {c["id"] for c in DiffWriter(ctx.workspace).iter("claim")}
+    s4 = _output(ctx, "S4") or {}
+    ids |= {c for c in s4.get("claim_ids") or [] if isinstance(c, str)}
+    return ids
+
+
+def candidate_claims(ctx: Any, ckg: CKGView, entity_ids, job_ids=None) -> list[dict]:
+    """Claims this article may use: the job's own claims (diff, and S4's canonical versions
+    when ``job_ids`` is given) plus canonical claims on its reuse entities."""
     writer = DiffWriter(ctx.workspace)
     ids: dict[str, None] = {}
     for c in writer.iter("claim"):
         ids.setdefault(c["id"], None)
+    for cid in sorted(job_ids or ()):
+        ids.setdefault(cid, None)
     wanted = set(entity_ids)
     if wanted:
         for c in ckg.iter("claim"):
@@ -199,6 +223,9 @@ def claim_digest(c: dict, ckg: Any) -> dict:
     return out
 
 
+_CUTOFF_NOTATION = re.compile(r"^\s*\d+(?:\.\d+)?\s*[/／]\s*\d+(?:\.\d+)?\s*$")
+
+
 def _ref_hints(c: dict) -> list[str]:
     num = c.get("numeric") or {}
     hints = [f"{{{{num:{c['id']}:numeric.value}}}}"]
@@ -214,6 +241,11 @@ def _ref_hints(c: dict) -> list[str]:
         hints[0] += f"  ← 値「{value}」は複数の量の混在。丸ごと書かず value_part で量ごとにラベルを付ける"
         for k, tok in enumerate(util.numbers_in(value)):
             hints.append(f"{{{{num:{c['id']}:numeric.value_part.{k}}}}}  （値「{value}」の {k + 1} 番目の数 {tok}）")
+    elif isinstance(value, str) and _CUTOFF_NOTATION.match(value) and "カットオフ" in str(num.get("measure") or ""):
+        # SCALE_CONTENT (D-122 (e)): a cut-off written 「26/27」 is one value; the writer
+        # explained the slash with a bare 「2つ」 (R-7-11, MoCA in GATE_BOUNDARY).
+        hints[0] += (f"  ← 値「{value}」は区切りの表記で 1 つの値。丸ごと参照し、スラッシュの意味や"
+                     "前後の数を説明する文（数字・数詞を含む）を足さない")
     for q in NP.quantities(num):
         stage = NP.stage_label(q.get("stage"))
         hints.append(f"{{{{num:{c['id']}:numeric.quantities.{q['index']}.value}}}}  （{q['label']}"
@@ -496,6 +528,41 @@ def _hint_allowed(hint: dict, allowed: set) -> bool:
     return (page, slot, index) in allowed or (page, slot, None) in allowed
 
 
+def _scoring_check(ctx, models, title, type_id, common, scoring, body, ckg, excluded, rw) -> dict:
+    """SCALE_CONTENT (D-123): the breakdown on the article top, checked after the top is written.
+
+    Every group of ``scoring`` must have a claim cited on the top. When some are missing,
+    the writer is asked once (``write_repair``, the summary slot only) to add them; the
+    required top claims the rewrite lost are put back as in repair mode (P1, D-95). The
+    outcome is the returned record (``meta.scoring``). Never raises for a breakdown still
+    missing and adds no stop condition (G-1 の 4).
+    """
+    record: dict = {"groups": SG.group_ids(scoring), "sc2": scoring.get("sc2"),
+                    "missing_before": SG.missing_groups(scoring, body)}
+    if not record["missing_before"]:
+        record["repair"] = {"called": False}
+        return record
+    item = SG.repair_item(scoring, record["missing_before"])
+    target = ("top", SG.SLOT, None)
+    payload = dict(common, current_blocks={f"top/{SG.SLOT}": body["top"].get(SG.SLOT, [])}, repairs=[item])
+
+    def call():
+        writing, stamp = WF.prompt_variables(WF.WRITE, getattr(ctx.services, "config", None))
+        res = models.call("write", "write_repair", input_text=_dump(payload), schema=DR.model_schema_blocks(),
+                          job_id=ctx.job_id, stage=STAGE,
+                          variables={"title": title, "article_type": type_id, **writing})
+        return dict(res.output, _prompt_version=res.prompt_version)
+
+    before = copy.deepcopy(body)
+    result = ctx.memo(f"scoring_repair{rw}", call) or {}
+    applied = _apply_replacements(body, result.get("replacements") or [], {target})
+    kept = RK.keep_required(before, body, ckg, targets=[(target, SG.CHECK_ID)], excluded=excluded)
+    record["repair"] = {"called": True, "prompt_version": result.get("_prompt_version") or "",
+                        "applied": applied, "kept_required": kept,
+                        "missing_after": SG.missing_groups(scoring, body)}
+    return record
+
+
 def run(ctx: Any) -> dict:
     try:
         return _run(ctx, "")
@@ -559,7 +626,8 @@ def _run(ctx: Any, rw: str) -> dict:
     excluded = set(meta.get("excluded_claim_ids") or []) if previous is not None else set()
     excluded |= {c for r in repairs for c in (r.get("drop_claim_ids") or [])} if previous is not None else set()
 
-    claims = candidate_claims(ctx, ckg, sorted(reuse_entities(entity_refs, s1.get("pico"), type_id)))
+    own_ids = job_claim_ids(ctx)
+    claims = candidate_claims(ctx, ckg, sorted(reuse_entities(entity_refs, s1.get("pico"), type_id)), own_ids)
     claims = [c for c in claims if c["id"] not in excluded]
     unreached = _unreached(ckg, ctx, article_id)
     pages_modules, rejected = M.plan_modules(type_def, claims, ckg, len(unreached))
@@ -576,7 +644,7 @@ def _run(ctx: Any, rw: str) -> dict:
     digests = [claim_digest(c, ckg) for c in claims]
     # R-7-2 / MC-6: the job's own claims that must appear on the article top,
     # told to the writer up front rather than discovered by the gate (PL-0 B, D-61).
-    own_ids = {c["id"] for c in DiffWriter(ctx.workspace).iter("claim")}
+    # The job's own claims include S4's canonical versions (``job_claim_ids``, D-123).
     required_top = sorted(
         c["id"] for c in claims if c["id"] in own_ids and (
             c.get("claim_type") in ("conclusion", "contraindication")
@@ -591,6 +659,11 @@ def _run(ctx: Any, rw: str) -> dict:
                       for u in unreached],
         "research_review": {"missing": s6.get("missing") or [], "undefined_terms": s6.get("undefined_terms") or []},
     }
+    # SCALE_CONTENT (D-123): a scale's scoring claims (SC2's reading), named to the top writer
+    # and to the repair writer (not to the detail pages).
+    scoring = SG.scoring_payload(claims, type_def=type_def, s1=s1, s5=s5, ckg=ckg,
+                                 input_text=inp.get("text") or "", ref_hints=_ref_hints, withheld=D.is_disagree)
+    top_common = dict(common, scoring=scoring) if scoring else common
 
     writing_hints_sent = 0
     if reuse:
@@ -629,7 +702,7 @@ def _run(ctx: Any, rw: str) -> dict:
                 current[f"{page}/{slot}"] = body["top"].get(slot, [])
             elif page in body.get("modules", {}):
                 current[f"{page}/{slot}"] = body["modules"][page].get("blocks", [])
-        payload = dict(common, current_blocks=current, repairs=instructions)
+        payload = dict(top_common, current_blocks=current, repairs=instructions)
 
         def repair_call():
             # WS-6: the repair prompt takes the same fragment and values as the article top.
@@ -658,7 +731,7 @@ def _run(ctx: Any, rw: str) -> dict:
         mode = "repair"
         writing_hints_sent = len(riding)
     else:
-        top_payload = dict(common, slot_rules=M.slot_rules(type_def),
+        top_payload = dict(top_common, slot_rules=M.slot_rules(type_def),
                            modules=[{"id": m, "title": M.CATALOG[m]["title"]} for m in pages_modules])
         top = ctx.memo(f"draft_top{rw}", lambda: _write_top(ctx, models, title, type_id, type_def, top_payload))
         ctx.checkpoint("mid")
@@ -696,6 +769,9 @@ def _run(ctx: Any, rw: str) -> dict:
                         "excluded_claim_ids": sorted(excluded)}
         if top.get("writing"):  # WS-6: writing_skills version and fragment@sha12, no prompt body
             body["meta"]["writing"] = top["writing"]
+        if scoring:
+            body["meta"]["scoring"] = _scoring_check(ctx, models, title, type_id, top_common, scoring, body,
+                                                     ckg, excluded, rw)
         mode = "write"
 
     if mode != "reuse":

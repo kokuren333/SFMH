@@ -108,6 +108,7 @@ class Collector:
             or [0]) or None
         self._source_index = None
         self._pending: list[dict] = []
+        self.origin_steps = origin_steps(defn, s2)
         from .s2_plan import template_values
         self.values = template_values(s1, ctx.input.get("text", ""))
 
@@ -357,19 +358,7 @@ class Collector:
         return self._source_index.get(("url", cand["url"].casefold()))
 
     def _source_record(self, cand: dict, source_id: str, reachability: str) -> dict:
-        identifiers = {"url": cand["url"]}
-        biblio = cand.get("biblio") or {}
-        for k in ("pmid", "doi"):
-            if biblio.get(k) or cand["ids"].get(k):
-                identifiers[k] = biblio.get(k) or cand["ids"][k]
-        return {
-            "id": source_id, "record_type": "source", "schema_version": 1,
-            "source_type": cand["source_type"], "title": cand["title"],
-            "publisher": biblio.get("journal") or cand["publisher"], "tier": cand["tier"],
-            "jurisdiction": common.jurisdiction_of(cand["url"], cand["title"], cand["source_type"]),
-            "language": common.language_of(cand["title"]), "identifiers": identifiers,
-            "reachability": reachability,
-        }
+        return source_record(cand, source_id, reachability)
 
     def _write_source(self, record: dict) -> None:
         if not self.view.store.exists("source", record["id"]):
@@ -393,6 +382,8 @@ class Collector:
         year = _year(cand, fetched)
         if not fetched["ok"]:
             reason = fetched["reason"] or "error"
+            if fetched.get("detail") == "pubmed_no_abstract":
+                reason = "no_abstract"   # D-124 (also for a fetch memoised before the reason existed)
             why = self._promising(step, q, cand, year) if reason in common.UNREACHED_REASONS else None
             if why is None:
                 drop = {"url": url, "reason": f"fetch_{reason}", "step": step, "title": cand["title"]}
@@ -402,9 +393,7 @@ class Collector:
                 return f"failed:{reason}"
             self._write_source(self._source_record(cand, source_id, common.REACHABILITY[reason]))
             unr_id = self.ctx.memo(f"unrid-{common.short_key(url)}", lambda: util.new_id("unreached_source"))
-            self.writer.add({"id": unr_id, "record_type": "unreached_source", "schema_version": 1,
-                             "source_id": source_id, "reason": reason, "why_promising": why,
-                             "link": url, "article_ids": [self.s1["article_id"]]})
+            self.writer.add(unreached_record(unr_id, source_id, reason, why, url, self.s1["article_id"]))
             self.unreached[url] = {"url": url, "source_id": source_id, "unreached_id": unr_id,
                                    "reason": reason, "why_promising": why, "step": step,
                                    "source_type": cand["source_type"], "title": cand["title"]}
@@ -452,6 +441,10 @@ class Collector:
             return "ガイドライン発行以降の新規主要試験の段で見つかった一次情報"
         if q.get("origin") == "shortfall":
             return f"十分性判定で名指しされた不足（{q.get('item', '')}）を埋める一次情報"
+        if step in self.origin_steps:
+            # D-124 (M-9 の 2, F-3 の 3): the original (development paper / criteria paper) sought
+            # in this step is recorded when it cannot be read, not silently replaced.
+            return origin_why(self.defn, step)
         return None
 
     def output(self) -> dict:
@@ -477,6 +470,42 @@ def _year(cand: dict, fetched: dict) -> int | None:
         if y:
             return y
     return common.latest_year(cand["title"]) or fetched.get("text_year")
+
+
+def source_record(cand: dict, source_id: str, reachability: str) -> dict:
+    """The `source` record of a screened candidate (also used by one-off tools, D-124)."""
+    identifiers = {"url": cand["url"]}
+    biblio = cand.get("biblio") or {}
+    for k in ("pmid", "doi"):
+        if biblio.get(k) or cand["ids"].get(k):
+            identifiers[k] = biblio.get(k) or cand["ids"][k]
+    return {
+        "id": source_id, "record_type": "source", "schema_version": 1,
+        "source_type": cand["source_type"], "title": cand["title"],
+        "publisher": biblio.get("journal") or cand["publisher"], "tier": cand["tier"],
+        "jurisdiction": common.jurisdiction_of(cand["url"], cand["title"], cand["source_type"]),
+        "language": common.language_of(cand["title"]), "identifiers": identifiers,
+        "reachability": reachability,
+    }
+
+
+def unreached_record(unr_id: str, source_id: str, reason: str, why: str, link: str, article_id: str) -> dict:
+    return {"id": unr_id, "record_type": "unreached_source", "schema_version": 1,
+            "source_id": source_id, "reason": reason, "why_promising": why,
+            "link": link, "article_ids": [article_id]}
+
+
+def origin_why(defn: dict, step: int) -> str:
+    return f"{_step_label(defn, step)}を探す段で見つかった一次情報（原典の候補）"
+
+
+def origin_steps(defn: dict, s2: dict) -> set[int]:
+    """Steps that search the original of the subject (D-124): the step of an `origin_source`
+    sufficiency item (term SC1 for a scale, criteria C5, test SC1) whose profile is active."""
+    profiles = set(s2.get("profiles") or ())
+    return {int(spec["step"]) for spec in (defn.get("sufficiency") or {}).get("efficacy", [])
+            if spec.get("check") == "origin_source" and spec.get("step") is not None
+            and (not spec.get("profile") or spec["profile"] in profiles)}
 
 
 def _step_label(defn: dict, step: int) -> str:
