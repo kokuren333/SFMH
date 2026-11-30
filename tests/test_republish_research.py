@@ -189,8 +189,9 @@ class PlanTests(Base):
             claim["text"] = "SR では効果が無かった。"
             util.atomic_write_json(jw._path("claim", claim["id"]), claim)
             snippet = copy.deepcopy(self.w.r["snp_k1"])
-            snippet["locator"] = "表 2"
             jw.add(snippet)
+            snippet["text"] = snippet["text"] + "（別の版）"  # D-116: a locator alone is no longer refused
+            util.atomic_write_json(jw._path("snippet", snippet["id"]), snippet)
         plan = self.plan(self.make_research_job(extra=tamper))
         self.assertFalse(plan.ok)
         text = " ".join(plan.rejected)

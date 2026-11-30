@@ -1,6 +1,6 @@
 # 公開済みの記事を出し直す手順（再公開）と、公開待ちの束の解除
 
-決定: LEDGER D-107（S11 の束の再発防止）・D-108（束の解除ツール）・D-109（調査の載せ直し）。判断の経緯は `harness_contracts/THINFIX_DECISION.md` §1・§2。
+決定: LEDGER D-107（S11 の束の再発防止）・D-108（束の解除ツール）・D-109（調査の載せ直し）・D-116（導出の欄だけの食い違いは正本の版）。判断の経緯は `harness_contracts/THINFIX_DECISION.md` §1・§2 と `harness_contracts/COLLISION_DECISION.md` §1・§2。
 Python はすべて `.venv\Scripts\python -I`。どの道具もモデルを呼ばない（`publish_rewritten.py --review` の査読だけが呼ぶ）。
 
 ## 1. どの道具を使うか
@@ -45,6 +45,7 @@ Python はすべて `.venv\Scripts\python -I`。どの道具もモデルを呼�
    - 正本と同じレコードは飛ばす。新しい出典・出典の版・スニペット・claim・実体は add。実体の別名（と同一候補）は和集合で update。
    - claim・スニペット・出典の版・出典など、正本で不変のレコードが同じ ID で中身が違えば**全体を拒否**する（ジョブの側の問題として調べる）。実体が別名以外で違うときも拒否。
    - 出典の重複は D-66 の付け替え（`harness/publish/source_identity.py`）をそのまま使う。D-66 が拒否する場合（2 つの引用が 1 つの文書になる等）は拒否。
+   - **導出の欄だけが違うレコードは正本の版を使う（D-116）**。claim の ID は乱数だが、S4 の世代をまたぐ memo（`stages/S4/persist/`）が生の抽出を ID ごと再利用するので、公開済みのジョブを S4 から redo すると同じ claim が同じ ID のまま、後処理の付ける分類だけ違って出てくる。snippet は ID が出典版と本文から決まるので、別のジョブが同じ文を先に正本へ入れていれば同じ ID になる。正本に同じ ID のレコードがあり、違う欄が `harness/ckg/derived.py` の `DERIVED_FIELDS`（claim の `entities`・`claim_type`・推奨の中の `target_entity_id`・`intervention_entity_id`、snippet の `locator`）だけなら、ジョブの版は統合せず、検査も統合も正本の版で行う。報告の `research.canonical` に種類・ID・違う欄が出る。比べた相手が同じ実行の他のジョブの差分にだけあるレコードなら拒否。一覧の外の欄が 1 つでも違えば上のとおり全体を拒否する。一覧は記事を通すために広げない。種別（`claim_type`）が正本の版に戻ると、MC-6 の必須（記事トップに置く claim）が変わることがある。そのときは検査で落ちるので、書き直しはせず、S4 が初めから正本の版を使う作り（ジョブ 3）でやり直す。報告の `gate.render_vs_s10` で、合成の描画とジョブ自身の S10 の描画を頁ごとに比べる。違いが最終改訂の日付・版履歴の行・D-66 の付け替え・出典の所在の表示を超えて読者に見える本文に及ぶときは、`--review` を付けて 1 回だけ流す（S8 の査読）。
 3. **除外**（任意）: 誤りと分かっている claim は `--exclude-claim CLM_ID`（繰り返し可）で統合しない。下書きがその claim を使っていれば拒否、統合する claim がそれを参照していれば拒否、どのジョブの差分にも無い ID は誤りとして拒否。
 4. **統合**: `--dry-run` を外して同じ指定で流す。公開ロックの下で、全ジョブの載せ直しと article（update）・draft（update）・revision（add、版は前の最大＋1、trigger `refresh`、要約「調査のやり直しによる改訂」）を **1 つの差分で統合**する（全部通るか、何も統合しないか）。統合の後、各ジョブをジョブ DB で DONE に閉じる（FAILED・GATE_BLOCKED は `redo S11,S12` で BUILT に戻し、印の S11 と通常の S12）。event `publish_rewritten` に `with_research` と件数が残る。差分は `data/logs/publish_rewritten/diff_<時刻>/`、計画の作業は `research_<時刻>/`。
 5. **描画と公開**:

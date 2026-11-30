@@ -14,6 +14,14 @@ together with its own article / draft / revision records:
 * an entity that differs only in its aliases / same-as candidates is updated
   with the union (the merge's own rule for entity updates); other entity
   differences are refused;
+* a claim or snippet that has the ID of a canonical record and differs from
+  it only in the fields a re-derivation of the same extraction may change
+  (``harness.ckg.derived.DERIVED_FIELDS``: a claim's entities, claim_type and
+  the entity IDs of its recommendation; a snippet's locator) uses the
+  canonical version (D-116; COLLISION_DECISION §2): it is listed in
+  ``canonical`` and not merged, so the composite and the merge show the
+  canonical record unchanged. Only a record of the canonical CKG itself
+  counts, not one another job of the same run adds;
 * any other record that differs from the base (claims, snippets and source
   versions are immutable in the CKG, ``merge.py``; a source change would
   re-tier other articles) refuses the whole plan: that is a problem of the job,
@@ -36,6 +44,7 @@ import copy
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from harness.ckg import derived
 from harness.ckg.diff import DiffWriter, iter_diff, union_aliases
 from harness.errors import PermanentError
 
@@ -60,6 +69,12 @@ class ResearchPlan:
     records: dict[tuple[str, str], dict] = field(default_factory=dict, repr=False)  # final add/update records
     own: list[list[str]] = field(default_factory=list)       # every research key of the job (minus excluded)
     excluded_in_base: list[str] = field(default_factory=list)  # excluded, but already in the base (not removable)
+    # D-116: same ID as a canonical record, differing only in derived fields -> the canonical version is used
+    canonical: list[dict] = field(default_factory=list)      # {"record_type", "id", "fields"}
+    # entities the plan adds that no claim of the job refers to (claims as the composite shows them),
+    # and the part of those the job's own version of a ``canonical`` claim referred to
+    unreferenced_entities: list[str] = field(default_factory=list)
+    unreferenced_by_canonical: list[str] = field(default_factory=list)
 
     @property
     def ok(self) -> bool:
@@ -67,6 +82,7 @@ class ResearchPlan:
 
     def counts(self) -> dict:
         return {"add": len(self.add), "update": len(self.update), "skip": len(self.skip),
+                "canonical": len(self.canonical),
                 "excluded": len(self.excluded), "rejected": len(self.rejected),
                 "remapped_sources": len(self.remap.get("records") or [])}
 
@@ -78,6 +94,10 @@ class ResearchPlan:
             return {rt: sorted(ids) for rt, ids in sorted(out.items())}
         return {"job_id": self.job_id, "counts": self.counts(), "add": by_type(self.add),
                 "update": by_type(self.update), "skip": by_type(self.skip),
+                "canonical": sorted(({"record_type": c["record_type"], "id": c["id"], "fields": list(c["fields"])}
+                                     for c in self.canonical), key=lambda c: (c["record_type"], c["id"])),
+                "unreferenced_entities": list(self.unreferenced_entities),
+                "unreferenced_by_canonical": list(self.unreferenced_by_canonical),
                 "excluded": sorted(self.excluded), "excluded_in_base": list(self.excluded_in_base),
                 "rejected": list(self.rejected),
                 "source_remap": [{k: r.get(k) for k in ("from_source_id", "to_source_id", "from_title", "to_title")}
@@ -87,6 +107,14 @@ class ResearchPlan:
 
 def _differing(old: dict, new: dict) -> list[str]:
     return sorted(k for k in set(old) | set(new) if old.get(k) != new.get(k))
+
+
+def _entity_refs(claim: dict) -> set[str]:
+    ids = {e.get("entity_id") for e in claim.get("entities") or []}
+    rec = claim.get("recommendation") or {}
+    if isinstance(rec, dict):
+        ids |= {rec.get("target_entity_id"), rec.get("intervention_entity_id")}
+    return {i for i in ids if i}
 
 
 def _claim_refs(claim: dict) -> set[str]:
@@ -102,9 +130,11 @@ def plan_research(job_id: str, diff_dir: Path | str, base, work_dir: Path | str,
 
     ``work_dir`` receives the D-66 remapped copy of the diff when a remap is
     needed, as ``<work_dir>/<job_id>/ckg_diff`` (a ``DiffWriter`` job folder;
-    the job's own diff is never modified).
+    the job's own diff is never modified). The canonical CKG is ``base.store``
+    for a view, ``base`` itself otherwise.
     """
     diff_dir, work_dir = Path(diff_dir), Path(work_dir)
+    canonical_store = getattr(base, "store", base)
     plan = ResearchPlan(job_id=job_id)
     remap = source_identity.plan(diff_dir, base)
     plan.remap, plan.mapping = remap.to_dict(), dict(remap.mapping)
@@ -166,12 +196,30 @@ def plan_research(job_id: str, diff_dir: Path | str, base, work_dir: Path | str,
         if old == rec:
             plan.skip.append([rt, rid])
             continue
+        fields = derived.derived_only(rt, old, rec)
+        if fields is not None:
+            if canonical_store.get(rt, rid) == old:  # D-116: the canonical version is the correct one
+                plan.canonical.append({"record_type": rt, "id": rid, "fields": fields})
+                continue
+            plan.rejected.append(f"{where}: 導出の欄（{', '.join(fields)}）だけが違うが、相手が正本のレコードでなく"
+                                 "同じ実行の他のジョブの差分にある")
+            continue
         plan.rejected.append(f"{where}: 不変のレコードが正本と食い違う（{', '.join(_differing(old, rec))}）")
     plan.excluded_in_base = sorted(c for c in plan.excluded if base.get("claim", c) is not None)
     for cid, claim in sorted(kept_claims.items()):
         hit = sorted(_claim_refs(claim) & excluded)
         if hit:
             plan.rejected.append(f"claim/{cid}: 統合しない claim {hit} を参照している")
+    added_entities = {rid for rt, rid in plan.add if rt == "entity"}
+    if added_entities:
+        canonical_claims = {c["id"] for c in plan.canonical if c["record_type"] == "claim"}
+        referenced: set[str] = set()
+        for cid, claim in kept_claims.items():
+            shown = base.get("claim", cid) if cid in canonical_claims else claim
+            referenced |= _entity_refs(shown or {})
+        by_job_version = set().union(*(_entity_refs(kept_claims[c]) for c in canonical_claims if c in kept_claims))
+        plan.unreferenced_entities = sorted(added_entities - referenced)
+        plan.unreferenced_by_canonical = sorted((added_entities & by_job_version) - referenced)
     return plan
 
 

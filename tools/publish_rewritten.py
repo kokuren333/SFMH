@@ -66,6 +66,16 @@ claim check, the candidate pool, S8's machine checks, S9 and the build check
 then run on canonical + the research of every job given; the merge diff holds
 the research records and the article / draft / revision, so all jobs merge or
 none. The revision is trigger ``refresh``, summary 「調査のやり直しによる改訂」.
+A record with the ID of a canonical record that differs from it only in the
+fields a re-derivation of the same extraction may change (D-116,
+``harness.ckg.derived``: a claim's entities / claim_type / recommendation
+entity IDs, a snippet's locator) uses the canonical version: the checks see
+the canonical record and it is not in the merge diff. The report lists such
+records per job (``research.canonical``: ID and differing fields) and, under
+``gate.render_vs_s10``, compares each page of the composite render with the
+job's own S10 render (``render/<slug>.json``) so that the operator can see
+whether anything a reader sees changed beyond the date, the revision history,
+a D-66 re-pointed source and a snippet's locator.
 ``--exclude-claim ID`` (repeatable, only with ``--with-research``) leaves a
 claim of the job diff out; a draft that uses it, a merged claim that refers to
 it, or a name found in no job's diff refuses. The CKG merge's own checks
@@ -83,6 +93,8 @@ from __future__ import annotations
 
 import argparse
 import copy
+import difflib
+import html
 import json
 import re
 import sys
@@ -540,6 +552,8 @@ def gate(services, store: CKGStore, job: dict, proposal: dict, *, review: bool,
         out["s9"]["writing_checks"] = (s9.get("writing_checks") or {}).get("counts", s9.get("writing_checks"))
         out["passed"] = bool(s9.get("passed")) and not s9.get("_goto") and not out["blocking_failures"]
         out["build"] = build_check(services, tmp / "ckg_diff", job["article_id"])
+        if job.get("research") is not None:
+            out["render_vs_s10"] = render_vs_s10(services, tmp / "ckg_diff", job)
     return out
 
 
@@ -556,6 +570,59 @@ def build_check(services, diff_dir: Path, article_id: str) -> dict:
         return {"ok": False, "errors": [f"{type(exc).__name__}: {exc}"]}
     return {"ok": bool(report.ok), "pages": sorted(rendered.pages), "errors": list(report.errors[:10]),
             "warnings": list(report.warnings[:10]), "written": report.written_count}
+
+
+_DROP_RE = re.compile(r"<(script|style)\b.*?</\1\s*>", re.S | re.I)
+_TAG_RE = re.compile(r"<[^>]*>")
+_SPLIT_RE = re.compile(r"(?=<)")
+
+
+def visible_text(page: str) -> list[str]:
+    """The page's text nodes as a reader sees them (tags, scripts and styles removed)."""
+    parts = _TAG_RE.split(_DROP_RE.sub(" ", page))
+    return [t for t in (" ".join(html.unescape(p).split()) for p in parts) if t]
+
+
+def _changes(a: list[str], b: list[str], limit: int) -> list[dict]:
+    out = []
+    for op, i1, i2, j1, j2 in difflib.SequenceMatcher(None, a, b, autojunk=False).get_opcodes():
+        if op != "equal":
+            out.append({"s10": [x[:300] for x in a[i1:i2]], "composite": [x[:300] for x in b[j1:j2]]})
+    return out[:limit]
+
+
+def compare_pages(reference: dict, pages: dict, *, limit: int = 40) -> dict:
+    """Page by page: identical bytes, and the differing visible text / HTML pieces."""
+    out = {}
+    for name in sorted(set(reference) | set(pages)):
+        a, b = reference.get(name), pages.get(name)
+        if a is None or b is None:
+            out[name] = {"same": False, "only_in": "s10" if b is None else "composite"}
+            continue
+        if a == b:
+            out[name] = {"same": True}
+            continue
+        text = _changes(visible_text(a), visible_text(b), limit)
+        markup = _changes(_SPLIT_RE.split(a), _SPLIT_RE.split(b), limit)
+        out[name] = {"same": False, "text_changes": text, "text_same": not text, "markup_changes": markup}
+    return out
+
+
+def render_vs_s10(services, diff_dir: Path, job: dict) -> dict:
+    """The composite render (canonical + research + proposal) against the job's own S10 render."""
+    from harness.site.s10_build import render_job_article
+    path = job["ws"] / "render" / f"{job['slug']}.json"
+    if not path.exists():
+        return {"error": f"S10 の描画が無い: {path}"}
+    try:
+        rendered = render_job_article(services, diff_dir, job["article_id"])
+    except Exception as exc:  # noqa: BLE001 - reported
+        return {"error": f"{type(exc).__name__}: {exc}"}
+    reference = util.read_json(path)
+    pages = compare_pages(reference.get("pages") or {}, rendered.pages)
+    return {"pages": pages, "pages_differing": sorted(k for k, v in pages.items() if not v.get("same")),
+            "updated": [reference.get("updated"), rendered.updated],
+            "index_entries_same": reference.get("index_entries") == rendered.index_entries}
 
 
 # ---------------------------------------------------------------------------
@@ -860,6 +927,9 @@ def main(argv=None, *, services=None):
                           "residual_review_defects": len((gate_.get("s9") or {}).get("residual_review_defects") or []),
                           "gate_passed": gate_.get("passed"), "build_ok": (gate_.get("build") or {}).get("ok"),
                           "research": (r.get("research") or {}).get("counts"),
+                          "canonical_version": [f"{c['record_type']}/{c['id']}: {', '.join(c['fields'])}"
+                                                for c in (r.get("research") or {}).get("canonical") or []],
+                          "render_vs_s10_differing": (gate_.get("render_vs_s10") or {}).get("pages_differing"),
                           "version": r.get("version"), "revision": r.get("revision"),
                           "errors": r["errors"], "refusals": r["refusals"],
                           "job_closed": r.get("job_closed")}, ensure_ascii=False))
