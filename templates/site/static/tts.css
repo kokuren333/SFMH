@@ -1,0 +1,75 @@
+/*
+ * Read-aloud controls and the current-sentence highlight (client/tts.ts). Portable: every value goes through a
+ * --tts-* custom property whose fallback is the host site design token (and then a literal default), so another site
+ * can drop this file in and override only the --tts-* properties:
+ *   --tts-accent         focus / active accents (default: --color-accent)
+ *   --tts-highlight-bg   background of the sentence being read (default: accent tint)
+ *   --tts-bar-bg         bar background while it sticks to the top (default: --color-bg)
+ *   --tts-border         hairline color (default: --color-border)
+ *   --tts-text / --tts-sub  text colors (default: --color-text / --color-sub)
+ *   --tts-gap            spacing between controls (default: --layout-tap-gap)
+ *   --tts-sticky-top     offset of the sticky bar (default: 0)
+ * Nothing here changes the page while it is not being read: the host is empty without JS, and the highlight
+ * only paints a background (no padding, border or font change, so no layout shift).
+ */
+.tts-host:empty { display: none; }
+.tts-host {
+  --tts-accent-c: var(--tts-accent, var(--color-accent, #0169cc));
+  margin-block: var(--space-s, 8px) var(--space-m, 16px);
+}
+.tts-host[data-tts-state="playing"], .tts-host[data-tts-state="paused"] {
+  position: sticky;
+  top: var(--tts-sticky-top, 0);
+  z-index: 3;
+  background: var(--tts-bar-bg, var(--color-bg, #ffffff));
+  border-block-end: var(--line-hair, 1px) solid var(--tts-border, var(--color-border, #e3e3e3));
+}
+.tts-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--tts-gap, var(--layout-tap-gap, 8px));
+  padding-block: var(--space-xs, 4px);
+  color: var(--tts-text, var(--color-text, #0d0d0d));
+  font-size: var(--fs-small, 14px);
+}
+.tts-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-xs, 4px);
+  min-height: var(--layout-tap, 44px);
+  min-width: var(--layout-tap, 44px);
+  padding: var(--space-xs, 4px) var(--space-m, 12px);
+  font-size: var(--fs-small, 14px);
+  line-height: var(--lh-heading, 1.4);
+}
+.tts-host [hidden] { display: none; }
+.tts-btn:disabled { color: var(--tts-sub, var(--color-sub, #5d5d5d)); cursor: default; opacity: 0.6; }
+.tts-btn__icon { font-size: var(--fs-small, 14px); }
+.tts-play:not(:disabled) .tts-btn__icon { color: var(--tts-accent-c); }
+.tts-rate { display: inline-flex; align-items: center; gap: var(--space-xs, 4px); color: var(--tts-sub, var(--color-sub, #5d5d5d)); }
+.tts-rate__select { min-height: var(--layout-tap, 44px); padding: var(--space-xs, 4px) var(--space-s, 8px); font-size: var(--fs-small, 14px); }
+.tts-progress { color: var(--tts-sub, var(--color-sub, #5d5d5d)); font-variant-numeric: tabular-nums; }
+.tts-progress:empty { display: none; }
+.tts-status { flex-basis: 100%; margin: 0; color: var(--tts-sub, var(--color-sub, #5d5d5d)); }
+.tts-status:empty { display: none; }
+.tts-host .tts-btn:focus-visible, .tts-host select:focus-visible { outline: var(--line-strong, 2px) solid var(--tts-accent-c); outline-offset: var(--line-figure, 1px); }
+
+/* The sentence being read: a quiet accent tint. Background only, so nothing moves. */
+.tts-current {
+  background-color: var(--tts-highlight-bg, #d9e8f7);
+  border-radius: var(--line-figure, 2px);
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+@supports (background-color: color-mix(in srgb, red 10%, transparent)) {
+  .tts-current { background-color: var(--tts-highlight-bg, color-mix(in srgb, var(--tts-accent, var(--color-accent, #0169cc)) 16%, transparent)); }
+}
+@media (forced-colors: active) {
+  .tts-current { background-color: Mark; color: MarkText; }
+}
+@media print {
+  .tts-host { display: none; }
+  .tts-current { background: none; }
+}

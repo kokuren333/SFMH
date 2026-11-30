@@ -1,0 +1,451 @@
+{
+ "assets": {
+  "badge-certainty-high.png": {
+   "bytes": 145,
+   "display_scales": [
+    1,
+    2
+   ],
+   "group": "badge",
+   "height": 12,
+   "out": "assets/pixel/badge-certainty-high.png",
+   "sha256": "20418f0ba044360b9409f6c79a909c7df34237890932bb9dfa14762a6d94369f",
+   "width": 12
+  },
+  "badge-certainty-low.png": {
+   "bytes": 144,
+   "display_scales": [
+    1,
+    2
+   ],
+   "group": "badge",
+   "height": 12,
+   "out": "assets/pixel/badge-certainty-low.png",
+   "sha256": "7e1153fe354b43a639cdbf42ce23b4855efe52cc3d5e5947b82ec43bb6ea8f94",
+   "width": 12
+  },
+  "badge-certainty-moderate.png": {
+   "bytes": 146,
+   "display_scales": [
+    1,
+    2
+   ],
+   "group": "badge",
+   "height": 12,
+   "out": "assets/pixel/badge-certainty-moderate.png",
+   "sha256": "2d035282f0efbdfe7f34988e15398be493eda4504ad42cf3fd12a79bd9cfda79",
+   "width": 12
+  },
+  "badge-certainty-none.png": {
+   "bytes": 161,
+   "display_scales": [
+    1,
+    2
+   ],
+   "group": "badge",
+   "height": 12,
+   "out": "assets/pixel/badge-certainty-none.png",
+   "sha256": "e755e841f20c245e1603f5b6a80089c4c7172c9b643237b9c0babb8613ee7ef5",
+   "width": 12
+  },
+  "badge-certainty-very-low.png": {
+   "bytes": 139,
+   "display_scales": [
+    1,
+    2
+   ],
+   "group": "badge",
+   "height": 12,
+   "out": "assets/pixel/badge-certainty-very-low.png",
+   "sha256": "f7f623355e2ad26b6e1a8cf5b5755913e40931380163c7550617f48891b92f09",
+   "width": 12
+  },
+  "empty-articles.png": {
+   "bytes": 345,
+   "display_scales": [
+    1,
+    2
+   ],
+   "group": "empty",
+   "height": 48,
+   "out": "assets/pixel/empty-articles.png",
+   "sha256": "712340dd2197a4f5a487832bc3489c7484ce03a3d565b7b7ecaa76f0e0adddec",
+   "width": 64
+  },
+  "favicon.ico": {
+   "bytes": 1203,
+   "display_scales": [
+    1
+   ],
+   "group": "favicon",
+   "height": 48,
+   "out": "favicon.ico",
+   "sha256": "af740f729d33ff992f7d144de8f22381c6968507ed1706cfbbc134384369a9e2",
+   "width": 48
+  },
+  "icon-about.png": {
+   "bytes": 174,
+   "display_scales": [
+    1,
+    2
+   ],
+   "group": "icon",
+   "height": 16,
+   "out": "assets/pixel/icon-about.png",
+   "sha256": "5a41e7a8ef39317ce0981dd5dec0c9d08ac135945d8d534566ff58425d2ffda3",
+   "width": 16
+  },
+  "icon-calendar.png": {
+   "bytes": 172,
+   "display_scales": [
+    1,
+    2
+   ],
+   "group": "icon",
+   "height": 16,
+   "out": "assets/pixel/icon-calendar.png",
+   "sha256": "d22b21a3c8b5ea44f3390a437003a1240cb00d8c66a7da79263d333b87673acc",
+   "width": 16
+  },
+  "icon-chevron-right.png": {
+   "bytes": 147,
+   "display_scales": [
+    1,
+    2
+   ],
+   "group": "icon",
+   "height": 16,
+   "out": "assets/pixel/icon-chevron-right.png",
+   "sha256": "961bc2acf4a7263d8b2af59a131513ad224cddeda0578cfd039dfc519fc2b924",
+   "width": 16
+  },
+  "icon-external.png": {
+   "bytes": 170,
+   "display_scales": [
+    1,
+    2
+   ],
+   "group": "icon",
+   "height": 16,
+   "out": "assets/pixel/icon-external.png",
+   "sha256": "cccf8a94939d1435492a4e701d2c9adfd98d3b37276570e6026d0d72d10ee446",
+   "width": 16
+  },
+  "icon-glossary.png": {
+   "bytes": 178,
+   "display_scales": [
+    1,
+    2
+   ],
+   "group": "icon",
+   "height": 16,
+   "out": "assets/pixel/icon-glossary.png",
+   "sha256": "64155c9c0fe88ff30931546f2d3eb54e472d8158f41bf2c5ee418423c5729792",
+   "width": 16
+  },
+  "icon-history.png": {
+   "bytes": 184,
+   "display_scales": [
+    1,
+    2
+   ],
+   "group": "icon",
+   "height": 16,
+   "out": "assets/pixel/icon-history.png",
+   "sha256": "bd8fe8c5553541c2b29120a6e43b59a04e187436e9060c372190527192a29d4d",
+   "width": 16
+  },
+  "icon-home.png": {
+   "bytes": 173,
+   "display_scales": [
+    1,
+    2
+   ],
+   "group": "icon",
+   "height": 16,
+   "out": "assets/pixel/icon-home.png",
+   "sha256": "e1630226b046f8e67c0d62e5cad05f6d9dbff4ad53417c4f8852fb9f9bb8e30e",
+   "width": 16
+  },
+  "icon-hub.png": {
+   "bytes": 187,
+   "display_scales": [
+    1,
+    2
+   ],
+   "group": "icon",
+   "height": 16,
+   "out": "assets/pixel/icon-hub.png",
+   "sha256": "39576e9df8e6dd56f612a28b2b4c8284500ea6e8ca54de750ac00cbb6c31bde6",
+   "width": 16
+  },
+  "icon-japan.png": {
+   "bytes": 166,
+   "display_scales": [
+    1,
+    2
+   ],
+   "group": "icon",
+   "height": 16,
+   "out": "assets/pixel/icon-japan.png",
+   "sha256": "eefb7a6f847d761ef740a6fd56b897fd1f208888b8cf02854b66a418fe63d770",
+   "width": 16
+  },
+  "icon-list.png": {
+   "bytes": 157,
+   "display_scales": [
+    1,
+    2
+   ],
+   "group": "icon",
+   "height": 16,
+   "out": "assets/pixel/icon-list.png",
+   "sha256": "ed9e93af99300698ba7d2c9d46c60239225e92bf5e814bd129f030590c2aa3c6",
+   "width": 16
+  },
+  "icon-menu.png": {
+   "bytes": 142,
+   "display_scales": [
+    1,
+    2
+   ],
+   "group": "icon",
+   "height": 16,
+   "out": "assets/pixel/icon-menu.png",
+   "sha256": "a64ae3642e908348811c4051154fdf675a1d97e0bfc49cb3c97d33a520a29935",
+   "width": 16
+  },
+  "icon-method.png": {
+   "bytes": 189,
+   "display_scales": [
+    1,
+    2
+   ],
+   "group": "icon",
+   "height": 16,
+   "out": "assets/pixel/icon-method.png",
+   "sha256": "8c9e0fec756f53190a0574bc2f1285669306378d7b153677eaae72a7061af8af",
+   "width": 16
+  },
+  "icon-new.png": {
+   "bytes": 171,
+   "display_scales": [
+    1,
+    2
+   ],
+   "group": "icon",
+   "height": 16,
+   "out": "assets/pixel/icon-new.png",
+   "sha256": "f63a55764537fe03c5643a13a3ae89533ce4c32adb8407c2a10baf5bbc24ab57",
+   "width": 16
+  },
+  "icon-related.png": {
+   "bytes": 179,
+   "display_scales": [
+    1,
+    2
+   ],
+   "group": "icon",
+   "height": 16,
+   "out": "assets/pixel/icon-related.png",
+   "sha256": "579c08d12a804161b9ef0203ca1ffb5877a3d50b30bfa9e75746e68028f006c2",
+   "width": 16
+  },
+  "icon-search.png": {
+   "bytes": 173,
+   "display_scales": [
+    1,
+    2
+   ],
+   "group": "icon",
+   "height": 16,
+   "out": "assets/pixel/icon-search.png",
+   "sha256": "aaf84c2f73834b27b42925c38c7954121a0e0170b29847923dd1733c908a1983",
+   "width": 16
+  },
+  "icon-source.png": {
+   "bytes": 181,
+   "display_scales": [
+    1,
+    2
+   ],
+   "group": "icon",
+   "height": 16,
+   "out": "assets/pixel/icon-source.png",
+   "sha256": "1623341b112e571d0c8f953e5af69284e16430514a0d957ce6ae5523be5186df",
+   "width": 16
+  },
+  "icon-type.png": {
+   "bytes": 176,
+   "display_scales": [
+    1,
+    2
+   ],
+   "group": "icon",
+   "height": 16,
+   "out": "assets/pixel/icon-type.png",
+   "sha256": "d60379b5978aaaff2806dee325895128f4d0169de01adb2312d87d7c23ba5ea1",
+   "width": 16
+  },
+  "icon-version.png": {
+   "bytes": 187,
+   "display_scales": [
+    1,
+    2
+   ],
+   "group": "icon",
+   "height": 16,
+   "out": "assets/pixel/icon-version.png",
+   "sha256": "a1e5034c6cfd822cc2c4136fef6881529fbe61cf36d82fbba51f4a730c220b69",
+   "width": 16
+  },
+  "logo-header.png": {
+   "bytes": 322,
+   "display_scales": [
+    1,
+    2
+   ],
+   "group": "logo",
+   "height": 20,
+   "out": "assets/pixel/logo-header.png",
+   "sha256": "64a7fdb2ae4d3cd5a27b8404399cc48d94663e5cb42485758f76f5cd41567e3e",
+   "width": 72
+  },
+  "motif-divider.png": {
+   "bytes": 183,
+   "display_scales": [
+    1,
+    2
+   ],
+   "group": "motif",
+   "height": 7,
+   "out": "assets/pixel/motif-divider.png",
+   "sha256": "f1329400ad42279d41fa9ae38c908780860aa4b05d759f9770ce380b6b549feb",
+   "width": 64
+  },
+  "motif-header-strip.png": {
+   "bytes": 174,
+   "display_scales": [
+    1,
+    2
+   ],
+   "group": "motif",
+   "height": 8,
+   "out": "assets/pixel/motif-header-strip.png",
+   "sha256": "9f1807ef76f247ee97e63ff0109d399b255e94e6c72380143fe857b726b3f7ef",
+   "width": 32
+  },
+  "type-cq.png": {
+   "bytes": 180,
+   "display_scales": [
+    1,
+    2
+   ],
+   "group": "type",
+   "height": 16,
+   "out": "assets/pixel/type-cq.png",
+   "sha256": "3da3efb5510f906ced714d3a2097a1c465f5b6a32f4d77bc1638788c9f5ce5bb",
+   "width": 16
+  },
+  "type-criteria.png": {
+   "bytes": 171,
+   "display_scales": [
+    1,
+    2
+   ],
+   "group": "type",
+   "height": 16,
+   "out": "assets/pixel/type-criteria.png",
+   "sha256": "afb93bd6a642efe4b4203ed97d9435289442600cbf12331886436680f52c2fd5",
+   "width": 16
+  },
+  "type-daily.png": {
+   "bytes": 187,
+   "display_scales": [
+    1,
+    2
+   ],
+   "group": "type",
+   "height": 16,
+   "out": "assets/pixel/type-daily.png",
+   "sha256": "786d00a1987f1a2b9040d93cd9ed7acddc902864972b9caf79eddb961b739418",
+   "width": 16
+  },
+  "type-disease.png": {
+   "bytes": 189,
+   "display_scales": [
+    1,
+    2
+   ],
+   "group": "type",
+   "height": 16,
+   "out": "assets/pixel/type-disease.png",
+   "sha256": "d42d3ef2d593ef58db8b054cadbc60ba615fd6220950fdf9fc9dc24abb151406",
+   "width": 16
+  },
+  "type-drug.png": {
+   "bytes": 192,
+   "display_scales": [
+    1,
+    2
+   ],
+   "group": "type",
+   "height": 16,
+   "out": "assets/pixel/type-drug.png",
+   "sha256": "d05c6ecb465cda8a0a15f9f51407be8ea204e2258284169846ce499bf31d58f1",
+   "width": 16
+  },
+  "type-paper.png": {
+   "bytes": 186,
+   "display_scales": [
+    1,
+    2
+   ],
+   "group": "type",
+   "height": 16,
+   "out": "assets/pixel/type-paper.png",
+   "sha256": "f49e429ad25d778bd2423d8e061ff29bc432d56fd65dadacebd736451cd1d025",
+   "width": 16
+  },
+  "type-provisional.png": {
+   "bytes": 177,
+   "display_scales": [
+    1,
+    2
+   ],
+   "group": "type",
+   "height": 16,
+   "out": "assets/pixel/type-provisional.png",
+   "sha256": "36a61fce5c4715419c6a4df0f39867c3e77dee33a92d9707b72abd3a262f249c",
+   "width": 16
+  },
+  "type-term.png": {
+   "bytes": 177,
+   "display_scales": [
+    1,
+    2
+   ],
+   "group": "type",
+   "height": 16,
+   "out": "assets/pixel/type-term.png",
+   "sha256": "23635a6423d28336b1549beacb0dbc0dd4643e6e41216d77e2fb381c048d26af",
+   "width": 16
+  },
+  "type-test.png": {
+   "bytes": 191,
+   "display_scales": [
+    1,
+    2
+   ],
+   "group": "type",
+   "height": 16,
+   "out": "assets/pixel/type-test.png",
+   "sha256": "82f548a2d7fad717bcc3e4d41ca5c20971c0c56b6b4a203ee83dc69b581531ec",
+   "width": 16
+  }
+ },
+ "budget_bytes": 300000,
+ "note": "Generated by tools/sync_design_skin.py from design/pixel. Only these files may be published as binary site assets (harness/site/skin.py).",
+ "total_bytes": 7718,
+ "version": 1
+}

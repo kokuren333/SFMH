@@ -1,0 +1,184 @@
+/* SFMH skin "Circuit White" — pixel-art layer (WP-M6-01, staging).
+ *
+ * Load order: sfmh.css (its :root replaced by tokens.css) -> skin.css -> this file, all in assets/sfmh.css.
+ * No template / HTML change: every asset hangs on an existing class, attribute or href via
+ * background-image on the element or on its ::before / ::after. Assets are referenced by name
+ * (assets/pixel/<name>.png, relative to this stylesheet), so redrawn PNGs drop in without edits.
+ *
+ * Rules (checked by design/staging/check_staging.py):
+ *   R-13-4  never inside the article body or figures: nothing here targets .synopsis-chapter, .chapter,
+ *           .module-page, [data-block], .claim, glossary definitions, quotes, figure/.fig/svg/table,
+ *           .key-numbers, warning boxes inside chapters.
+ *   R-13-5  image-rendering: pixelated; background-size = native size x integer (1 or 2).
+ *   R-13-7  badges sit on an element that keeps its own text label (dd "中（ハーネス評価）" etc.).
+ *   R-13-10 no color here at all; red only exists inside badge-warning-* PNGs, which are not used
+ *           (the only warning box on article tops sits inside a chapter, i.e. inside the body).
+ * Native sizes: logo-header 72x20, icons/type 16x16, badges 12x12, motif-header-strip 32x8,
+ *               motif-divider 64x7, empty-* 64x48.
+ */
+
+:root {
+  --asset-logo: url("pixel/logo-header.png");
+  --asset-header-motif: url("pixel/motif-header-strip.png");
+  --asset-empty-state: url("pixel/empty-articles.png");
+}
+
+/* ---------- header: logo (x2) and the circuit strip (x2, repeat-x) ---------- */
+.site-header {
+  background-size: 64px 16px;                 /* 32x8 x2 */
+  background-position: left bottom;
+  padding-block-end: calc(var(--space-s) + 16px);
+}
+.site-name { font-size: 0; line-height: 0; }   /* the text "SFMH" stays the link's accessible name */
+.site-name::before {
+  width: 144px; height: 40px;                 /* 72x20 x2 */
+  background-repeat: no-repeat; background-size: 144px 40px;
+  image-rendering: pixelated;
+}
+
+/* ---------- shared: 16px icons (x1) before a text label ---------- */
+.site-header nav a::before,
+.site-footer nav a::before,
+.mobile-menu > summary::before,
+.synopsis-toc > summary::before,
+.entrances a::before,
+.text-column > a[href$="list/1/"]::before,
+.article-meta > p:first-child::before,
+[data-freshness]::before,
+.fact[data-conclusion="japan"] > dt::before,
+.fact[data-caveat="japan_status"] > dt::before,
+.sibling-pages > h2::before,
+.nav-card[href="japan/"] .nav-card__title::before,
+.nav-card[href="sources/"] .nav-card__title::before,
+.nav-card[href="revisions/"] .nav-card__title::before,
+.nav-card[href="history/"] .nav-card__title::before,
+.text-column > .text-block.refs .ref-jurisdiction[data-jurisdiction="日本"]::before {
+  content: ""; display: inline-block; flex: none;
+  width: 16px; height: 16px; margin-inline-end: 6px; vertical-align: -2px;
+  background-repeat: no-repeat; background-size: 16px 16px; background-position: 0 0;
+  image-rendering: pixelated;
+}
+.text-column > .text-block.refs .ref-list a[href^="http"]::after {
+  content: ""; display: inline-block; flex: none;
+  width: 16px; height: 16px; margin-inline-start: 4px; vertical-align: -2px;
+  background: url("pixel/icon-external.png") no-repeat 0 0 / 16px 16px;
+  image-rendering: pixelated;
+}
+
+/* global navigation (header, mobile menu, footer) — by href, the template's fixed four links */
+.site-header nav a[href="./"]::before, .site-header nav a[href$="../"]::before { background-image: url("pixel/icon-home.png"); }
+.site-header nav a[href$="list/1/"]::before, .site-footer nav a[href$="list/1/"]::before { background-image: url("pixel/icon-list.png"); }
+.site-header nav a[href$="search/"]::before { background-image: url("pixel/icon-search.png"); }
+.site-header nav a[href$="about/"]::before, .site-footer nav a[href$="about/"]::before { background-image: url("pixel/icon-about.png"); }
+.mobile-menu > summary::before { background-image: url("pixel/icon-menu.png"); margin-inline-end: 0; }
+.synopsis-toc > summary::before { background-image: url("pixel/icon-list.png"); margin-inline-end: 0; }
+.text-column > a[href$="list/1/"]::before { background-image: url("pixel/icon-list.png"); }
+
+/* search field: magnifier inside the input's left padding (header and search page) */
+.search-controls input[type="search"] {
+  background-image: url("pixel/icon-search.png");
+  background-repeat: no-repeat; background-position: 12px center; background-size: 16px 16px;
+  padding-inline-start: 36px;
+  image-rendering: pixelated;
+}
+
+/* type entrances on the home page: type icon by the ?type= value; unknown types get the provisional icon */
+.entrances a[href*="type="]::before { background-image: url("pixel/type-provisional.png"); }
+.entrances a[href$="type=cq"]::before { background-image: url("pixel/type-cq.png"); }
+.entrances a[href$="type=disease"]::before { background-image: url("pixel/type-disease.png"); }
+.entrances a[href$="type=drug"]::before { background-image: url("pixel/type-drug.png"); }
+.entrances a[href$="type=criteria"]::before { background-image: url("pixel/type-criteria.png"); }
+.entrances a[href$="type=test"]::before { background-image: url("pixel/type-test.png"); }
+.entrances a[href$="type=paper"]::before { background-image: url("pixel/type-paper.png"); }
+.entrances a[href$="type=daily"]::before { background-image: url("pixel/type-daily.png"); }
+.entrances a[href$="type=term"]::before { background-image: url("pixel/type-term.png"); }
+
+/* article header line (meta, outside the body): main source, freshness pill */
+.article-meta > p:first-child::before { background-image: url("pixel/icon-source.png"); }
+[data-freshness]::before { background-image: url("pixel/icon-calendar.png"); }
+
+/* conclusion facts: the Japan rows get the Japan mark on their dt label */
+.fact[data-conclusion="japan"] > dt::before,
+.fact[data-caveat="japan_status"] > dt::before { background-image: url("pixel/icon-japan.png"); }
+
+/* detail-page cards: a few cards get their topic icon in front of the title */
+.nav-card[href="japan/"] .nav-card__title::before { background-image: url("pixel/icon-japan.png"); }
+.nav-card[href="sources/"] .nav-card__title::before { background-image: url("pixel/icon-source.png"); }
+.nav-card[href="revisions/"] .nav-card__title::before { background-image: url("pixel/icon-version.png"); }
+.nav-card[href="history/"] .nav-card__title::before { background-image: url("pixel/icon-history.png"); }
+.sibling-pages > h2::before { background-image: url("pixel/icon-related.png"); }
+.text-column > .text-block.refs .ref-jurisdiction[data-jurisdiction="日本"]::before { background-image: url("pixel/icon-japan.png"); margin-inline-end: 2px; }
+
+/* ---------- certainty badges (12x12 x2) before the dd text label (R-13-7, R-13-11) ---------- */
+.fact[data-certainty] > dd::before {
+  content: ""; display: inline-block;
+  width: 24px; height: 24px; margin-inline-end: 6px; vertical-align: -6px;
+  background-repeat: no-repeat; background-size: 24px 24px;
+  image-rendering: pixelated;
+}
+.fact[data-certainty="high"] > dd::before { background-image: url("pixel/badge-certainty-high.png"); }
+.fact[data-certainty="moderate"] > dd::before { background-image: url("pixel/badge-certainty-moderate.png"); }
+.fact[data-certainty="low"] > dd::before { background-image: url("pixel/badge-certainty-low.png"); }
+.fact[data-certainty="very_low"] > dd::before { background-image: url("pixel/badge-certainty-very-low.png"); }
+.fact[data-certainty="not_rated"] > dd::before,
+.fact[data-certainty="none"] > dd::before,
+.fact[data-certainty=""] > dd::before { background-image: url("pixel/badge-certainty-none.png"); }
+
+/* ---------- section headings outside the body: 16x16 x2 ---------- */
+.essence > h2::before,
+.text-block.glossary > h2::before,
+.text-block.refs > h2::before,
+.disclosure-panel > h2::before,
+.text-column > section:has(> .entrances) > h2::before,
+.text-column > section:has(> .entrances) + section > h2::before,
+.text-column > section:has(> .entrances) + section + section > h2::before {
+  content: ""; display: inline-block;
+  width: 32px; height: 32px; margin-inline-end: 8px; vertical-align: -7px;
+  background-repeat: no-repeat; background-size: 32px 32px;
+  image-rendering: pixelated;
+}
+.essence > h2::before { background-image: url("pixel/icon-related.png"); }
+.text-block.glossary > h2::before { background-image: url("pixel/icon-glossary.png"); }
+.text-block.refs > h2::before { background-image: url("pixel/icon-source.png"); }
+.disclosure-panel > h2::before { background-image: url("pixel/icon-method.png"); }
+.text-column > section:has(> .entrances) > h2::before { background-image: url("pixel/icon-type.png"); }
+.text-column > section:has(> .entrances) + section > h2::before { background-image: url("pixel/icon-hub.png"); }
+.text-column > section:has(> .entrances) + section + section > h2::before { background-image: url("pixel/icon-new.png"); }
+
+/* ---------- card arrows (x1): article rows and detail-page cards ---------- */
+.work-row { padding-inline-end: 40px; }
+.work-row::after,
+.nav-card::after {
+  content: ""; position: absolute; width: 16px; height: 16px;
+  background: url("pixel/icon-chevron-right.png") no-repeat 0 0 / 16px 16px;
+  image-rendering: pixelated; pointer-events: none;
+}
+.work-row::after { right: 16px; top: calc(50% - 8px); }
+.nav-card { position: relative; padding-inline-end: 32px; }
+.nav-card::after { right: 12px; top: 18px; }
+
+/* ---------- empty state: no hub articles yet (home); illustration above the text, x1 ---------- */
+.work-list > li:only-child:not(.work-row) {
+  padding-block-start: 56px;
+  background-image: var(--asset-empty-state);
+  background-repeat: no-repeat; background-position: left top; background-size: 64px 48px;
+  image-rendering: pixelated;
+}
+
+/* ---------- divider motif (64x7 x2) between blocks, never inside a chapter ---------- */
+.essence::before,
+.sibling-pages::before,
+.site-footer::before,
+.text-column > section:has(> .entrances) + section::before,
+.text-column > section:has(> .entrances) + section + section::before {
+  content: ""; display: block; flex: 0 0 100%;
+  height: 14px; margin-block-end: var(--space-l);
+  background: url("pixel/motif-divider.png") no-repeat center top / 128px 14px;
+  image-rendering: pixelated;
+}
+.site-footer::before { margin-block-end: var(--space-s); }
+
+/* ---------- layout fix found while staging (not pixel art; colorless) ----------
+ * The source list item inherits the pill radius of .ref-list > li; with a multi-line reference the
+ * now-visible border (--color-border) draws a large oval across the text. Use the card radius. */
+.sources.ref-list > li { border-radius: var(--radius); padding: var(--space-s) var(--space-m); }

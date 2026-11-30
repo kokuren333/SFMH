@@ -1,0 +1,111 @@
+/* SFMH skin "Circuit White" — color-only overrides (WP-M6-02).
+ *
+ * Load order: sfmh.css (with its :root replaced by tokens.css) -> this file, appended to the
+ * same stylesheet (assets/sfmh.css). No template change and no new <link> are needed.
+ * Every color comes from a token (var()); no raw hex here. Layout, spacing and type are untouched.
+ *
+ * Rules kept by check_contrast.py --scan-css:
+ *   - warning tokens (--color-warning*) only inside whitelisted components (tokens.json warning.whitelist_classes)
+ *   - --color-accent-bright / --color-header-line are decoration: never `color:`
+ *   - no images here. Pixel-art hooks are the --asset-* variables (value `none` until staging);
+ *     R-13-4: never inside the article body (.text-column content) or figures.
+ */
+
+/* ---------- base ---------- */
+::selection { background: var(--color-selection-bg); color: var(--color-selection-text); }
+a:hover { color: var(--color-accent-hover); }
+:focus-visible { outline-color: var(--color-focus); }
+.chapter a:visited, .refs a:visited, .text-block a:visited, .item-list a:visited, .glossary-list a:visited { color: var(--color-link-visited); }
+
+/* ---------- form parts (UI 3:1 boundaries) ---------- */
+button, input, select { border-color: var(--color-border-strong); background: var(--color-surface); color: var(--color-text); }
+input[type="search"] { background: var(--color-surface); border-color: var(--color-border-strong); }
+button[type="submit"] { background: var(--color-button-bg); color: var(--color-button-text); border-color: var(--color-button-bg); }
+button[type="submit"]:hover { background: var(--color-button-hover-bg); border-color: var(--color-button-hover-bg); }
+input[type="checkbox"] { accent-color: var(--color-accent); }
+
+/* ---------- header strip ---------- */
+.site-header {
+  background-color: var(--color-header-bg);
+  background-image: var(--asset-header-motif);     /* hook: header motif (pixel art, repeat-x) */
+  background-repeat: repeat-x;
+  background-position: right bottom;
+  image-rendering: pixelated;
+  border-block-end: var(--line-strong) solid var(--color-header-line);
+}
+.site-name { color: var(--color-header-text); }
+.site-name::before { content: ""; display: inline-block; background-image: var(--asset-logo); }  /* hook: logo (size set at staging) */
+.site-header nav a { color: var(--color-header-text); border-radius: var(--radius); }
+.site-header nav a:hover { background: var(--color-accent-soft); color: var(--color-header-text); text-decoration: none; }
+.mobile-menu summary { border-color: var(--color-border-strong); background: var(--color-surface); color: var(--color-header-text); }
+
+/* ---------- footer strip ---------- */
+.site-footer { background: var(--color-footer-bg); color: var(--color-footer-text); border-block-start-color: var(--color-border); }
+.site-footer a { color: var(--color-footer-text); }
+.site-footer a:hover { color: var(--color-accent-hover); }
+
+/* ---------- cards / panels ---------- */
+.card, .text-block, .work-row, .element, .person, .sources > li, .quiz-card { background: var(--color-surface); border-color: var(--color-border); }
+.text-block.prose { background: transparent; }
+.nav-card { background: var(--color-surface); border-color: var(--color-border); color: var(--color-text); }
+.nav-card:hover { background: var(--color-soft-surface); border-color: var(--color-accent); }
+.nav-card__title { color: var(--color-accent); }
+.disclosure-panel, .number-record, .key-number { background: var(--color-surface); border-color: var(--color-border); }
+.conclusion-box { background: var(--color-soft-surface); border-color: var(--color-accent); }
+.japan-box { border-color: var(--color-accent); }
+.synopsis-chapter > h2 { border-block-start-color: var(--color-border); }
+.synopsis-chapter__no { color: var(--color-accent); }
+.sibling-pages { border-block-start-color: var(--color-border); }
+.fig--fallback { border-color: var(--color-border); }
+.misread-flag { border-color: var(--color-text); color: var(--color-text); }
+.skip-link:focus { background: var(--color-surface); color: var(--color-accent); }
+
+/* ---------- chips ---------- */
+.chip { background: var(--color-soft-surface); color: var(--color-text); }
+a.chip { border: var(--line-hair) solid var(--color-border-strong); }
+a.chip:hover { background: var(--color-accent-soft); }
+.chip--plain, .chip__sub { color: var(--color-sub); }
+
+/* ---------- tables ---------- */
+th, td { border-color: var(--color-border); }
+th { background: var(--color-table-head-bg); color: var(--color-text); }
+td { background: var(--color-surface); }
+.data-table tr { border-bottom-color: var(--color-border); }
+@media (min-width: 600px) {
+  .data-table tr > * { border-color: var(--color-border); }
+}
+
+/* ---------- badges (R-11 / R-13-11: the text label stays; shape differs by border style) ---------- */
+.fact[data-certainty] > dd,
+.fact[data-caveat="japan_status"] > dd {
+  display: inline-block; justify-self: start; margin: 0; padding: 0 var(--space-s);
+  border: var(--line-hair) solid var(--badge-line); border-radius: var(--radius-pill);
+}
+.fact[data-certainty="high"] > dd { background: var(--badge-cert-high-bg); color: var(--badge-cert-high-fg); border-color: var(--badge-cert-high-bg); }
+.fact[data-certainty="moderate"] > dd { background: var(--badge-cert-moderate-bg); color: var(--badge-cert-moderate-fg); border-color: var(--badge-cert-moderate-line); }
+.fact[data-certainty="low"] > dd { background: var(--badge-cert-low-bg); color: var(--badge-cert-low-fg); border-color: var(--badge-line); }
+.fact[data-certainty="very_low"] > dd { background: var(--badge-cert-verylow-bg); color: var(--badge-cert-verylow-fg); border-style: dashed; border-color: var(--badge-line); }
+.fact[data-certainty="not_rated"] > dd,
+.fact[data-certainty="none"] > dd,
+.fact[data-certainty=""] > dd { background: var(--badge-cert-unrated-bg); color: var(--badge-cert-unrated-fg); border-style: dotted; border-color: var(--badge-line); }
+.fact[data-caveat="japan_status"] > dd { background: var(--badge-japan-bg); color: var(--badge-japan-fg); border-color: var(--badge-japan-line); border-inline-start-width: var(--line-strong); border-radius: var(--radius); }
+[data-freshness] { display: inline-block; padding: 0 var(--space-s); background: var(--badge-fresh-bg); color: var(--badge-fresh-fg); border: var(--line-hair) solid var(--badge-line); border-radius: var(--radius-pill); }
+
+/* ---------- warning components (FIXED colors, whitelist only — R-13-10) ---------- */
+.warning, .harm, .harm-box, .contraindication, .severe-harm,
+.harm-insufficient, .gate-warning, .safety-warning {
+  background: var(--color-warning-surface);
+  border-left: var(--line-strong) solid var(--color-warning);
+  border-radius: 0 var(--radius) var(--radius) 0;
+  padding: var(--space-s) var(--space-m);
+  color: var(--color-text);
+}
+.num--error { color: var(--color-warning); }
+/* .caveat-disagree and .number-record are process records: neutral colors, never the warning color. */
+.caveat-disagree { color: var(--color-sub); }
+
+/* ---------- read-aloud highlight (the TTS module's --tts-* hook; color only) ----------
+ * The module's default (accent at 16% over the block) leaves accent text (cite links) at 4.28:1 on the
+ * soft surface. The opaque trace-soft surface keeps text, sub, accent, hover, visited and .num--error
+ * at 4.5:1 or more (tokens.json pairs on --color-accent-soft). No pixel art inside .tts-host. */
+:root { --tts-highlight-bg: var(--color-accent-soft); }
