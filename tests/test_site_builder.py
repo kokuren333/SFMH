@@ -89,6 +89,21 @@ class SiteBuilderTests(unittest.TestCase):
                 if relative != "404.html":
                     self.assertFalse(url.startswith("/"), (relative, url))
 
+    def test_about_opens_with_public_information_note(self):
+        # TAKEDOWN-MIN (Ren 2026-12-01): the wording is fixed by the order.
+        self.assertTrue(self.build().ok)
+        text = (self.out / "about/index.html").read_text(encoding="utf-8")
+        note = ("このサイトは、公開情報から分かることだけを集めて作っています。"
+                "診療ガイドライン・論文・公的機関の公開資料など、公開された資料から分かる範囲で、"
+                "出典を示して整理しています。")
+        self.assertIn(note, text)
+        self.assertLess(text.index("<h1>このサイトについて</h1>"), text.index(note))
+        self.assertLess(text.index(note), text.index("<h2>"))
+        for path in self.out.rglob("*.html"):
+            page = path.read_text(encoding="utf-8")
+            for word in ("取り下げ", "takedown"):
+                self.assertNotIn(word, page, path)
+
     def test_identical_input_preserves_bytes_mtime_and_manifest(self):
         self.build()
         before = self.snapshot()
