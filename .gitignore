@@ -24,3 +24,6 @@ BENCH1000_STOPPED.md
 SCALE_MEASUREMENT_POLICY.md
 FEEDBACK_*.md
 chain_*.ps1
+
+# Generated staging site output (belongs only in sfmh-site, D-44)
+design/staging/site/

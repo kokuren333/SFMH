@@ -17,7 +17,7 @@
 text        pairs= 46 fail=0 min=4.92 (--color-warning / --color-warning-surface)
 ui          pairs= 23 fail=0 min=3.90 (--color-border-strong / --color-soft-surface)
 decorative  pairs=  5 fail=0 min=1.20 (--color-accent-soft / --color-bg)
-scan C:\Users\nekom\Desktop\kokuren_future\sfmh\design\staging\site\assets\sfmh.css: OK
+scan design\staging\site\assets\sfmh.css: OK
 RESULT: PASS
 harness check_warning_colors (production gate): OK
 badge-warning-* (red PNG) rules outside the warning whitelist: 0
