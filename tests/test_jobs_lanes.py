@@ -87,8 +87,8 @@ class ResolverTests(unittest.TestCase):
         policy = LanePolicy.from_config(config)
         self.assertEqual((policy.max_parallel, policy.standard_reserved_slots, policy.aging_minutes,
                           policy.aging_promotion_lanes, policy.batch_max_slots,
-                          policy.interactive_reserved_slots), (3, 1, 30, 1, 2, 1))
-        self.assertEqual((config["models"]["max_parallel"], config["models"]["max_parallel_per_job"]), (6, 4))
+                          policy.interactive_reserved_slots), (6, 1, 30, 1, 2, 1))
+        self.assertEqual((config["models"]["max_parallel"], config["models"]["max_parallel_per_job"]), (12, 6))
         self.assertIsNone(LanePolicy.from_config({"jobs": {"retry_limit": 3}}))
 
 

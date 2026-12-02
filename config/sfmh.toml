@@ -8,7 +8,7 @@ base_path = "/sfmh-site/"
 noindex = true
 
 [jobs]
-max_parallel = 3 # R-10-5
+max_parallel = 6 # R-10-5 (ai-server移行 2026-12-02: 3->6)
 retry_limit = 3 # R-10-4: 初回実行後の再試行回数
 
 [lanes]
@@ -38,8 +38,8 @@ job_kinds = ["batch_child"] # 型にかかわらずバッチ子ジョブ
 priority = 4
 
 [models]
-max_parallel = 6
-max_parallel_per_job = 4
+max_parallel = 12 # ai-server移行 2026-12-02: 6->12
+max_parallel_per_job = 6 # ai-server移行 2026-12-02: 4->6
 schema_regeneration_limit = 1 # R-15-5
 
 [models.families.luna]

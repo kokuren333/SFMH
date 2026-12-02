@@ -86,9 +86,9 @@ class ConfigTests(unittest.TestCase):
 
     def test_representative_defaults(self):
         config = load_config(CONFIG)
-        self.assertEqual(config["jobs"], {"max_parallel": 3, "retry_limit": 3})
-        self.assertEqual(config["models"]["max_parallel"], 6)
-        self.assertEqual(config["models"]["max_parallel_per_job"], 4)
+        self.assertEqual(config["jobs"], {"max_parallel": 6, "retry_limit": 3})
+        self.assertEqual(config["models"]["max_parallel"], 12)
+        self.assertEqual(config["models"]["max_parallel_per_job"], 6)
         self.assertEqual(config["batch"]["max_items"], 30)
         self.assertEqual(config["batch"]["stop_usage_percent"], 85)
         self.assertEqual(config["batch"]["approval_timeout_hours"], 24)
@@ -108,7 +108,7 @@ class ConfigTests(unittest.TestCase):
 
     def test_malformed_toml_and_types_are_config_errors(self):
         for before, after in (("noindex = true", "noindex = ["),
-                              ("max_parallel = 3", "max_parallel = true"),
+                              ("max_parallel = 6", "max_parallel = true"),
                               ("searches = [35, 70]", "searches = [70, 35]")):
             with self.subTest(after=after), self.assertRaises(ConfigError):
                 self.load_changed(before, after)
