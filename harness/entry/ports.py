@@ -21,8 +21,11 @@ from dataclasses import dataclass, field
 import csv
 import io
 import locale
+import os
+from pathlib import Path
 import sqlite3
 import subprocess
+import sys
 from typing import Protocol
 
 from harness.util import atomic_write_json, new_id, read_json
@@ -158,6 +161,52 @@ class UnmeasuredEstimator:
 class WorkerLauncher(Protocol):
     def state(self, task_name: str) -> str: ...
     def start(self, task_name: str) -> None: ...
+
+
+class DetachedWorkerLauncher:
+    """Non-Windows launcher: runs the worker as a detached process, tracked by a pidfile.
+
+    Used on Linux (the ai-server host). state() reports "running" while the
+    pidfile's process is alive and "ready" otherwise; there is no scheduler
+    entry to be "missing". start() spawns `python -I -m harness worker
+    --until-idle` detached, appending to data/entry/worker.log.
+    """
+
+    def __init__(self, root, data_dir, popen=subprocess.Popen):
+        self.root = Path(root)
+        self.data_dir = Path(data_dir)
+        self.popen = popen
+
+    @property
+    def pidfile(self):
+        return self.data_dir / "entry" / "worker.pid"
+
+    def _alive_pid(self):
+        try:
+            pid = int(self.pidfile.read_text(encoding="ascii").strip())
+        except (OSError, ValueError):
+            return None
+        try:
+            os.kill(pid, 0)
+        except OSError:
+            return None
+        return pid
+
+    def state(self, task_name):
+        return "running" if self._alive_pid() else "ready"
+
+    def start(self, task_name):
+        if self._alive_pid():
+            return
+        entry_dir = self.data_dir / "entry"
+        entry_dir.mkdir(parents=True, exist_ok=True)
+        with open(entry_dir / "worker.log", "ab") as log:
+            proc = self.popen(
+                [sys.executable, "-I", "-m", "harness", "worker", "--until-idle",
+                 "--data-dir", str(self.data_dir)],
+                cwd=str(self.root), stdin=subprocess.DEVNULL, stdout=log,
+                stderr=subprocess.STDOUT, start_new_session=True)
+        self.pidfile.write_text(str(proc.pid), encoding="ascii")
 
 
 class SchtasksLauncher:

@@ -278,6 +278,36 @@ class SchtasksLauncherTests(unittest.TestCase):
             SchtasksLauncher(self.fake(1)[0]).start("SFMHWORKER")
 
 
+class DetachedWorkerLauncherTests(unittest.TestCase):
+    def test_state_and_start_via_pidfile(self):
+        from harness.entry.ports import DetachedWorkerLauncher
+        import tempfile
+        spawned = []
+
+        class FakeProc:
+            pid = os.getpid()  # a pid that is certainly alive: this process
+
+        def popen(args, **kw):
+            spawned.append((args, kw))
+            return FakeProc()
+
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            launcher = DetachedWorkerLauncher(root, root / "data", popen=popen)
+            self.assertEqual(launcher.state("SFMHWORKER"), "ready")  # no pidfile yet
+            launcher.start("SFMHWORKER")
+            self.assertEqual(len(spawned), 1)
+            args, kw = spawned[0]
+            self.assertEqual(args[1:], ["-I", "-m", "harness", "worker", "--until-idle",
+                                        "--data-dir", str(root / "data")])
+            self.assertTrue(kw.get("start_new_session"))
+            self.assertEqual(launcher.state("SFMHWORKER"), "running")  # pidfile points at a live pid
+            launcher.start("SFMHWORKER")  # already running: no second spawn
+            self.assertEqual(len(spawned), 1)
+            (root / "data" / "entry" / "worker.pid").write_text("999999999", encoding="ascii")
+            self.assertEqual(launcher.state("SFMHWORKER"), "ready")  # stale pid
+
+
 @unittest.skipUnless(shutil.which("powershell"), "Windows PowerShell is required")
 class RunnerPs1Tests(EntryTestCase):
     def run_ps1(self, *args):

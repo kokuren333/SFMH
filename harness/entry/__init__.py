@@ -9,7 +9,7 @@ judgement is `harness.reception`; job creation goes through
 from harness.entry.config import EntryConfig, EntryConfigError, load_entry_config
 from harness.entry.ports import (
     ClarifyPort, Estimator, FileClarifyPort, IntakeJobCreator, JobCreator, JobOutcome,
-    SchtasksLauncher, UnmeasuredEstimator, WorkerLauncher, default_job_creator,
+    DetachedWorkerLauncher, SchtasksLauncher, UnmeasuredEstimator, WorkerLauncher, default_job_creator,
 )
 from harness.entry.service import EntryService, strip_mentions
 from harness.entry.store import EntryStore
@@ -17,6 +17,6 @@ from harness.entry.store import EntryStore
 __all__ = [
     "EntryConfig", "EntryConfigError", "load_entry_config",
     "ClarifyPort", "Estimator", "FileClarifyPort", "IntakeJobCreator", "JobCreator", "JobOutcome",
-    "SchtasksLauncher", "UnmeasuredEstimator", "WorkerLauncher", "default_job_creator",
+    "DetachedWorkerLauncher", "SchtasksLauncher", "UnmeasuredEstimator", "WorkerLauncher", "default_job_creator",
     "EntryService", "strip_mentions", "EntryStore",
 ]

@@ -15,6 +15,7 @@ from __future__ import annotations
 import argparse
 import json
 from pathlib import Path
+import os
 import re
 import sys
 
@@ -50,6 +51,9 @@ def build_service(*, config_path=None, data_dir=None, entry_config_path=None, en
     if "creator" not in overrides:
         from .ports import default_job_creator
         overrides["creator"] = default_job_creator(db, config=config)
+    if "launcher" not in overrides and os.name != "nt":
+        from .ports import DetachedWorkerLauncher
+        overrides["launcher"] = DetachedWorkerLauncher(ROOT, data)
     return EntryService(cfg, policy, db, clock=clock, **overrides)
 
 
