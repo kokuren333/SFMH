@@ -3,6 +3,8 @@
 # The hub (VM) puts req-<call_id>.json into the calls folder and runs: runner.sh <call_id>
 # Protocol: docs/ENTRY_TRANSPORT.md. No secrets are read or written here.
 set -u
+# Non-login SSH sessions lack ~/.local/bin (where the claude/codex CLIs live).
+export PATH="$HOME/.local/bin:$PATH"
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 root="$(cd "$script_dir/../.." && pwd)"
 dataDir="${SFMH_DATA_DIR:-$root/data}"
